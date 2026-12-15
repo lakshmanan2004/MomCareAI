@@ -1,0 +1,588 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/localization/app_localizations.dart';
+import '../home/mom_dashboard_palette.dart';
+import '../home/mom_glass_card.dart';
+import 'health_records_screen.dart';
+import 'health_tracking_store.dart';
+
+String healthEntryTypeLabel(HealthEntryType type, bool isTamil) {
+  return switch (type) {
+    HealthEntryType.weight => isTamil ? 'எடை' : 'Weight',
+    HealthEntryType.bloodPressure => isTamil ? 'ரத்த அழுத்தம்' : 'Blood Pressure',
+    HealthEntryType.bloodSugar => isTamil ? 'ரத்த சர்க்கரை' : 'Blood Sugar',
+    HealthEntryType.heartRate => isTamil ? 'இதய துடிப்பு' : 'Heart Rate',
+    HealthEntryType.temperature => isTamil ? 'உடல் வெப்பநிலை' : 'Temperature',
+    HealthEntryType.other => isTamil ? 'மற்றவை' : 'Other',
+  };
+}
+
+String defaultUnitForEntryType(HealthEntryType type) {
+  return switch (type) {
+    HealthEntryType.weight => 'kg',
+    HealthEntryType.bloodPressure => 'mmHg',
+    HealthEntryType.bloodSugar => 'mg/dL',
+    HealthEntryType.heartRate => 'bpm',
+    HealthEntryType.temperature => '°F',
+    HealthEntryType.other => '',
+  };
+}
+
+String formatEntryTime(DateTime dt) {
+  final hour = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+  final min = dt.minute.toString().padLeft(2, '0');
+  final period = dt.hour >= 12 ? 'PM' : 'AM';
+  return '$hour:$min $period';
+}
+
+/// Screen for manually recording health entries (Weight, Blood Pressure,
+/// Blood Sugar, Heart Rate, Temperature, Other) and viewing/editing history.
+class HealthEntryScreen extends StatefulWidget {
+  const HealthEntryScreen({
+    super.key,
+    this.initialType = HealthEntryType.weight,
+  });
+
+  final HealthEntryType initialType;
+
+  @override
+  State<HealthEntryScreen> createState() => _HealthEntryScreenState();
+}
+
+class _HealthEntryScreenState extends State<HealthEntryScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final LocalHealthTrackingStore _store = LocalHealthTrackingStore.instance;
+
+  late HealthEntryType _selectedType;
+  late final TextEditingController _valueController;
+  late final TextEditingController _unitController;
+  late final TextEditingController _notesController;
+  late DateTime _selectedDate;
+  late TimeOfDay _selectedTime;
+  ManualHealthEntry? _editingEntry;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedType = widget.initialType;
+    _valueController = TextEditingController();
+    _unitController = TextEditingController(
+      text: defaultUnitForEntryType(_selectedType),
+    );
+    _notesController = TextEditingController();
+    final now = DateTime.now();
+    _selectedDate = DateTime(now.year, now.month, now.day);
+    _selectedTime = TimeOfDay.fromDateTime(now);
+  }
+
+  @override
+  void dispose() {
+    _valueController.dispose();
+    _unitController.dispose();
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  void _onTypeChanged(HealthEntryType? next) {
+    if (next == null) return;
+    setState(() {
+      _selectedType = next;
+      _unitController.text = defaultUnitForEntryType(next);
+    });
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 7)),
+    );
+    if (picked != null) {
+      setState(() {
+        _selectedDate = picked;
+      });
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _selectedTime,
+    );
+    if (picked != null) {
+      setState(() {
+        _selectedTime = picked;
+      });
+    }
+  }
+
+  void _startEditing(ManualHealthEntry entry) {
+    setState(() {
+      _editingEntry = entry;
+      _selectedType = entry.type;
+      _valueController.text = entry.value;
+      _unitController.text = entry.unit;
+      _notesController.text = entry.notes;
+      _selectedDate = DateTime(
+        entry.recordedAt.year,
+        entry.recordedAt.month,
+        entry.recordedAt.day,
+      );
+      _selectedTime = TimeOfDay.fromDateTime(entry.recordedAt);
+    });
+  }
+
+  void _cancelEditing() {
+    setState(() {
+      _editingEntry = null;
+      _valueController.clear();
+      _notesController.clear();
+      _unitController.text = defaultUnitForEntryType(_selectedType);
+    });
+  }
+
+  String? _validateValue(String? raw) {
+    final value = raw?.trim() ?? '';
+    if (value.isEmpty) {
+      return 'Please enter a reading or value.';
+    }
+    if (_selectedType == HealthEntryType.bloodPressure) {
+      final bpRegex = RegExp(r'^\d{2,3}\s*/\s*\d{2,3}$');
+      if (!bpRegex.hasMatch(value)) {
+        return 'Enter blood pressure as systolic/diastolic (e.g. 118/76).';
+      }
+      return null;
+    }
+    if (_selectedType != HealthEntryType.other) {
+      final numVal = double.tryParse(value);
+      if (numVal == null || numVal <= 0) {
+        return 'Please enter a valid positive number.';
+      }
+    }
+    return null;
+  }
+
+  void _saveEntry() {
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      return;
+    }
+
+    final recordedAt = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+      _selectedTime.hour,
+      _selectedTime.minute,
+    );
+
+    final editing = _editingEntry;
+    if (editing != null) {
+      _store.updateManualHealthEntry(
+        editing.copyWith(
+          type: _selectedType,
+          value: _valueController.text.trim(),
+          unit: _unitController.text.trim(),
+          recordedAt: recordedAt,
+          notes: _notesController.text.trim(),
+        ),
+      );
+      _cancelEditing();
+    } else {
+      _store.addManualHealthEntry(
+        ManualHealthEntry(
+          id: 'entry_${DateTime.now().microsecondsSinceEpoch}',
+          type: _selectedType,
+          value: _valueController.text.trim(),
+          unit: _unitController.text.trim(),
+          recordedAt: recordedAt,
+          notes: _notesController.text.trim(),
+        ),
+      );
+      _valueController.clear();
+      _notesController.clear();
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          editing != null
+              ? 'Health entry updated locally.'
+              : 'Health entry saved locally for this session.',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MomDashboardPalette.fromBrightness(isDark);
+    final l10n = AppLocalizations.of(context);
+
+    return Scaffold(
+      backgroundColor: palette.scaffoldBackground,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: palette.titleColor),
+        title: Text(
+          l10n.healthEntryTitle,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: palette.titleColor,
+          ),
+        ),
+      ),
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: palette.backgroundGradient,
+          ),
+        ),
+        child: SafeArea(
+          child: AnimatedBuilder(
+            animation: _store,
+            builder: (context, _) {
+              final entries = _store.manualHealthEntries;
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          l10n.healthEntryTitle,
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700,
+                            color: palette.titleColor,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          l10n.healthEntrySubtitle,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: palette.subtitleColor,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+
+                        MomGlassCard(
+                          palette: palette,
+                          borderRadius: 24,
+                          padding: const EdgeInsets.all(20),
+                          child: Form(
+                            key: _formKey,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                DropdownButtonFormField<HealthEntryType>(
+                                  initialValue: _selectedType,
+                                  dropdownColor: palette.scaffoldBackground,
+                                  style: TextStyle(
+                                    color: palette.titleColor,
+                                    fontSize: 14.5,
+                                  ),
+                                  decoration: InputDecoration(
+                                    labelText: 'Entry Type *',
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                  ),
+                                  items: HealthEntryType.values
+                                      .map(
+                                        (t) => DropdownMenuItem(
+                                          value: t,
+                                          child: Text(
+                                            healthEntryTypeLabel(
+                                              t,
+                                              l10n.isTamil,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                      .toList(),
+                                  onChanged: _onTypeChanged,
+                                ),
+                                const SizedBox(height: 14),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      flex: 2,
+                                      child: TextFormField(
+                                        controller: _valueController,
+                                        style: TextStyle(
+                                          color: palette.titleColor,
+                                        ),
+                                        decoration: InputDecoration(
+                                          labelText: 'Reading / Value *',
+                                          hintText: _selectedType ==
+                                                  HealthEntryType.bloodPressure
+                                              ? 'e.g. 118/76'
+                                              : 'Enter value',
+                                          border: OutlineInputBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                          ),
+                                        ),
+                                        validator: _validateValue,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: TextFormField(
+                                        controller: _unitController,
+                                        readOnly: _selectedType !=
+                                            HealthEntryType.other,
+                                        style: TextStyle(
+                                          color: palette.titleColor,
+                                        ),
+                                        decoration: InputDecoration(
+                                          labelText: 'Unit',
+                                          border: OutlineInputBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(14),
+                                        onTap: _pickDate,
+                                        child: InputDecorator(
+                                          decoration: InputDecoration(
+                                            labelText: 'Date',
+                                            border: OutlineInputBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                            ),
+                                            suffixIcon: Icon(
+                                              Icons.calendar_today_rounded,
+                                              size: 16,
+                                              color: palette.accentColor,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            formatRecordDate(_selectedDate),
+                                            style: TextStyle(
+                                              color: palette.titleColor,
+                                              fontSize: 13.5,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(14),
+                                        onTap: _pickTime,
+                                        child: InputDecorator(
+                                          decoration: InputDecoration(
+                                            labelText: 'Time',
+                                            border: OutlineInputBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                            ),
+                                            suffixIcon: Icon(
+                                              Icons.access_time_rounded,
+                                              size: 16,
+                                              color: palette.accentColor,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            _selectedTime.format(context),
+                                            style: TextStyle(
+                                              color: palette.titleColor,
+                                              fontSize: 13.5,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+                                TextFormField(
+                                  controller: _notesController,
+                                  maxLines: 2,
+                                  style: TextStyle(color: palette.titleColor),
+                                  decoration: InputDecoration(
+                                    labelText: 'Notes (Optional)',
+                                    hintText: 'Add context for this reading...',
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                Row(
+                                  children: [
+                                    if (_editingEntry != null) ...[
+                                      OutlinedButton(
+                                        onPressed: _cancelEditing,
+                                        child: const Text('Cancel'),
+                                      ),
+                                      const SizedBox(width: 10),
+                                    ],
+                                    Expanded(
+                                      child: FilledButton(
+                                        onPressed: _saveEntry,
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: palette.accentColor,
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 14,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(16),
+                                          ),
+                                        ),
+                                        child: Text(
+                                          _editingEntry != null
+                                              ? 'Update Entry'
+                                              : 'Save Entry',
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Entries are stored locally for personal tracking and are not a medical diagnosis.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: palette.subtitleColor,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+
+                        Text(
+                          l10n.healthEntryHistoryLabel,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: palette.titleColor,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        if (entries.isEmpty)
+                          MomGlassCard(
+                            palette: palette,
+                            borderRadius: 20,
+                            padding: const EdgeInsets.all(20),
+                            child: Text(
+                              'No manual health entries recorded yet.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: palette.subtitleColor,
+                              ),
+                            ),
+                          )
+                        else
+                          ...entries.map(
+                            (entry) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: MomGlassCard(
+                                palette: palette,
+                                borderRadius: 18,
+                                padding: const EdgeInsets.all(14),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '${healthEntryTypeLabel(entry.type, l10n.isTamil)} · ${entry.value}${entry.unit.isNotEmpty ? ' ${entry.unit}' : ''}',
+                                            style: TextStyle(
+                                              fontSize: 14.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: palette.titleColor,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            '${formatRecordDate(entry.recordedAt)} · ${formatEntryTime(entry.recordedAt)}',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: palette.subtitleColor,
+                                            ),
+                                          ),
+                                          if (entry.notes.isNotEmpty) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              entry.notes,
+                                              style: TextStyle(
+                                                fontSize: 12.5,
+                                                color: palette.subtitleColor,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                    IconButton(
+                                      onPressed: () => _startEditing(entry),
+                                      icon: Icon(
+                                        Icons.edit_outlined,
+                                        size: 19,
+                                        color: palette.accentColor,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      onPressed: () =>
+                                          _store.deleteManualHealthEntry(
+                                        entry.id,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 19,
+                                        color: Color(0xFFD9385A),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,90 @@
+
+import pytest
+from unittest.mock import patch
+from fastapi import HTTPException
+
+from app.services.user_service import UserService
+
+
+@patch("app.services.user_service.UserRepository")
+@patch("app.services.user_service.auth.delete_user")
+def test_successful_account_deletion(mock_auth_delete, mock_repo):
+    mock_repo.get_user.return_value = {"uid": "test-user"}
+    mock_repo.delete_user.return_value = True
+
+    result = UserService.delete_account("test-user")
+
+    assert result["success"] is True
+
+    mock_repo.create_deletion_request.assert_called_once_with(
+        "test-user"
+    )
+    mock_auth_delete.assert_called_once_with("test-user")
+    mock_repo.delete_user.assert_called_once_with("test-user")
+
+    final_update = mock_repo.update_deletion_request.call_args[0][1]
+
+    assert final_update["status"] == "completed"
+    assert final_update["cleanup_completed"] is True
+
+
+@patch("app.services.user_service.UserRepository")
+@patch("app.services.user_service.auth.delete_user")
+def test_auth_deletion_failure(mock_auth_delete, mock_repo):
+    mock_repo.get_user.return_value = {"uid": "test-user"}
+    mock_auth_delete.side_effect = Exception("Auth failure")
+
+    with pytest.raises(HTTPException) as exc:
+        UserService.delete_account("test-user")
+
+    assert exc.value.status_code == 500
+
+    mock_repo.update_user.assert_called_with(
+        "test-user",
+        {"deletion_status": "active"}
+    )
+
+    final_update = mock_repo.update_deletion_request.call_args[0][1]
+
+    assert final_update["status"] == "failed"
+
+
+@patch("app.services.user_service.UserRepository")
+@patch("app.services.user_service.auth.delete_user")
+def test_firestore_cleanup_failure(mock_auth_delete, mock_repo):
+    mock_repo.get_user.return_value = {"uid": "test-user"}
+    mock_repo.delete_user.side_effect = Exception(
+        "Firestore cleanup failure"
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        UserService.delete_account("test-user")
+
+    assert exc.value.status_code == 500
+
+    updates = [
+        call.args[1]
+        for call in mock_repo.update_deletion_request.call_args_list
+    ]
+
+    assert updates[0]["auth_deleted"] is True
+    assert updates[0]["status"] == "cleanup_pending"
+
+    assert updates[-1]["status"] == "cleanup_pending"
+    assert updates[-1]["error"] == (
+        "Firestore profile cleanup failed."
+    )
+
+
+@patch("app.services.user_service.UserRepository")
+@patch("app.services.user_service.auth.delete_user")
+def test_missing_user_profile(mock_auth_delete, mock_repo):
+    mock_repo.get_user.return_value = None
+
+    with pytest.raises(HTTPException) as exc:
+        UserService.delete_account("missing-user")
+
+    assert exc.value.status_code == 404
+
+    mock_repo.create_deletion_request.assert_not_called()
+    mock_auth_delete.assert_not_called()

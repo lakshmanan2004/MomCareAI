@@ -1,0 +1,2296 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/localization/app_locale_controller.dart';
+import '../../../app/localization/app_localizations.dart';
+import '../../../app/localization/language_selection_screen.dart';
+import '../../../app/theme/theme_controller.dart';
+import '../../authentication/auth_controller.dart';
+import '../../authentication/auth_models.dart';
+import '../../portal_selection/portal_selection_screen.dart';
+import '../family/family_linking_models.dart';
+import '../family/family_linking_screen.dart';
+import '../family/family_sharing_screen.dart';
+import '../family/family_sharing_store.dart';
+import '../home/mom_dashboard_palette.dart';
+import '../home/mom_glass_card.dart';
+import '../privacy/privacy_dashboard_screen.dart';
+import 'mom_profile_models.dart';
+import 'mom_profile_repository.dart';
+
+/// Complete Mom Profile & Settings view for the Mom Portal's Profile tab.
+///
+/// Reuses the persistent AppBar and 5-tab Liquid Glass bottom navigation.
+class MomProfileView extends StatefulWidget {
+  const MomProfileView({
+    super.key,
+    this.repository,
+  });
+
+  final MomProfileRepository? repository;
+
+  @override
+  State<MomProfileView> createState() => _MomProfileViewState();
+}
+
+class _MomProfileViewState extends State<MomProfileView> {
+  late final MomProfileRepository _repository;
+  MomProfileLoadStatus _status = MomProfileLoadStatus.loading;
+  MomProfileData? _data;
+  bool _isMutating = false;
+
+  static const List<String> _months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _repository = widget.repository ?? RemoteMomProfileRepository();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    setState(() {
+      _status = MomProfileLoadStatus.loading;
+    });
+
+    try {
+      final loaded = await _repository.loadProfile();
+      if (!mounted) return;
+      setState(() {
+        _data = loaded;
+        _status = MomProfileLoadStatus.ready;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _status = MomProfileLoadStatus.error;
+      });
+    }
+  }
+
+  String _formatDate(DateTime date) =>
+      '${date.day} ${_months[date.month - 1]} ${date.year}';
+
+  Future<void> _updateSharing(MomSharingPreferences updated) async {
+    final saved = await _repository.updateSharing(updated);
+    if (!mounted) return;
+    setState(() {
+      _data = saved;
+    });
+  }
+
+  Future<void> _updatePreferences(MomAppPreferences updated) async {
+    AppLocaleController.setTamil(updated.language == MomAppLanguage.tamil);
+    AuthController.instance.setLanguage(
+      updated.language == MomAppLanguage.tamil
+          ? AuthLanguage.tamil
+          : AuthLanguage.english,
+    );
+    final saved = await _repository.updatePreferences(updated);
+    if (!mounted) return;
+    setState(() {
+      _data = saved;
+    });
+  }
+
+  Future<void> _openEditProfileSheet(
+    MomDashboardPalette palette,
+    MomProfileData data,
+  ) async {
+    final updated = await showModalBottomSheet<MomPersonalInfo>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => _EditPersonalInfoSheet(
+        palette: palette,
+        initialInfo: data.personalInfo,
+      ),
+    );
+
+    if (updated != null && mounted) {
+      final saved = await _repository.updatePersonalInfo(updated);
+      if (!mounted) return;
+      setState(() {
+        _data = saved.copyWith(isSampleData: false);
+      });
+    }
+  }
+
+  Future<void> _openPregnancyInfoSheet(
+    MomDashboardPalette palette,
+    MomProfileData data,
+  ) async {
+    final updated = await showModalBottomSheet<MomPregnancyInfo>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => _EditPregnancyInfoSheet(
+        palette: palette,
+        initialInfo: data.pregnancyInfo,
+      ),
+    );
+
+    if (updated != null && mounted) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: palette.scaffoldBackground,
+          title: Text(
+            'Update pregnancy dates?',
+            style: TextStyle(
+              color: palette.titleColor,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          content: Text(
+            'This will overwrite your existing pregnancy week and due date calculation.',
+            style: TextStyle(color: palette.subtitleColor),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: palette.subtitleColor),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(
+                'Confirm',
+                style: TextStyle(
+                  color: palette.accentColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+      if (confirmed == true && mounted) {
+        final saved = await _repository.updatePregnancyInfo(updated);
+        if (!mounted) return;
+        setState(() {
+          _data = saved.copyWith(isSampleData: false);
+        });
+      }
+    }
+  }
+
+  Future<void> _openFamilyLinking(MomProfileData data) async {
+    final result = await Navigator.of(context).push<FamilyInvitationState>(
+      MaterialPageRoute<FamilyInvitationState>(
+        builder: (_) => FamilyLinkingScreen(
+          momName: data.personalInfo.fullName,
+          momEmail: data.personalInfo.email,
+          initialInvitation: data.sharing.isPartnerLinked
+              ? FamilyInvitationState(
+                  partnerName: data.sharing.partnerName,
+                  status: MockInvitationStatus.accepted,
+                )
+              : null,
+        ),
+      ),
+    );
+    if (result != null && mounted) {
+      LocalFamilySharingStore.instance.setInvitation(result);
+      await _updateSharing(
+        data.sharing.copyWith(
+          partnerName: result.partnerName ?? data.sharing.partnerName,
+          isPartnerLinked: result.isConnected,
+        ),
+      );
+    }
+  }
+
+  Future<void> _openAddEmergencyContactDialog(
+    MomDashboardPalette palette,
+  ) async {
+    final created = await showDialog<MomEmergencyContact>(
+      context: context,
+      builder: (context) => _AddEmergencyContactDialog(palette: palette),
+    );
+
+    if (created != null && mounted) {
+      final saved = await _repository.addEmergencyContact(created);
+      if (!mounted) return;
+      setState(() {
+        _data = saved;
+      });
+    }
+  }
+
+  Future<void> _openEditEmergencyContactDialog(
+    MomDashboardPalette palette,
+    MomEmergencyContact contact,
+  ) async {
+    final updated = await showDialog<MomEmergencyContact>(
+      context: context,
+      builder: (context) => _AddEmergencyContactDialog(
+        palette: palette,
+        initialContact: contact,
+      ),
+    );
+
+    if (updated != null && mounted) {
+      final saved = await _repository.updateEmergencyContact(updated);
+      if (!mounted) return;
+      setState(() {
+        _data = saved;
+      });
+    }
+  }
+
+  Future<void> _confirmDeleteEmergencyContact(
+    MomDashboardPalette palette,
+    MomEmergencyContact contact,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: palette.scaffoldBackground,
+        title: Text(
+          'Delete contact?',
+          style: TextStyle(
+            color: palette.titleColor,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          'Remove ${contact.name} from your emergency contacts?',
+          style: TextStyle(color: palette.subtitleColor),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(
+              'Cancel',
+              style: TextStyle(color: palette.subtitleColor),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text(
+              'Delete',
+              style: TextStyle(
+                color: Color(0xFFD9385A),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      final saved = await _repository.deleteEmergencyContact(contact.id);
+      if (!mounted) return;
+      setState(() {
+        _data = saved;
+      });
+    }
+  }
+
+  Future<void> _handleSignOut(MomDashboardPalette palette) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: palette.scaffoldBackground,
+        title: Text(
+          'Log out?',
+          style: TextStyle(
+            color: palette.titleColor,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          'Are you sure you want to sign out of MomCare AI?',
+          style: TextStyle(color: palette.subtitleColor),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(
+              'Cancel',
+              style: TextStyle(color: palette.subtitleColor),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(
+              'Log out',
+              style: TextStyle(
+                color: palette.accentColor,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+    setState(() => _isMutating = true);
+    await _repository.signOut();
+    await AuthController.instance.logout();
+    if (!mounted) return;
+    setState(() => _isMutating = false);
+
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (context) => const PortalSelectionScreen(),
+      ),
+      (route) => false,
+    );
+  }
+
+  void _showInfoDialog(
+    MomDashboardPalette palette,
+    String title,
+    String message,
+  ) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: palette.scaffoldBackground,
+        title: Text(
+          title,
+          style: TextStyle(
+            color: palette.titleColor,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          message,
+          style: TextStyle(color: palette.subtitleColor, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(
+              'OK',
+              style: TextStyle(
+                color: palette.accentColor,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MomDashboardPalette.fromBrightness(isDark);
+
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 112),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      AppLocalizations.of(context).myProfileTitle,
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.5,
+                        color: palette.titleColor,
+                      ),
+                    ),
+                  ),
+                  if (_data?.isSampleData ?? false)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.trackColor,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'Sample Preview',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: palette.subtitleColor,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              if (_status == MomProfileLoadStatus.loading)
+                _buildLoadingState(palette)
+              else if (_status == MomProfileLoadStatus.error)
+                _buildErrorState(palette)
+              else if (_status == MomProfileLoadStatus.empty || _data == null)
+                _buildEmptyState(palette)
+              else
+                _buildReadyContent(palette, isDark, _data!),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReadyContent(
+    MomDashboardPalette palette,
+    bool isDark,
+    MomProfileData data,
+  ) {
+    final week = data.pregnancyInfo.currentWeek();
+    final age = data.personalInfo.ageYears;
+    final metaParts = <String>[
+      if (age != null) '$age yrs',
+      if (data.personalInfo.address != null &&
+          data.personalInfo.address!.isNotEmpty)
+        data.personalInfo.address!,
+      data.pregnancyInfo.pregnancyType,
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 1. Profile Overview Card.
+        MomGlassCard(
+          palette: palette,
+          borderRadius: 28,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 82,
+                    height: 82,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: palette.badgeFill,
+                      border: Border.all(color: palette.glassBorder, width: 2),
+                    ),
+                    child: Icon(
+                      Icons.person_rounded,
+                      size: 44,
+                      color: palette.accentColor,
+                    ),
+                  ),
+                  Positioned(
+                    right: -2,
+                    bottom: -2,
+                    child: Material(
+                      color: palette.accentColor,
+                      shape: const CircleBorder(),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => _openEditProfileSheet(palette, data),
+                        child: const SizedBox(
+                          width: 28,
+                          height: 28,
+                          child: Icon(
+                            Icons.edit_rounded,
+                            size: 15,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                data.personalInfo.fullName,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.4,
+                  color: palette.titleColor,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                metaParts.join(' · '),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: palette.subtitleColor,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${data.personalInfo.email} · ${data.personalInfo.phoneNumber}',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: palette.subtitleColor,
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Due Date + Week inner glass pill.
+              InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: () => _openPregnancyInfoSheet(palette, data),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.trackColor,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          color: palette.badgeFill,
+                        ),
+                        child: Icon(
+                          Icons.calendar_month_rounded,
+                          size: 18,
+                          color: palette.accentColor,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Due date',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: palette.subtitleColor,
+                              ),
+                            ),
+                            Text(
+                              data.pregnancyInfo.dueDate != null
+                                  ? _formatDate(data.pregnancyInfo.dueDate!)
+                                  : 'Tap to set due date',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: palette.titleColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (week != null)
+                        Text(
+                          'Week $week',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.accentColor,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
+        // 2. Partner & Sharing Section.
+        _buildSectionTitleRow(
+          palette: palette,
+          title: AppLocalizations.of(context).partnerSection,
+          actionLabel: 'Manage',
+          onAction: () => _openFamilyLinking(data),
+        ),
+        const SizedBox(height: 10),
+        _buildPartnerCard(palette, isDark, data),
+        const SizedBox(height: 20),
+        // 3. Preferences Section.
+        _buildSectionTitleRow(
+          palette: palette,
+          title: AppLocalizations.of(context).preferencesSection,
+        ),
+        const SizedBox(height: 10),
+        _buildPreferencesCard(palette, isDark, data.preferences),
+        const SizedBox(height: 20),
+        // 4. Emergency Contacts Section.
+        _buildSectionTitleRow(
+          palette: palette,
+          title: AppLocalizations.of(context).emergencyContactsSection,
+          actionLabel: AppLocalizations.of(context).addLabel,
+          onAction: () => _openAddEmergencyContactDialog(palette),
+        ),
+        const SizedBox(height: 10),
+        _buildEmergencyContactsCard(palette, isDark, data.emergencyContacts),
+        const SizedBox(height: 20),
+        // 5. Account & Support Sections.
+        _buildSectionTitleRow(
+          palette: palette,
+          title: AppLocalizations.of(context).accountSection,
+        ),
+        const SizedBox(height: 10),
+        _buildAccountCard(palette, data),
+        const SizedBox(height: 20),
+        _buildSectionTitleRow(
+          palette: palette,
+          title: AppLocalizations.of(context).supportSection,
+        ),
+        const SizedBox(height: 10),
+        _buildSupportCard(palette),
+        const SizedBox(height: 20),
+        // 6. Log out button.
+        MomGlassCard(
+          palette: palette,
+          borderRadius: 22,
+          padding: const EdgeInsets.symmetric(vertical: 15),
+          onTap: _isMutating ? null : () => _handleSignOut(palette),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.logout_rounded,
+                size: 19,
+                color: Color(0xFFD64550),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                AppLocalizations.of(context).logoutLabel,
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFFD64550),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'MomCare AI · v1.0.0',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 12,
+            color: palette.subtitleColor,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSectionTitleRow({
+    required MomDashboardPalette palette,
+    required String title,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              color: palette.titleColor,
+            ),
+          ),
+        ),
+        if (actionLabel != null && onAction != null)
+          GestureDetector(
+            onTap: onAction,
+            child: Text(
+              actionLabel,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: palette.accentColor,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildPartnerCard(
+    MomDashboardPalette palette,
+    bool isDark,
+    MomProfileData data,
+  ) {
+    final sharing = data.sharing;
+    final l10n = AppLocalizations.of(context);
+
+    if (!sharing.isPartnerLinked) {
+      const dadBlue = Color(0xFF5794D6);
+      return MomGlassCard(
+        palette: palette,
+        borderRadius: 24,
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: dadBlue.withValues(alpha: 0.14),
+                  ),
+                  child: const Icon(
+                    Icons.person_add_alt_1_rounded,
+                    size: 21,
+                    color: dadBlue,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.invitePartnerButton,
+                        style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: palette.titleColor,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        l10n.familyLinkingSubtitle,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.35,
+                          color: palette.subtitleColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: FilledButton.icon(
+                onPressed: () => _openFamilyLinking(data),
+                icon: const Icon(Icons.favorite_outline_rounded, size: 18),
+                label: Text(l10n.invitePartnerButton),
+                style: FilledButton.styleFrom(
+                  backgroundColor: palette.accentColor,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => FamilySharingScreen(
+                      momName: data.personalInfo.fullName,
+                      momEmail: data.personalInfo.email,
+                    ),
+                  ),
+                ),
+                icon: Icon(
+                  Icons.family_restroom_rounded,
+                  size: 18,
+                  color: palette.accentColor,
+                ),
+                label: Text(
+                  AppLocalizations.of(context).familySharingTitle,
+                  style: TextStyle(color: palette.accentColor),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final badgeBg = isDark
+        ? const Color(0xFF1F9D63).withValues(alpha: 0.22)
+        : const Color(0xFFE1F5EC);
+    final badgeFg =
+        isDark ? const Color(0xFF6EE7B7) : const Color(0xFF1C8F5B);
+
+    return MomGlassCard(
+      palette: palette,
+      borderRadius: 24,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFF5794D6),
+                ),
+                child: Center(
+                  child: Text(
+                    (sharing.partnerName?.isNotEmpty ?? false)
+                        ? sharing.partnerName![0].toUpperCase()
+                        : 'P',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      sharing.partnerName ?? 'Partner',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: palette.titleColor,
+                      ),
+                    ),
+                    Text(
+                      sharing.isPartnerLinked
+                          ? 'Connected · ${sharing.partnerPhone ?? ''}'
+                          : 'Not linked yet',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: palette.subtitleColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  sharing.isPartnerLinked ? 'Linked' : 'Preview',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: badgeFg,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Share with partner',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: palette.subtitleColor,
+            ),
+          ),
+          const SizedBox(height: 6),
+          _SwitchSettingRow(
+            palette: palette,
+            icon: Icons.mood_rounded,
+            label: 'Mood',
+            value: sharing.shareMood,
+            onChanged: (v) => _updateSharing(sharing.copyWith(shareMood: v)),
+          ),
+          _SwitchSettingRow(
+            palette: palette,
+            icon: Icons.touch_app_rounded,
+            label: 'Kick counts',
+            value: sharing.shareKickCounts,
+            onChanged: (v) =>
+                _updateSharing(sharing.copyWith(shareKickCounts: v)),
+          ),
+          _SwitchSettingRow(
+            palette: palette,
+            icon: Icons.calendar_month_rounded,
+            label: 'Appointments',
+            value: sharing.shareAppointments,
+            onChanged: (v) =>
+                _updateSharing(sharing.copyWith(shareAppointments: v)),
+          ),
+          _SwitchSettingRow(
+            palette: palette,
+            icon: Icons.description_outlined,
+            label: 'Medical reports',
+            value: sharing.shareMedicalReports,
+            onChanged: (v) =>
+                _updateSharing(sharing.copyWith(shareMedicalReports: v)),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => FamilySharingScreen(
+                    momName: data.personalInfo.fullName,
+                    momEmail: data.personalInfo.email,
+                  ),
+                ),
+              ),
+              icon: Icon(
+                Icons.family_restroom_rounded,
+                size: 18,
+                color: palette.accentColor,
+              ),
+              label: Text(AppLocalizations.of(context).familySharingTitle),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPreferencesCard(
+    MomDashboardPalette palette,
+    bool isDark,
+    MomAppPreferences prefs,
+  ) {
+    return MomGlassCard(
+      palette: palette,
+      borderRadius: 24,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        children: [
+          // Language EN / தமிழ்.
+          Row(
+            children: [
+              Icon(Icons.translate_rounded,
+                  size: 19, color: palette.subtitleColor),
+              const SizedBox(width: 12),
+              Expanded(
+                child: InkWell(
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const LanguageSelectionScreen(),
+                      ),
+                    );
+                  },
+                  child: Text(
+                    AppLocalizations.of(context).languageLabel,
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: palette.titleColor,
+                    ),
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: palette.trackColor,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _SegmentedChip(
+                      palette: palette,
+                      label: 'EN',
+                      isSelected: prefs.language == MomAppLanguage.english,
+                      onTap: () => _updatePreferences(
+                        prefs.copyWith(language: MomAppLanguage.english),
+                      ),
+                    ),
+                    _SegmentedChip(
+                      palette: palette,
+                      label: 'தமிழ்',
+                      isSelected: prefs.language == MomAppLanguage.tamil,
+                      onTap: () => _updatePreferences(
+                        prefs.copyWith(language: MomAppLanguage.tamil),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Appearance System / Light / Dark.
+          ValueListenableBuilder<ThemeMode>(
+            valueListenable: AppThemeController.themeMode,
+            builder: (context, mode, _) {
+              return Row(
+                children: [
+                  Icon(Icons.palette_outlined,
+                      size: 19, color: palette.subtitleColor),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      AppLocalizations.of(context).appearanceLabel,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.titleColor,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: palette.trackColor,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _SegmentedChip(
+                          palette: palette,
+                          label: AppLocalizations.of(context).themeSystem,
+                          isSelected: mode == ThemeMode.system,
+                          onTap: () =>
+                              AppThemeController.setThemeMode(ThemeMode.system),
+                        ),
+                        _SegmentedChip(
+                          palette: palette,
+                          label: AppLocalizations.of(context).themeLight,
+                          isSelected: mode == ThemeMode.light,
+                          onTap: () =>
+                              AppThemeController.setThemeMode(ThemeMode.light),
+                        ),
+                        _SegmentedChip(
+                          palette: palette,
+                          label: AppLocalizations.of(context).themeDark,
+                          isSelected: mode == ThemeMode.dark,
+                          onTap: () =>
+                              AppThemeController.setThemeMode(ThemeMode.dark),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 6),
+          _SwitchSettingRow(
+            palette: palette,
+            icon: Icons.medication_outlined,
+            label: AppLocalizations.of(context).medicineRemindersLabel,
+            value: prefs.medicineReminders,
+            onChanged: (v) =>
+                _updatePreferences(prefs.copyWith(medicineReminders: v)),
+          ),
+          _SwitchSettingRow(
+            palette: palette,
+            icon: Icons.notifications_none_rounded,
+            label: AppLocalizations.of(context).weeklyBabyUpdatesLabel,
+            value: prefs.weeklyBabyUpdates,
+            onChanged: (v) =>
+                _updatePreferences(prefs.copyWith(weeklyBabyUpdates: v)),
+          ),
+          _SwitchSettingRow(
+            palette: palette,
+            icon: Icons.nightlight_outlined,
+            label: AppLocalizations.of(context).quietHoursLabel,
+            value: prefs.quietHoursEnabled,
+            onChanged: (v) =>
+                _updatePreferences(prefs.copyWith(quietHoursEnabled: v)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmergencyContactsCard(
+    MomDashboardPalette palette,
+    bool isDark,
+    List<MomEmergencyContact> contacts,
+  ) {
+    final callBg = isDark
+        ? const Color(0xFF1F9D63).withValues(alpha: 0.22)
+        : const Color(0xFFE1F5EC);
+    final callFg = isDark ? const Color(0xFF6EE7B7) : const Color(0xFF1C8F5B);
+
+    return MomGlassCard(
+      palette: palette,
+      borderRadius: 24,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      child: contacts.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Text(
+                'No emergency contacts added yet. Tap Add above to include a doctor or family member.',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.4,
+                  color: palette.subtitleColor,
+                ),
+              ),
+            )
+          : Column(
+              children: List.generate(contacts.length, (index) {
+                final contact = contacts[index];
+                final isLast = index == contacts.length - 1;
+
+                return Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: palette.badgeFill,
+                            ),
+                            child: Icon(
+                              contact.isClinic
+                                  ? Icons.local_hospital_rounded
+                                  : Icons.phone_rounded,
+                              size: 18,
+                              color: palette.accentColor,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  contact.name,
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.titleColor,
+                                  ),
+                                ),
+                                Text(
+                                  contact.role,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: palette.subtitleColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Edit contact',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              Icons.edit_outlined,
+                              size: 18,
+                              color: palette.subtitleColor,
+                            ),
+                            onPressed: () => _openEditEmergencyContactDialog(
+                              palette,
+                              contact,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Delete contact',
+                            visualDensity: VisualDensity.compact,
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 18,
+                              color: Color(0xFFD9385A),
+                            ),
+                            onPressed: () => _confirmDeleteEmergencyContact(
+                              palette,
+                              contact,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Material(
+                            color: callBg,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () => _showInfoDialog(
+                                palette,
+                                contact.name,
+                                'Phone: ${contact.phoneNumber}',
+                              ),
+                              child: SizedBox(
+                                width: 34,
+                                height: 34,
+                                child: Icon(
+                                  Icons.phone_outlined,
+                                  size: 17,
+                                  color: callFg,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (!isLast)
+                      Divider(
+                        height: 12,
+                        thickness: 0.7,
+                        color: palette.trackColor,
+                      ),
+                  ],
+                );
+              }),
+            ),
+    );
+  }
+
+  Widget _buildAccountCard(
+    MomDashboardPalette palette,
+    MomProfileData data,
+  ) {
+    return MomGlassCard(
+      palette: palette,
+      borderRadius: 24,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+      child: Column(
+        children: [
+          _ActionListRow(
+            palette: palette,
+            icon: Icons.person_outline_rounded,
+            label: AppLocalizations.of(context).editProfileLabel,
+            onTap: () => _openEditProfileSheet(palette, data),
+          ),
+          Divider(height: 1, thickness: 0.7, color: palette.trackColor),
+          _ActionListRow(
+            palette: palette,
+            icon: Icons.calendar_today_rounded,
+            label: AppLocalizations.of(context).pregnancyInfoLabel,
+            onTap: () => _openPregnancyInfoSheet(palette, data),
+          ),
+          Divider(height: 1, thickness: 0.7, color: palette.trackColor),
+          _ActionListRow(
+            palette: palette,
+            icon: Icons.privacy_tip_outlined,
+            label: AppLocalizations.of(context).privacySecurityTitle,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PrivacyDashboardScreen(),
+              ),
+            ),
+          ),
+          Divider(height: 1, thickness: 0.7, color: palette.trackColor),
+          _ActionListRow(
+            palette: palette,
+            icon: Icons.security_rounded,
+            label: AppLocalizations.of(context).accountSecurityLabel,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const SecuritySettingsScreen(),
+              ),
+            ),
+          ),
+          Divider(height: 1, thickness: 0.7, color: palette.trackColor),
+          _ActionListRow(
+            palette: palette,
+            icon: Icons.delete_outline_rounded,
+            label: AppLocalizations.of(context).deleteAccountLabel,
+            isDestructive: true,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const DeleteAccountScreen(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSupportCard(MomDashboardPalette palette) {
+    return MomGlassCard(
+      palette: palette,
+      borderRadius: 24,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+      child: Column(
+        children: [
+          _ActionListRow(
+            palette: palette,
+            icon: Icons.help_outline_rounded,
+            label: AppLocalizations.of(context).helpSupportLabel,
+            onTap: () => _showInfoDialog(
+              palette,
+              AppLocalizations.of(context).helpSupportLabel,
+              'Need assistance? Contact MomCare AI support or consult your care provider.',
+            ),
+          ),
+          Divider(height: 1, thickness: 0.7, color: palette.trackColor),
+          _ActionListRow(
+            palette: palette,
+            icon: Icons.info_outline_rounded,
+            label: AppLocalizations.of(context).aboutAppLabel,
+            onTap: () => _showInfoDialog(
+              palette,
+              AppLocalizations.of(context).aboutAppLabel,
+              'MomCare AI helps expectant mothers and partners stay informed and connected throughout pregnancy.',
+            ),
+          ),
+          Divider(height: 1, thickness: 0.7, color: palette.trackColor),
+          _ActionListRow(
+            palette: palette,
+            icon: Icons.privacy_tip_outlined,
+            label: AppLocalizations.of(context).privacyPolicyLabel,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PrivacyInfoScreen(
+                  topic: PrivacyInfoTopic.privacyPolicy,
+                ),
+              ),
+            ),
+          ),
+          Divider(height: 1, thickness: 0.7, color: palette.trackColor),
+          _ActionListRow(
+            palette: palette,
+            icon: Icons.article_outlined,
+            label: AppLocalizations.of(context).termsConditionsLabel,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PrivacyInfoScreen(
+                  topic: PrivacyInfoTopic.termsConditions,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLoadingState(MomDashboardPalette palette) {
+    return MomGlassCard(
+      palette: palette,
+      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 24),
+      child: Column(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              minHeight: 6,
+              backgroundColor: palette.trackColor,
+              valueColor: AlwaysStoppedAnimation<Color>(palette.accentColor),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Loading profile...',
+            style: TextStyle(fontSize: 14, color: palette.subtitleColor),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(MomDashboardPalette palette) {
+    return MomGlassCard(
+      palette: palette,
+      padding: const EdgeInsets.all(24),
+      child: Text(
+        'No profile data available yet.',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 14, color: palette.subtitleColor),
+      ),
+    );
+  }
+
+  Widget _buildErrorState(MomDashboardPalette palette) {
+    return MomGlassCard(
+      palette: palette,
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        children: [
+          Text(
+            'Unable to load profile',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: palette.titleColor,
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextButton(
+            onPressed: _loadProfile,
+            child: Text(
+              'Try Again',
+              style: TextStyle(color: palette.accentColor),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SwitchSettingRow extends StatelessWidget {
+  const _SwitchSettingRow({
+    required this.palette,
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final MomDashboardPalette palette;
+  final IconData icon;
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Icon(icon, size: 19, color: palette.subtitleColor),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: palette.titleColor,
+              ),
+            ),
+          ),
+          Switch.adaptive(
+            value: value,
+            activeTrackColor: palette.accentColor,
+            onChanged: onChanged,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SegmentedChip extends StatelessWidget {
+  const _SegmentedChip({
+    required this.palette,
+    required this.label,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final MomDashboardPalette palette;
+  final String label;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected ? palette.accentColor : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: isSelected
+              ? [
+                  BoxShadow(
+                    color: palette.accentColor.withValues(alpha: 0.34),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: isSelected ? Colors.white : palette.titleColor,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionListRow extends StatelessWidget {
+  const _ActionListRow({
+    required this.palette,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.isDestructive = false,
+  });
+
+  final MomDashboardPalette palette;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool isDestructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = isDestructive ? const Color(0xFFD64550) : palette.titleColor;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              size: 19,
+              color: isDestructive
+                  ? const Color(0xFFD64550)
+                  : palette.subtitleColor,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  color: fg,
+                ),
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: palette.subtitleColor,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EditPersonalInfoSheet extends StatefulWidget {
+  const _EditPersonalInfoSheet({
+    required this.palette,
+    required this.initialInfo,
+  });
+
+  final MomDashboardPalette palette;
+  final MomPersonalInfo initialInfo;
+
+  @override
+  State<_EditPersonalInfoSheet> createState() => _EditPersonalInfoSheetState();
+}
+
+class _EditPersonalInfoSheetState extends State<_EditPersonalInfoSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _phoneController;
+  late final TextEditingController _addressController;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.initialInfo.fullName);
+    _phoneController =
+        TextEditingController(text: widget.initialInfo.phoneNumber);
+    _addressController =
+        TextEditingController(text: widget.initialInfo.address ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _addressController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
+      child: MomGlassCard(
+        palette: palette,
+        borderRadius: 28,
+        padding: const EdgeInsets.all(20),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Edit Personal Info',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: palette.titleColor,
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _nameController,
+                style: TextStyle(color: palette.titleColor),
+                decoration: const InputDecoration(labelText: 'Full name'),
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Name is required' : null,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                style: TextStyle(color: palette.titleColor),
+                decoration: const InputDecoration(labelText: 'Phone number'),
+                validator: (v) => (v == null || v.trim().length < 7)
+                    ? 'Enter a valid phone number'
+                    : null,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _addressController,
+                style: TextStyle(color: palette.titleColor),
+                decoration:
+                    const InputDecoration(labelText: 'Address (optional)'),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: palette.accentColor,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                onPressed: () {
+                  if (_formKey.currentState?.validate() ?? false) {
+                    Navigator.of(context).pop(
+                      widget.initialInfo.copyWith(
+                        fullName: _nameController.text.trim(),
+                        phoneNumber: _phoneController.text.trim(),
+                        address: _addressController.text.trim(),
+                      ),
+                    );
+                  }
+                },
+                child: const Text('Save Changes'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EditPregnancyInfoSheet extends StatefulWidget {
+  const _EditPregnancyInfoSheet({
+    required this.palette,
+    required this.initialInfo,
+  });
+
+  final MomDashboardPalette palette;
+  final MomPregnancyInfo initialInfo;
+
+  @override
+  State<_EditPregnancyInfoSheet> createState() =>
+      _EditPregnancyInfoSheetState();
+}
+
+class _EditPregnancyInfoSheetState extends State<_EditPregnancyInfoSheet> {
+  late DateTime? _lmp;
+  late DateTime? _dueDate;
+
+  @override
+  void initState() {
+    super.initState();
+    _lmp = widget.initialInfo.lmpDate;
+    _dueDate = widget.initialInfo.dueDate;
+  }
+
+  Future<DateTime?> _showIosDatePicker({
+    required DateTime initialDate,
+    required DateTime minimumDate,
+    required DateTime maximumDate,
+  }) async {
+    var tempDate = initialDate;
+    if (tempDate.isBefore(minimumDate)) tempDate = minimumDate;
+    if (tempDate.isAfter(maximumDate)) tempDate = maximumDate;
+
+    final palette = widget.palette;
+
+    return showModalBottomSheet<DateTime>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: MomGlassCard(
+            palette: palette,
+            borderRadius: 28,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      child: Text(
+                        'Cancel',
+                        style: TextStyle(
+                          color: palette.subtitleColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(tempDate),
+                      child: Text(
+                        'Done',
+                        style: TextStyle(
+                          color: palette.accentColor,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(
+                  height: 200,
+                  child: _IosWheelDatePicker(
+                    palette: palette,
+                    initialDate: tempDate,
+                    minimumDate: minimumDate,
+                    maximumDate: maximumDate,
+                    onDateChanged: (date) {
+                      tempDate = date;
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _pickLmp() async {
+    final now = DateTime.now();
+    final picked = await _showIosDatePicker(
+      initialDate: _lmp ?? now.subtract(const Duration(days: 90)),
+      minimumDate: DateTime(now.year - 2, 1, 1),
+      maximumDate: DateTime(now.year + 1, 12, 31),
+    );
+    if (picked != null) {
+      setState(() {
+        _lmp = picked;
+        _dueDate = MomPregnancyInfo.dueDateFromLmp(picked);
+      });
+    }
+  }
+
+  Future<void> _pickDueDate() async {
+    final now = DateTime.now();
+    final picked = await _showIosDatePicker(
+      initialDate: _dueDate ?? now.add(const Duration(days: 140)),
+      minimumDate: DateTime(now.year - 1, 1, 1),
+      maximumDate: DateTime(now.year + 2, 12, 31),
+    );
+    if (picked != null) {
+      setState(() {
+        _dueDate = picked;
+        _lmp = MomPregnancyInfo.lmpFromDueDate(picked);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final preview = MomPregnancyInfo(lmpDate: _lmp, dueDate: _dueDate);
+    final week = preview.currentWeek();
+    final trimester = preview.trimesterLabel();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: MomGlassCard(
+        palette: palette,
+        borderRadius: 28,
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Pregnancy Information',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: palette.titleColor,
+              ),
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                'Last Menstrual Period (LMP)',
+                style: TextStyle(color: palette.titleColor, fontSize: 14),
+              ),
+              subtitle: Text(
+                _lmp != null
+                    ? '${_lmp!.day}/${_lmp!.month}/${_lmp!.year}'
+                    : 'Not set',
+                style: TextStyle(color: palette.subtitleColor),
+              ),
+              trailing: TextButton(
+                onPressed: _pickLmp,
+                child: Text('Select', style: TextStyle(color: palette.accentColor)),
+              ),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                'Estimated Due Date',
+                style: TextStyle(color: palette.titleColor, fontSize: 14),
+              ),
+              subtitle: Text(
+                _dueDate != null
+                    ? '${_dueDate!.day}/${_dueDate!.month}/${_dueDate!.year}'
+                    : 'Not set',
+                style: TextStyle(color: palette.subtitleColor),
+              ),
+              trailing: TextButton(
+                onPressed: _pickDueDate,
+                child: Text('Select', style: TextStyle(color: palette.accentColor)),
+              ),
+            ),
+            if (week != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'Calculated: Week $week${trimester != null ? ' · $trimester' : ''}',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: palette.accentColor,
+                  ),
+                ),
+              ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: palette.accentColor,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              onPressed: () => Navigator.of(context).pop(
+                widget.initialInfo.copyWith(lmpDate: _lmp, dueDate: _dueDate),
+              ),
+              child: const Text('Update Pregnancy Dates'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AddEmergencyContactDialog extends StatefulWidget {
+  const _AddEmergencyContactDialog({
+    required this.palette,
+    this.initialContact,
+  });
+
+  final MomDashboardPalette palette;
+  final MomEmergencyContact? initialContact;
+
+  @override
+  State<_AddEmergencyContactDialog> createState() =>
+      _AddEmergencyContactDialogState();
+}
+
+class _AddEmergencyContactDialogState
+    extends State<_AddEmergencyContactDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _roleController;
+  late final TextEditingController _phoneController;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController =
+        TextEditingController(text: widget.initialContact?.name ?? '');
+    _roleController =
+        TextEditingController(text: widget.initialContact?.role ?? '');
+    _phoneController =
+        TextEditingController(text: widget.initialContact?.phoneNumber ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _roleController.dispose();
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final isEditing = widget.initialContact != null;
+    return AlertDialog(
+      backgroundColor: palette.scaffoldBackground,
+      title: Text(
+        isEditing ? 'Edit emergency contact' : 'Add emergency contact',
+        style: TextStyle(
+          color: palette.titleColor,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: _nameController,
+              style: TextStyle(color: palette.titleColor),
+              decoration: const InputDecoration(labelText: 'Contact name'),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Required' : null,
+            ),
+            TextFormField(
+              controller: _roleController,
+              style: TextStyle(color: palette.titleColor),
+              decoration:
+                  const InputDecoration(labelText: 'Relation / Role'),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Required' : null,
+            ),
+            TextFormField(
+              controller: _phoneController,
+              keyboardType: TextInputType.phone,
+              style: TextStyle(color: palette.titleColor),
+              decoration: const InputDecoration(labelText: 'Phone number'),
+              validator: (v) =>
+                  (v == null || v.trim().length < 7) ? 'Invalid phone' : null,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('Cancel', style: TextStyle(color: palette.subtitleColor)),
+        ),
+        TextButton(
+          onPressed: () {
+            if (_formKey.currentState?.validate() ?? false) {
+              Navigator.of(context).pop(
+                MomEmergencyContact(
+                  id: widget.initialContact?.id ??
+                      'ec_${DateTime.now().microsecondsSinceEpoch}',
+                  name: _nameController.text.trim(),
+                  role: _roleController.text.trim(),
+                  phoneNumber: _phoneController.text.trim(),
+                  isClinic: widget.initialContact?.isClinic ?? false,
+                ),
+              );
+            }
+          },
+          child: Text(
+            isEditing ? 'Save' : 'Add',
+            style: TextStyle(
+              color: palette.accentColor,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _IosWheelDatePicker extends StatefulWidget {
+  const _IosWheelDatePicker({
+    required this.palette,
+    required this.initialDate,
+    required this.minimumDate,
+    required this.maximumDate,
+    required this.onDateChanged,
+  });
+
+  final MomDashboardPalette palette;
+  final DateTime initialDate;
+  final DateTime minimumDate;
+  final DateTime maximumDate;
+  final ValueChanged<DateTime> onDateChanged;
+
+  @override
+  State<_IosWheelDatePicker> createState() => _IosWheelDatePickerState();
+}
+
+class _IosWheelDatePickerState extends State<_IosWheelDatePicker> {
+  static const List<String> _shortMonths = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  final ValueNotifier<int> _selectedYear = ValueNotifier<int>(2026);
+  final ValueNotifier<int> _selectedMonth = ValueNotifier<int>(1);
+  final ValueNotifier<int> _selectedDay = ValueNotifier<int>(1);
+
+  late final FixedExtentScrollController _dayController;
+  late final FixedExtentScrollController _monthController;
+  late final FixedExtentScrollController _yearController;
+
+  late final int _minYear;
+  late final int _maxYear;
+
+  @override
+  void initState() {
+    super.initState();
+    _minYear = widget.minimumDate.year;
+    _maxYear = widget.maximumDate.year;
+
+    _selectedYear.value = widget.initialDate.year.clamp(_minYear, _maxYear);
+    _selectedMonth.value = widget.initialDate.month;
+    _selectedDay.value = widget.initialDate.day;
+
+    _dayController =
+        FixedExtentScrollController(initialItem: _selectedDay.value - 1);
+    _monthController =
+        FixedExtentScrollController(initialItem: _selectedMonth.value - 1);
+    _yearController = FixedExtentScrollController(
+      initialItem: _selectedYear.value - _minYear,
+    );
+  }
+
+  @override
+  void dispose() {
+    _selectedYear.dispose();
+    _selectedMonth.dispose();
+    _selectedDay.dispose();
+    _dayController.dispose();
+    _monthController.dispose();
+    _yearController.dispose();
+    super.dispose();
+  }
+
+  int _daysInMonth(int year, int month) => DateTime(year, month + 1, 0).day;
+
+  void _emitDate() {
+    final maxDay = _daysInMonth(_selectedYear.value, _selectedMonth.value);
+    final safeDay = _selectedDay.value.clamp(1, maxDay);
+    var candidate =
+        DateTime(_selectedYear.value, _selectedMonth.value, safeDay);
+    if (candidate.isBefore(widget.minimumDate)) {
+      candidate = widget.minimumDate;
+    } else if (candidate.isAfter(widget.maximumDate)) {
+      candidate = widget.maximumDate;
+    }
+    widget.onDateChanged(candidate);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final yearsCount = (_maxYear - _minYear) + 1;
+
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        // iOS-style rounded selection highlight bar.
+        Container(
+          height: 38,
+          margin: const EdgeInsets.symmetric(horizontal: 6),
+          decoration: BoxDecoration(
+            color: palette.trackColor,
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        Row(
+          children: [
+            // Month wheel (looping, isolated).
+            Expanded(
+              flex: 3,
+              child: ListWheelScrollView.useDelegate(
+                key: const ValueKey<String>('month_wheel'),
+                controller: _monthController,
+                itemExtent: 38,
+                perspective: 0.003,
+                diameterRatio: 1.4,
+                physics: const FixedExtentScrollPhysics(),
+                onSelectedItemChanged: (index) {
+                  _selectedMonth.value = (index % 12) + 1;
+                  _emitDate();
+                },
+                childDelegate: ListWheelChildLoopingListDelegate(
+                  children: List.generate(12, (index) {
+                    return ValueListenableBuilder<int>(
+                      valueListenable: _selectedMonth,
+                      builder: (context, selectedMonth, _) {
+                        final isSelected = index + 1 == selectedMonth;
+                        return Center(
+                          child: Text(
+                            _shortMonths[index],
+                            style: TextStyle(
+                              fontSize: isSelected ? 18 : 15,
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                              color: isSelected
+                                  ? palette.titleColor
+                                  : palette.subtitleColor,
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  }),
+                ),
+              ),
+            ),
+            // Day wheel (looping 1..31, isolated).
+            Expanded(
+              flex: 2,
+              child: ListWheelScrollView.useDelegate(
+                key: const ValueKey<String>('day_wheel'),
+                controller: _dayController,
+                itemExtent: 38,
+                perspective: 0.003,
+                diameterRatio: 1.4,
+                physics: const FixedExtentScrollPhysics(),
+                onSelectedItemChanged: (index) {
+                  _selectedDay.value = (index % 31) + 1;
+                  _emitDate();
+                },
+                childDelegate: ListWheelChildLoopingListDelegate(
+                  children: List.generate(31, (index) {
+                    return ValueListenableBuilder<int>(
+                      valueListenable: _selectedDay,
+                      builder: (context, selectedDay, _) {
+                        final isSelected = index + 1 == selectedDay;
+                        return Center(
+                          child: Text(
+                            '${index + 1}',
+                            style: TextStyle(
+                              fontSize: isSelected ? 18 : 15,
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                              color: isSelected
+                                  ? palette.titleColor
+                                  : palette.subtitleColor,
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  }),
+                ),
+              ),
+            ),
+            // Year wheel (isolated).
+            Expanded(
+              flex: 3,
+              child: ListWheelScrollView.useDelegate(
+                key: const ValueKey<String>('year_wheel'),
+                controller: _yearController,
+                itemExtent: 38,
+                perspective: 0.003,
+                diameterRatio: 1.4,
+                physics: const FixedExtentScrollPhysics(),
+                onSelectedItemChanged: (index) {
+                  _selectedYear.value = _minYear + index;
+                  _emitDate();
+                },
+                childDelegate: ListWheelChildBuilderDelegate(
+                  childCount: yearsCount,
+                  builder: (context, index) {
+                    final year = _minYear + index;
+                    return ValueListenableBuilder<int>(
+                      valueListenable: _selectedYear,
+                      builder: (context, selectedYear, _) {
+                        final isSelected = year == selectedYear;
+                        return Center(
+                          child: Text(
+                            '$year',
+                            style: TextStyle(
+                              fontSize: isSelected ? 18 : 15,
+                              fontWeight: isSelected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                              color: isSelected
+                                  ? palette.titleColor
+                                  : palette.subtitleColor,
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}

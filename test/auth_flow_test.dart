@@ -1,0 +1,603 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:momcareai/core/security/token_storage.dart';
+import 'package:momcareai/features/authentication/auth_controller.dart';
+import 'package:momcareai/features/authentication/auth_models.dart';
+import 'package:momcareai/features/authentication/auth_repository.dart';
+import 'package:momcareai/features/authentication/auth_strings.dart';
+import 'package:momcareai/features/authentication/auth_validators.dart';
+import 'package:momcareai/features/authentication/backend_auth_api.dart';
+import 'package:momcareai/features/authentication/email_verification_screen.dart';
+import 'package:momcareai/features/authentication/firebase_auth_gateway.dart';
+import 'package:momcareai/features/authentication/forgot_password_screen.dart';
+import 'package:momcareai/features/authentication/initial_profile_setup_screen.dart';
+import 'package:momcareai/features/authentication/login_screen.dart';
+import 'package:momcareai/features/authentication/signup_screen.dart';
+
+class MockFirebaseAuthGateway implements FirebaseAuthGateway {
+  bool emailExists = false;
+  bool invalidCredentials = false;
+  bool networkError = false;
+  bool isVerified = false;
+  bool expiredSession = false;
+  int resetCalls = 0;
+  int verificationSendCalls = 0;
+
+  @override
+  Future<AuthTokens> signUpWithEmailPassword({
+    required String email,
+    required String password,
+    required String displayName,
+  }) async {
+    if (networkError) {
+      throw const AuthException(
+        message: 'Unable to reach the server.',
+        code: 'NETWORK_UNAVAILABLE',
+        isNetworkError: true,
+      );
+    }
+    if (emailExists) {
+      throw const AuthException(
+        message: 'An account with this email already exists.',
+        code: 'EMAIL_EXISTS',
+      );
+    }
+    return AuthTokens(
+      uid: 'uid_123',
+      email: email,
+      idToken: 'id_token_123',
+      refreshToken: 'refresh_token_123',
+      expiresAtEpochMs: DateTime.now().millisecondsSinceEpoch + 3600000,
+      emailVerified: isVerified,
+      displayName: displayName,
+    );
+  }
+
+  @override
+  Future<AuthTokens> signInWithEmailPassword({
+    required String email,
+    required String password,
+  }) async {
+    if (networkError) {
+      throw const AuthException(
+        message: 'Unable to reach the server.',
+        code: 'NETWORK_UNAVAILABLE',
+        isNetworkError: true,
+      );
+    }
+    if (invalidCredentials) {
+      throw const AuthException(
+        message: 'Invalid email or password.',
+        code: 'INVALID_CREDENTIALS',
+      );
+    }
+    return AuthTokens(
+      uid: 'uid_123',
+      email: email,
+      idToken: 'id_token_123',
+      refreshToken: 'refresh_token_123',
+      expiresAtEpochMs: DateTime.now().millisecondsSinceEpoch + 3600000,
+      emailVerified: isVerified,
+      displayName: 'Ananya',
+    );
+  }
+
+  @override
+  Future<AuthTokens> refreshIdToken({required String refreshToken}) async {
+    if (expiredSession) {
+      throw const AuthException(
+        message: 'Your session has expired.',
+        code: 'TOKEN_EXPIRED',
+        isExpiredSession: true,
+      );
+    }
+    return AuthTokens(
+      uid: 'uid_123',
+      email: 'mom@example.com',
+      idToken: 'id_token_refreshed',
+      refreshToken: refreshToken,
+      expiresAtEpochMs: DateTime.now().millisecondsSinceEpoch + 3600000,
+      emailVerified: isVerified,
+      displayName: 'Ananya',
+    );
+  }
+
+  @override
+  Future<AuthTokens> lookupAccount({
+    required String idToken,
+    required String refreshToken,
+    required int expiresAtEpochMs,
+  }) async {
+    if (expiredSession) {
+      throw const AuthException(
+        message: 'Your session has expired.',
+        code: 'TOKEN_EXPIRED',
+        isExpiredSession: true,
+      );
+    }
+    return AuthTokens(
+      uid: 'uid_123',
+      email: 'mom@example.com',
+      idToken: idToken,
+      refreshToken: refreshToken,
+      expiresAtEpochMs: expiresAtEpochMs,
+      emailVerified: isVerified,
+      displayName: 'Ananya',
+    );
+  }
+
+  @override
+  Future<void> sendEmailVerification({required String idToken}) async {
+    verificationSendCalls++;
+  }
+
+  @override
+  Future<void> sendPasswordResetEmail({required String email}) async {
+    if (networkError) {
+      throw const AuthException(
+        message: 'Unable to reach the server.',
+        code: 'NETWORK_UNAVAILABLE',
+        isNetworkError: true,
+      );
+    }
+    resetCalls++;
+  }
+}
+
+class MockBackendAuthApi implements BackendAuthApi {
+  BackendProfileRecord? profile;
+  int sendVerificationCalls = 0;
+  String deliveryMethod = 'smtp';
+  String? verificationLink;
+
+  @override
+  Future<Map<String, dynamic>> getAuthMe({required String idToken}) async {
+    return {'success': true};
+  }
+
+  @override
+  Future<BackendProfileRecord?> getUserProfile({required String idToken}) async {
+    return profile;
+  }
+
+  @override
+  Future<BackendProfileRecord> createUserProfile({
+    required String idToken,
+    required String displayName,
+    required AuthPortalRole role,
+  }) async {
+    profile = BackendProfileRecord(
+      uid: 'uid_123',
+      email: 'mom@example.com',
+      displayName: displayName,
+      role: role,
+    );
+    return profile!;
+  }
+
+  @override
+  Future<VerificationSendResult> sendVerificationEmail({
+    required String idToken,
+  }) async {
+    sendVerificationCalls++;
+    return VerificationSendResult(
+      success: true,
+      message: deliveryMethod == 'dev_link'
+          ? 'Email delivery is not configured. Open the development verification link to verify your email, then refresh your Firebase ID token.'
+          : 'Verification email sent successfully.',
+      email: 'mom@example.com',
+      emailVerified: false,
+      deliveryMethod: deliveryMethod,
+      verificationLink: verificationLink,
+    );
+  }
+
+  @override
+  Future<VerificationRefreshResult> refreshVerificationStatus({
+    required String idToken,
+  }) async {
+    final verified = profile != null;
+    return VerificationRefreshResult(
+      success: verified,
+      message: verified ? 'Verified' : 'Pending',
+      emailVerified: verified,
+      tokenEmailVerified: verified,
+      tokenRefreshed: verified,
+    );
+  }
+
+  @override
+  Future<void> verifyPortalAuthorization({
+    required String idToken,
+    required AuthPortalRole role,
+  }) async {}
+}
+
+void main() {
+  late MockFirebaseAuthGateway firebaseGateway;
+  late MockBackendAuthApi backendApi;
+  late InMemoryTokenStorage tokenStorage;
+  late AuthController controller;
+
+  setUp(() {
+    firebaseGateway = MockFirebaseAuthGateway();
+    backendApi = MockBackendAuthApi();
+    tokenStorage = InMemoryTokenStorage();
+    controller = AuthController(
+      repository: AuthRepository(
+        firebaseGateway: firebaseGateway,
+        backendApi: backendApi,
+        tokenStorage: tokenStorage,
+      ),
+    );
+  });
+
+  group('AuthValidators', () {
+    final strings = AuthStrings.fromLanguage(AuthLanguage.english);
+
+    test('validates strong passwords and confirmation match', () {
+      expect(AuthValidators.validateStrongPassword('', strings), isNotNull);
+      expect(AuthValidators.validateStrongPassword('short', strings), isNotNull);
+      expect(
+        AuthValidators.validateStrongPassword('alllowercase1', strings),
+        isNotNull,
+      );
+      expect(
+        AuthValidators.validateStrongPassword('ValidPass1', strings),
+        isNull,
+      );
+      expect(
+        AuthValidators.validateConfirmPassword('Mismatch1', 'ValidPass1', strings),
+        isNotNull,
+      );
+      expect(
+        AuthValidators.validateConfirmPassword('ValidPass1', 'ValidPass1', strings),
+        isNull,
+      );
+    });
+  });
+
+  group('AuthController & AuthRepository (Mocked)', () {
+    test('successful registration creates profile and routes to email verification',
+        () async {
+      final dest = await controller.signUp(
+        fullName: 'Ananya',
+        email: 'mom@example.com',
+        password: 'ValidPassword1',
+        selectedRole: AuthPortalRole.mom,
+      );
+
+      expect(dest, AuthDestination.emailVerification);
+      expect(controller.currentUser?.emailVerified, isFalse);
+      expect(backendApi.sendVerificationCalls, 1);
+    });
+
+    test('duplicate email throws EMAIL_EXISTS', () async {
+      firebaseGateway.emailExists = true;
+      await expectLater(
+        controller.signUp(
+          fullName: 'Ananya',
+          email: 'mom@example.com',
+          password: 'ValidPassword1',
+          selectedRole: AuthPortalRole.mom,
+        ),
+        throwsA(
+          isA<AuthException>().having((e) => e.code, 'code', 'EMAIL_EXISTS'),
+        ),
+      );
+    });
+
+    test('login with unverified email restricts to emailVerification', () async {
+      firebaseGateway.isVerified = false;
+      backendApi.profile = const BackendProfileRecord(
+        uid: 'uid_123',
+        email: 'mom@example.com',
+        displayName: 'Ananya',
+        role: AuthPortalRole.mom,
+      );
+
+      final dest = await controller.login(
+        email: 'mom@example.com',
+        password: 'ValidPassword1',
+        selectedRole: AuthPortalRole.mom,
+        rememberMe: true,
+      );
+
+      expect(dest, AuthDestination.emailVerification);
+    });
+
+    test('login with verified Mom routes to pregnancySetup until completed',
+        () async {
+      firebaseGateway.isVerified = true;
+      backendApi.profile = const BackendProfileRecord(
+        uid: 'uid_123',
+        email: 'mom@example.com',
+        displayName: 'Ananya',
+        role: AuthPortalRole.mom,
+      );
+
+      final dest = await controller.login(
+        email: 'mom@example.com',
+        password: 'ValidPassword1',
+        selectedRole: AuthPortalRole.mom,
+        rememberMe: true,
+      );
+      expect(dest, AuthDestination.pregnancySetup);
+
+      final afterPregnancy = await controller.completePregnancySetup();
+      expect(afterPregnancy, AuthDestination.momDashboard);
+    });
+
+    test('invalid credentials throws INVALID_CREDENTIALS', () async {
+      firebaseGateway.invalidCredentials = true;
+      await expectLater(
+        controller.login(
+          email: 'mom@example.com',
+          password: 'WrongPassword',
+          selectedRole: AuthPortalRole.mom,
+          rememberMe: false,
+        ),
+        throwsA(
+          isA<AuthException>()
+              .having((e) => e.code, 'code', 'INVALID_CREDENTIALS'),
+        ),
+      );
+    });
+
+    test('session restoration refreshes expired token and restores dashboard',
+        () async {
+      firebaseGateway.isVerified = true;
+      backendApi.profile = const BackendProfileRecord(
+        uid: 'uid_123',
+        email: 'mom@example.com',
+        displayName: 'Ananya',
+        role: AuthPortalRole.mom,
+      );
+      await tokenStorage.saveSession(
+        PersistedAuthSession(
+          uid: 'uid_123',
+          email: 'mom@example.com',
+          idToken: 'old_token',
+          refreshToken: 'refresh_token_123',
+          expiresAtEpochMs: DateTime.now().millisecondsSinceEpoch - 5000,
+          emailVerified: true,
+          rememberMe: true,
+          role: 'mom',
+          displayName: 'Ananya',
+          profileCompleted: true,
+          pregnancySetupCompleted: true,
+        ),
+      );
+
+      final dest = await controller.restoreSession();
+      expect(dest, AuthDestination.momDashboard);
+      expect(controller.isAuthenticated, isTrue);
+    });
+
+    test('logout clears stored session and auth state', () async {
+      firebaseGateway.isVerified = true;
+      await controller.login(
+        email: 'mom@example.com',
+        password: 'ValidPassword1',
+        selectedRole: AuthPortalRole.mom,
+        rememberMe: true,
+      );
+      expect(controller.isAuthenticated, isTrue);
+
+      await controller.logout();
+      expect(controller.isAuthenticated, isFalse);
+      expect(await tokenStorage.readSession(), isNull);
+    });
+
+    test('network failure surfaces user-friendly AuthException', () async {
+      firebaseGateway.networkError = true;
+      await expectLater(
+        controller.login(
+          email: 'mom@example.com',
+          password: 'ValidPassword1',
+          selectedRole: AuthPortalRole.mom,
+          rememberMe: false,
+        ),
+        throwsA(
+          isA<AuthException>().having((e) => e.isNetworkError, 'network', true),
+        ),
+      );
+    });
+  });
+
+  group('Auth Screens Widget Tests', () {
+    testWidgets('LoginScreen validates inputs and switches to Tamil',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LoginScreen(
+            role: AuthPortalRole.mom,
+            controller: controller,
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Sign In').last);
+      await tester.pump();
+      expect(find.text('Email address is required.'), findsOneWidget);
+      expect(find.text('Password is required.'), findsOneWidget);
+
+      await tester.tap(find.text('தமிழ்'));
+      await tester.pump();
+      expect(find.text('மீண்டும் வருக'), findsOneWidget);
+    });
+
+    testWidgets('Tamil layout does not overflow on narrow 360px phone screen',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      controller.setLanguage(AuthLanguage.tamil);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LoginScreen(
+            role: AuthPortalRole.mom,
+            controller: controller,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('மீண்டும் வருக'), findsOneWidget);
+    });
+
+    testWidgets('SignUpScreen navigates to EmailVerificationScreen on success',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SignUpScreen(
+            role: AuthPortalRole.mom,
+            controller: controller,
+          ),
+        ),
+      );
+
+      await tester.enterText(find.byType(TextFormField).at(0), 'Ananya');
+      await tester.enterText(
+        find.byType(TextFormField).at(1),
+        'mom@example.com',
+      );
+      await tester.enterText(
+        find.byType(TextFormField).at(2),
+        'ValidPassword1',
+      );
+      await tester.enterText(
+        find.byType(TextFormField).at(3),
+        'ValidPassword1',
+      );
+      await tester.tap(find.byType(Checkbox));
+      await tester.pump();
+
+      await tester.ensureVisible(find.text('Create Account').last);
+      await tester.tap(find.text('Create Account').last);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(EmailVerificationScreen), findsOneWidget);
+    });
+
+    testWidgets('EmailVerificationScreen resends email and refreshes status',
+        (WidgetTester tester) async {
+      await controller.signUp(
+        fullName: 'Ananya',
+        email: 'mom@example.com',
+        password: 'ValidPassword1',
+        selectedRole: AuthPortalRole.mom,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EmailVerificationScreen(
+            role: AuthPortalRole.mom,
+            controller: controller,
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Resend Verification Email'));
+      await tester.pumpAndSettle();
+      expect(backendApi.sendVerificationCalls, 2);
+
+      firebaseGateway.isVerified = true;
+      await tester.tap(find.text('Refresh Verification Status'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Continue'));
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(find.byType(InitialProfileSetupScreen), findsOneWidget);
+    });
+
+    testWidgets(
+        'EmailVerificationScreen displays dev_link, copies to clipboard, and clears after verification',
+        (WidgetTester tester) async {
+      const devUrl =
+          'https://momcareai-6b983.firebaseapp.com/__/auth/action?mode=verifyEmail&oobCode=test';
+      backendApi.deliveryMethod = 'dev_link';
+      backendApi.verificationLink = devUrl;
+
+      String? copiedText;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall methodCall) async {
+          if (methodCall.method == 'Clipboard.setData') {
+            final args = methodCall.arguments as Map<dynamic, dynamic>?;
+            copiedText = args?['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+
+      await controller.signUp(
+        fullName: 'Ananya',
+        email: 'mom@example.com',
+        password: 'ValidPassword1',
+        selectedRole: AuthPortalRole.mom,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: EmailVerificationScreen(
+            role: AuthPortalRole.mom,
+            controller: controller,
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Resend Verification Email'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Development Verification Link'), findsOneWidget);
+      expect(find.text(devUrl), findsOneWidget);
+      expect(find.text('Copy Link'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Copy Link'));
+      await tester.tap(find.text('Copy Link'));
+      await tester.pumpAndSettle();
+
+      expect(copiedText, devUrl);
+      expect(find.text('Verification link copied to clipboard.'), findsOneWidget);
+
+      // Refresh after verification clears the dev link card.
+      firebaseGateway.isVerified = true;
+      await tester.ensureVisible(find.text('Refresh Verification Status'));
+      await tester.tap(find.text('Refresh Verification Status'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Development Verification Link'), findsNothing);
+    });
+
+    testWidgets('ForgotPasswordScreen sends reset link and shows confirmation',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ForgotPasswordScreen(
+            role: AuthPortalRole.dad,
+            controller: controller,
+          ),
+        ),
+      );
+
+      await tester.enterText(find.byType(TextFormField).first, 'dad@example.com');
+      await tester.tap(find.text('Send Reset Link'));
+      await tester.pumpAndSettle();
+
+      expect(firebaseGateway.resetCalls, 1);
+      expect(
+        find.text('Password reset email sent. Please check your inbox.'),
+        findsOneWidget,
+      );
+    });
+  });
+}

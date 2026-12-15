@@ -1,0 +1,598 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/localization/app_localizations.dart';
+import '../home/mom_dashboard_palette.dart';
+import '../home/mom_glass_card.dart';
+import '../profile/mom_profile_models.dart';
+import 'health_tracking_store.dart';
+
+/// Complete Pregnancy Tracker screen with Pregnancy Overview, Health Vitals
+/// (Weight, Blood Pressure, Blood Sugar, Heart Rate), and Progress History.
+class PregnancyTrackerScreen extends StatefulWidget {
+  const PregnancyTrackerScreen({
+    super.key,
+    this.store,
+    this.pregnancyInfo,
+  });
+
+  final LocalHealthTrackingStore? store;
+  final MomPregnancyInfo? pregnancyInfo;
+
+  @override
+  State<PregnancyTrackerScreen> createState() => _PregnancyTrackerScreenState();
+}
+
+class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
+  LocalHealthTrackingStore get _store =>
+      widget.store ?? LocalHealthTrackingStore.instance;
+
+  String _vitalTitle(VitalKind kind, bool isTamil) {
+    return switch (kind) {
+      VitalKind.weight => isTamil ? 'எடை' : 'Weight',
+      VitalKind.bloodPressure => isTamil ? 'இரத்த அழுத்தம்' : 'Blood Pressure',
+      VitalKind.bloodSugar => isTamil ? 'இரத்த சர்க்கரை' : 'Blood Sugar',
+      VitalKind.heartRate => isTamil ? 'இதயத் துடிப்பு' : 'Heart Rate',
+    };
+  }
+
+  String _vitalUnit(VitalKind kind) {
+    return switch (kind) {
+      VitalKind.weight => 'kg',
+      VitalKind.bloodPressure => 'mmHg',
+      VitalKind.bloodSugar => 'mg/dL',
+      VitalKind.heartRate => 'bpm',
+    };
+  }
+
+  IconData _vitalIcon(VitalKind kind) {
+    return switch (kind) {
+      VitalKind.weight => Icons.monitor_weight_outlined,
+      VitalKind.bloodPressure => Icons.favorite_border_rounded,
+      VitalKind.bloodSugar => Icons.water_drop_outlined,
+      VitalKind.heartRate => Icons.monitor_heart_outlined,
+    };
+  }
+
+  String _formatDate(DateTime date) {
+    return '${date.day.toString().padLeft(2, '0')}/'
+        '${date.month.toString().padLeft(2, '0')}/${date.year}';
+  }
+
+  Future<void> _openVitalDialog(
+    MomDashboardPalette palette, {
+    VitalKind initialKind = VitalKind.weight,
+    VitalReadingEntry? existing,
+  }) async {
+    final l10n = AppLocalizations.of(context);
+    final saved = await showDialog<VitalReadingEntry>(
+      context: context,
+      builder: (ctx) => _VitalEntryDialog(
+        palette: palette,
+        isTamil: l10n.isTamil,
+        title: existing == null ? l10n.addReadingLabel : 'Edit Reading',
+        initialKind: existing?.kind ?? initialKind,
+        existing: existing,
+        vitalTitleBuilder: _vitalTitle,
+        vitalUnitBuilder: _vitalUnit,
+        dateFormatter: _formatDate,
+      ),
+    );
+
+    if (saved == null) return;
+    if (existing != null) {
+      _store.updateVitalReading(saved);
+    } else {
+      _store.addVitalReading(saved);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MomDashboardPalette.fromBrightness(isDark);
+    final l10n = AppLocalizations.of(context);
+
+    return Scaffold(
+      backgroundColor: palette.scaffoldBackground,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: palette.titleColor),
+        title: Text(
+          l10n.pregnancyTrackerTitle,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: palette.titleColor,
+          ),
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: TextButton.icon(
+              onPressed: () => _openVitalDialog(palette),
+              icon: Icon(Icons.add_rounded, color: palette.accentColor),
+              label: Text(
+                l10n.addReadingLabel,
+                style: TextStyle(
+                  color: palette.accentColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: palette.backgroundGradient,
+          ),
+        ),
+        child: SafeArea(
+          child: AnimatedBuilder(
+            animation: _store,
+            builder: (context, _) {
+              final readings = _store.vitalReadings;
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildOverviewCard(palette, l10n),
+                        const SizedBox(height: 22),
+                        Text(
+                          l10n.healthVitalsLabel,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: palette.titleColor,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        GridView.count(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 1.25,
+                          children: VitalKind.values.map((kind) {
+                            final latest = readings
+                                .where((r) => r.kind == kind)
+                                .firstOrNull;
+                            return MomGlassCard(
+                              palette: palette,
+                              padding: const EdgeInsets.all(14),
+                              expand: true,
+                              onTap: () => _openVitalDialog(
+                                palette,
+                                initialKind: kind,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        _vitalIcon(kind),
+                                        size: 20,
+                                        color: palette.accentColor,
+                                      ),
+                                      const Spacer(),
+                                      Icon(
+                                        Icons.add_circle_outline_rounded,
+                                        size: 18,
+                                        color: palette.subtitleColor,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    _vitalTitle(kind, l10n.isTamil),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: palette.titleColor,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    latest != null
+                                        ? '${latest.value} ${latest.unit}'
+                                        : 'No readings yet',
+                                    style: TextStyle(
+                                      fontSize: latest != null ? 15 : 12.5,
+                                      fontWeight: latest != null
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: latest != null
+                                          ? palette.accentColor
+                                          : palette.subtitleColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 22),
+                        Text(
+                          l10n.progressHistoryLabel,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: palette.titleColor,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (readings.isEmpty)
+                          MomGlassCard(
+                            palette: palette,
+                            padding: const EdgeInsets.all(20),
+                            child: Text(
+                              'No vital readings recorded yet. Tap any vital card or "Add Reading" to log your first entry.',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                height: 1.4,
+                                color: palette.subtitleColor,
+                              ),
+                            ),
+                          )
+                        else
+                          MomGlassCard(
+                            palette: palette,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                            child: Column(
+                              children: readings.map((entry) {
+                                return Material(
+                                  type: MaterialType.transparency,
+                                  child: ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: CircleAvatar(
+                                      backgroundColor: palette.badgeFill,
+                                      child: Icon(
+                                        _vitalIcon(entry.kind),
+                                        size: 18,
+                                        color: palette.accentColor,
+                                      ),
+                                    ),
+                                    title: Text(
+                                      '${_vitalTitle(entry.kind, l10n.isTamil)}: ${entry.value} ${entry.unit}',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                        color: palette.titleColor,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      _formatDate(entry.recordedAt),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: palette.subtitleColor,
+                                      ),
+                                    ),
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          icon: Icon(
+                                            Icons.edit_outlined,
+                                            size: 18,
+                                            color: palette.subtitleColor,
+                                          ),
+                                          onPressed: () => _openVitalDialog(
+                                            palette,
+                                            existing: entry,
+                                          ),
+                                        ),
+                                        IconButton(
+                                          icon: const Icon(
+                                            Icons.delete_outline_rounded,
+                                            size: 18,
+                                            color: Color(0xFFD9385A),
+                                          ),
+                                          onPressed: () => _store
+                                              .deleteVitalReading(entry.id),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOverviewCard(
+    MomDashboardPalette palette,
+    AppLocalizations l10n,
+  ) {
+    final info = widget.pregnancyInfo;
+    final week = info?.currentWeek();
+    final trimester = info?.trimesterLabel();
+    final dueDate = info?.dueDate;
+
+    if (week == null || dueDate == null) {
+      return MomGlassCard(
+        palette: palette,
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Pregnancy Overview',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: palette.titleColor,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Complete Pregnancy Information Setup to see your gestational week, trimester, and estimated due date here.',
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.4,
+                color: palette.subtitleColor,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final effectiveLmp =
+        info?.lmpDate ?? MomPregnancyInfo.lmpFromDueDate(dueDate);
+    final totalDays = DateTime.now().difference(effectiveLmp).inDays.clamp(0, 280);
+    final dayInWeek = totalDays % 7;
+    final progress = (week / 40).clamp(0.0, 1.0);
+
+    return MomGlassCard(
+      palette: palette,
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${l10n.weekLabel} $week · Day $dayInWeek',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    color: palette.titleColor,
+                  ),
+                ),
+              ),
+              if (trimester != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: palette.badgeFill,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    trimester,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: palette.accentColor,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Estimated Due Date: ${_formatDate(dueDate)}',
+            style: TextStyle(
+              fontSize: 13.5,
+              color: palette.subtitleColor,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 7,
+              backgroundColor: palette.trackColor,
+              valueColor: AlwaysStoppedAnimation<Color>(palette.accentColor),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Baby continues growing steadily this week — track your vitals below.',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: palette.subtitleColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VitalEntryDialog extends StatefulWidget {
+  const _VitalEntryDialog({
+    required this.palette,
+    required this.isTamil,
+    required this.title,
+    required this.initialKind,
+    required this.vitalTitleBuilder,
+    required this.vitalUnitBuilder,
+    required this.dateFormatter,
+    this.existing,
+  });
+
+  final MomDashboardPalette palette;
+  final bool isTamil;
+  final String title;
+  final VitalKind initialKind;
+  final VitalReadingEntry? existing;
+  final String Function(VitalKind, bool) vitalTitleBuilder;
+  final String Function(VitalKind) vitalUnitBuilder;
+  final String Function(DateTime) dateFormatter;
+
+  @override
+  State<_VitalEntryDialog> createState() => _VitalEntryDialogState();
+}
+
+class _VitalEntryDialogState extends State<_VitalEntryDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _valueController;
+  late VitalKind _selectedKind;
+  late DateTime _selectedDate;
+
+  @override
+  void initState() {
+    super.initState();
+    _valueController =
+        TextEditingController(text: widget.existing?.value ?? '');
+    _selectedKind = widget.existing?.kind ?? widget.initialKind;
+    _selectedDate = widget.existing?.recordedAt ?? DateTime.now();
+  }
+
+  @override
+  void dispose() {
+    _valueController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    return AlertDialog(
+      backgroundColor: palette.scaffoldBackground,
+      title: Text(
+        widget.title,
+        style: TextStyle(
+          color: palette.titleColor,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<VitalKind>(
+              initialValue: _selectedKind,
+              decoration: const InputDecoration(labelText: 'Vital Type'),
+              items: VitalKind.values
+                  .map(
+                    (k) => DropdownMenuItem(
+                      value: k,
+                      child: Text(widget.vitalTitleBuilder(k, widget.isTamil)),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setState(() => _selectedKind = v);
+              },
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _valueController,
+              style: TextStyle(color: palette.titleColor),
+              decoration: InputDecoration(
+                labelText: 'Value (${widget.vitalUnitBuilder(_selectedKind)})',
+                hintText: _selectedKind == VitalKind.bloodPressure
+                    ? '118/76'
+                    : '62.5',
+              ),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Required' : null,
+            ),
+            const SizedBox(height: 12),
+            InkWell(
+              onTap: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: _selectedDate,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime.now(),
+                );
+                if (picked != null) setState(() => _selectedDate = picked);
+              },
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.calendar_today_rounded,
+                    size: 17,
+                    color: palette.accentColor,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Date: ${widget.dateFormatter(_selectedDate)}',
+                    style: TextStyle(
+                      color: palette.titleColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('Cancel', style: TextStyle(color: palette.subtitleColor)),
+        ),
+        TextButton(
+          onPressed: () {
+            if (!(_formKey.currentState?.validate() ?? false)) return;
+            Navigator.of(context).pop(
+              VitalReadingEntry(
+                id: widget.existing?.id ??
+                    'vital_${DateTime.now().microsecondsSinceEpoch}',
+                kind: _selectedKind,
+                value: _valueController.text.trim(),
+                unit: widget.vitalUnitBuilder(_selectedKind),
+                recordedAt: _selectedDate,
+              ),
+            );
+          },
+          child: Text(
+            'Save',
+            style: TextStyle(
+              color: palette.accentColor,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

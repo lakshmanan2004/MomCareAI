@@ -1,0 +1,728 @@
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../portal_selection/portal_selection_screen.dart';
+import '../home/dad_dashboard_palette.dart';
+import '../home/widgets/dad_glass_card.dart';
+import 'dad_family_sharing_screen.dart';
+import 'dad_photo_picker.dart';
+import 'dad_profile_models.dart';
+import 'dad_settings_screen.dart';
+
+/// Complete Dad Profile dashboard for the Dad Portal's Profile tab (Phase 4).
+class DadProfileView extends StatefulWidget {
+  const DadProfileView({
+    super.key,
+    this.photoPicker = const AndroidGalleryPhotoPicker(),
+    this.initialState,
+    this.onStateChanged,
+  });
+
+  final DadPhotoPicker photoPicker;
+  final DadProfileState? initialState;
+  final ValueChanged<DadProfileState>? onStateChanged;
+
+  @override
+  State<DadProfileView> createState() => _DadProfileViewState();
+}
+
+class _DadProfileViewState extends State<DadProfileView> {
+  late DadProfileState _state;
+
+  @override
+  void initState() {
+    super.initState();
+    _state = widget.initialState ?? DadProfileState.initialSample();
+  }
+
+  void _updateProfileState(DadProfileState next) {
+    setState(() {
+      _state = next;
+    });
+    widget.onStateChanged?.call(next);
+  }
+
+  Future<void> _pickPhoto() async {
+    final path = await widget.photoPicker.pickImageFromGallery();
+    if (!mounted || path == null || path.isEmpty) return;
+    _updateProfileState(_state.copyWith(photoPath: path));
+  }
+
+  void _removePhoto() {
+    _updateProfileState(_state.copyWith(clearPhoto: true));
+  }
+
+  void _openPhotoOptions(DadDashboardPalette palette) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          child: DadGlassCard(
+            palette: palette,
+            borderRadius: 26,
+            padding: const EdgeInsets.all(16),
+            child: Material(
+              color: Colors.transparent,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListTile(
+                    leading: Icon(
+                      Icons.photo_library_rounded,
+                      color: palette.accentColor,
+                    ),
+                    title: Text(
+                      _state.photoPath == null
+                          ? 'Choose from Gallery'
+                          : 'Change Photo',
+                      style: TextStyle(
+                        color: palette.titleColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      _pickPhoto();
+                    },
+                  ),
+                  if (_state.photoPath != null)
+                    ListTile(
+                      leading: const Icon(
+                        Icons.delete_outline_rounded,
+                        color: Color(0xFFD64550),
+                      ),
+                      title: const Text(
+                        'Remove Photo',
+                        style: TextStyle(
+                          color: Color(0xFFD64550),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      onTap: () {
+                        Navigator.of(sheetContext).pop();
+                        _removePhoto();
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _openEditProfileSheet(DadDashboardPalette palette) async {
+    final updated = await showModalBottomSheet<DadProfileState>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => _EditDadProfileSheet(
+        palette: palette,
+        initialState: _state,
+      ),
+    );
+    if (updated != null && mounted) {
+      _updateProfileState(updated);
+    }
+  }
+
+  void _openFamilySharing() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => DadFamilySharingScreen(
+          initialState: _state,
+          onStateChanged: (next) {
+            if (mounted) {
+              _updateProfileState(next);
+            }
+          },
+        ),
+      ),
+    );
+  }
+
+  void _openSettings() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => DadSettingsScreen(
+          initialState: _state,
+          onStateChanged: (next) {
+            if (mounted) {
+              _updateProfileState(next);
+            }
+          },
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = DadDashboardPalette.fromBrightness(isDark);
+    final completionPercent = (_state.completionProgress * 100).round();
+
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 112),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Header Row.
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Dad Profile',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.5,
+                        color: palette.titleColor,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Settings',
+                    onPressed: _openSettings,
+                    icon: Icon(
+                      Icons.settings_outlined,
+                      color: palette.titleColor,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              // 1. Profile Overview Card.
+              DadGlassCard(
+                palette: palette,
+                borderRadius: 28,
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        GestureDetector(
+                          onTap: () => _openPhotoOptions(palette),
+                          child: Container(
+                            width: 84,
+                            height: 84,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: palette.badgeFill,
+                              border: Border.all(
+                                color: palette.glassBorder,
+                                width: 2,
+                              ),
+                            ),
+                            child: ClipOval(
+                              child: _state.photoPath != null
+                                  ? Image.file(
+                                      File(_state.photoPath!),
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => Icon(
+                                        Icons.person_rounded,
+                                        size: 42,
+                                        color: palette.accentColor,
+                                      ),
+                                    )
+                                  : Icon(
+                                      Icons.person_rounded,
+                                      size: 42,
+                                      color: palette.accentColor,
+                                    ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          right: -2,
+                          bottom: -2,
+                          child: Material(
+                            color: palette.accentColor,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () => _openPhotoOptions(palette),
+                              child: const SizedBox(
+                                width: 28,
+                                height: 28,
+                                child: Icon(
+                                  Icons.camera_alt_rounded,
+                                  size: 14,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      _state.displayName,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w700,
+                        color: palette.titleColor,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      _state.email,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: palette.subtitleColor,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: palette.accentColor,
+                        side: BorderSide(
+                          color: palette.accentColor.withValues(alpha: 0.45),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: () => _openEditProfileSheet(palette),
+                      icon: const Icon(Icons.edit_rounded, size: 16),
+                      label: const Text('Edit Profile'),
+                    ),
+                    const SizedBox(height: 16),
+                    // Profile Completion Indicator.
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Profile Completion',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: palette.subtitleColor,
+                          ),
+                        ),
+                        Text(
+                          '$completionPercent%',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.accentColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: _state.completionProgress,
+                        minHeight: 6,
+                        backgroundColor: palette.trackColor,
+                        valueColor:
+                            AlwaysStoppedAnimation<Color>(palette.accentColor),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              // 2. Personal Information Card.
+              DadGlassCard(
+                palette: palette,
+                borderRadius: 24,
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Personal Information',
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w700,
+                        color: palette.titleColor,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _InfoRow(
+                      palette: palette,
+                      icon: Icons.phone_outlined,
+                      label: 'Phone',
+                      value: _state.phone,
+                    ),
+                    const SizedBox(height: 8),
+                    _InfoRow(
+                      palette: palette,
+                      icon: Icons.location_on_outlined,
+                      label: 'City',
+                      value: _state.city,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              // 3. Family Connection Status Card.
+              DadGlassCard(
+                palette: palette,
+                borderRadius: 24,
+                padding: const EdgeInsets.all(18),
+                onTap: _openFamilySharing,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: palette.badgeFill,
+                      ),
+                      child: Icon(
+                        Icons.people_alt_rounded,
+                        size: 20,
+                        color: palette.accentColor,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Family Connection',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: palette.titleColor,
+                            ),
+                          ),
+                          Text(
+                            switch (_state.connectionStatus) {
+                              DadConnectionStatus.connected =>
+                                'Connected with ${_state.partnerName} (Demo)',
+                              DadConnectionStatus.pending =>
+                                'Invitation pending acceptance',
+                              DadConnectionStatus.empty =>
+                                'Not connected yet · Tap to invite',
+                            },
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: palette.subtitleColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: palette.subtitleColor,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              // 4. Pregnancy Journey Overview Card.
+              DadGlassCard(
+                palette: palette,
+                borderRadius: 24,
+                padding: const EdgeInsets.all(18),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: palette.badgeFill,
+                      ),
+                      child: Icon(
+                        Icons.calendar_month_rounded,
+                        size: 20,
+                        color: palette.accentColor,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Pregnancy Journey Overview',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: palette.titleColor,
+                            ),
+                          ),
+                          Text(
+                            'Week ${_state.pregnancyWeek} · ${_state.expectedDueDateLabel}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: palette.subtitleColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              // 5. Account Management & Settings Shortcuts.
+              DadGlassCard(
+                palette: palette,
+                borderRadius: 24,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                child: Column(
+                  children: [
+                    _ProfileShortcutRow(
+                      palette: palette,
+                      icon: Icons.people_outline_rounded,
+                      label: 'Family Sharing & Permissions',
+                      onTap: _openFamilySharing,
+                    ),
+                    Divider(
+                        height: 1, thickness: 0.7, color: palette.trackColor),
+                    _ProfileShortcutRow(
+                      palette: palette,
+                      icon: Icons.settings_outlined,
+                      label: 'Settings',
+                      onTap: _openSettings,
+                    ),
+                    Divider(
+                        height: 1, thickness: 0.7, color: palette.trackColor),
+                    _ProfileShortcutRow(
+                      palette: palette,
+                      icon: Icons.swap_horiz_rounded,
+                      label: 'Switch Portal',
+                      onTap: () {
+                        Navigator.of(context).pushAndRemoveUntil(
+                          MaterialPageRoute<void>(
+                            builder: (context) => const PortalSelectionScreen(),
+                          ),
+                          (route) => false,
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.palette,
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final DadDashboardPalette palette;
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: palette.subtitleColor),
+        const SizedBox(width: 10),
+        Text(
+          label,
+          style: TextStyle(fontSize: 13.5, color: palette.subtitleColor),
+        ),
+        const Spacer(),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: palette.titleColor,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProfileShortcutRow extends StatelessWidget {
+  const _ProfileShortcutRow({
+    required this.palette,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final DadDashboardPalette palette;
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        child: Row(
+          children: [
+            Icon(icon, size: 19, color: palette.accentColor),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  color: palette.titleColor,
+                ),
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: palette.subtitleColor,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EditDadProfileSheet extends StatefulWidget {
+  const _EditDadProfileSheet({
+    required this.palette,
+    required this.initialState,
+  });
+
+  final DadDashboardPalette palette;
+  final DadProfileState initialState;
+
+  @override
+  State<_EditDadProfileSheet> createState() => _EditDadProfileSheetState();
+}
+
+class _EditDadProfileSheetState extends State<_EditDadProfileSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _emailController;
+  late final TextEditingController _phoneController;
+  late final TextEditingController _cityController;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController =
+        TextEditingController(text: widget.initialState.displayName);
+    _emailController = TextEditingController(text: widget.initialState.email);
+    _phoneController = TextEditingController(text: widget.initialState.phone);
+    _cityController = TextEditingController(text: widget.initialState.city);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    _cityController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + bottomInset),
+      child: DadGlassCard(
+        palette: palette,
+        borderRadius: 28,
+        padding: const EdgeInsets.all(20),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Edit Dad Profile',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: palette.titleColor,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _nameController,
+                style: TextStyle(color: palette.titleColor),
+                decoration: const InputDecoration(labelText: 'Display name'),
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+              ),
+              TextFormField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                style: TextStyle(color: palette.titleColor),
+                decoration: const InputDecoration(labelText: 'Email'),
+              ),
+              TextFormField(
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                style: TextStyle(color: palette.titleColor),
+                decoration: const InputDecoration(labelText: 'Phone'),
+              ),
+              TextFormField(
+                controller: _cityController,
+                style: TextStyle(color: palette.titleColor),
+                decoration: const InputDecoration(labelText: 'City'),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: palette.accentColor,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: () {
+                  if (_formKey.currentState?.validate() ?? false) {
+                    Navigator.of(context).pop(
+                      widget.initialState.copyWith(
+                        displayName: _nameController.text.trim(),
+                        email: _emailController.text.trim(),
+                        phone: _phoneController.text.trim(),
+                        city: _cityController.text.trim(),
+                      ),
+                    );
+                  }
+                },
+                child: const Text('Save'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

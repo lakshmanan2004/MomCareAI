@@ -1,0 +1,80 @@
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from app.core.security import require_role
+from app.schemas.family import FamilyCreate
+from app.services.auth_service import AuthService
+from app.services.family_service import FamilyService
+
+
+router = APIRouter(
+    prefix="/families",
+    tags=["Family Management"],
+)
+
+
+@router.post("/")
+async def create_family(
+    request: FamilyCreate,
+    current_user: dict = Depends(require_role("mom")),
+):
+    return FamilyService.create_family(
+        mom_uid=current_user["uid"],
+        request=request,
+    )
+
+
+@router.get("/{family_id}")
+async def get_family(
+    family_id: str,
+    current_user: dict = Depends(
+        require_role("mom", "dad")
+    ),
+):
+    family = FamilyService.get_family(family_id)
+    uid = current_user["uid"]
+    is_active_mom = (
+        uid == family.get("mom_uid")
+        and family.get("mom_account_status", "active") == "active"
+    )
+    dad_default_status = "active" if family.get("dad_uid") else "not_linked"
+    is_active_dad = (
+        uid == family.get("dad_uid")
+        and family.get("dad_account_status", dad_default_status) == "active"
+    )
+
+    if not (is_active_mom or is_active_dad):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not a member of this family.",
+        )
+
+    return family
+
+
+@router.post("/invitations/accept")
+async def accept_family_invitation(
+    current_user: dict = Depends(require_role("dad")),
+):
+    verification = AuthService.get_verification_status(
+        uid=current_user["uid"],
+        token_email_verified=current_user.get("email_verified", False),
+    )
+
+    if not verification["email_verified"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please verify your email before accepting an invitation.",
+        )
+
+    dad_email = verification.get("email") or current_user.get("email")
+    if not dad_email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A valid email address is required.",
+        )
+
+    return FamilyService.accept_invitation(
+        dad_uid=current_user["uid"],
+        dad_email=dad_email,
+    )

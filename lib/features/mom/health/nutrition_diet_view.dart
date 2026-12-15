@@ -1,0 +1,853 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/localization/app_localizations.dart';
+import '../home/mom_dashboard_palette.dart';
+import '../home/mom_glass_card.dart';
+import 'exercise_wellness_view.dart';
+import 'health_entry_screen.dart';
+import 'health_records_screen.dart';
+import 'health_tracking_store.dart';
+import 'mom_health_data.dart';
+
+String mealSlotLabel(MealSlot slot, bool isTamil) {
+  return switch (slot) {
+    MealSlot.breakfast => isTamil ? 'காலை உணவு' : 'Breakfast',
+    MealSlot.lunch => isTamil ? 'மதிய உணவு' : 'Lunch',
+    MealSlot.eveningSnacks => isTamil ? 'மாலை சிற்றுண்டி' : 'Evening Snacks',
+    MealSlot.dinner => isTamil ? 'இரவு உணவு' : 'Dinner',
+  };
+}
+
+List<String> sampleMealIdeasForSlot(MealSlot slot, bool isTamil) {
+  return switch (slot) {
+    MealSlot.breakfast => isTamil
+        ? ['ஓட்ஸ் & வாழைப்பழம்', 'இட்லி & சாம்பார்']
+        : ['Oats with fruit & nuts', 'Whole-grain toast & eggs'],
+    MealSlot.lunch => isTamil
+        ? ['கீரை சாதம் & பருப்பு', 'சப்பாத்தி & காய்கறி கூட்டு']
+        : ['Spinach dal & brown rice', 'Grilled veggies & whole-grain roti'],
+    MealSlot.eveningSnacks => isTamil
+        ? ['சுண்டல் & பழங்கள்', 'தயிர் & பாதாம்']
+        : ['Roasted chickpeas & fruit', 'Yogurt with berries & seeds'],
+    MealSlot.dinner => isTamil
+        ? ['காய்கறி சூப் & தோசை', 'ராகி கஞ்சி & பருப்பு']
+        : ['Vegetable soup & whole-wheat flatbread', 'Warm lentil khichdi'],
+  };
+}
+
+/// Standalone Nutrition Dashboard screen opened from the Mom Home Dashboard.
+class NutritionDashboardScreen extends StatelessWidget {
+  const NutritionDashboardScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MomDashboardPalette.fromBrightness(isDark);
+    final l10n = AppLocalizations.of(context);
+
+    return Scaffold(
+      backgroundColor: palette.scaffoldBackground,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: palette.titleColor),
+        title: Text(
+          l10n.nutritionDashboardTitle,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: palette.titleColor,
+          ),
+        ),
+      ),
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: palette.backgroundGradient,
+          ),
+        ),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: NutritionDietSection(
+                  palette: palette,
+                  isDark: isDark,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Reusable Nutrition Dashboard, Water Intake Tracker, Daily Meal Planner,
+/// and Nutrition Tips section embedded in Mom Health Diet tab and
+/// [NutritionDashboardScreen].
+class NutritionDietSection extends StatefulWidget {
+  const NutritionDietSection({
+    super.key,
+    required this.palette,
+    required this.isDark,
+    this.summaryData,
+  });
+
+  final MomDashboardPalette palette;
+  final bool isDark;
+  final MomHealthSummaryData? summaryData;
+
+  @override
+  State<NutritionDietSection> createState() => _NutritionDietSectionState();
+}
+
+class _NutritionDietSectionState extends State<NutritionDietSection> {
+  final LocalHealthTrackingStore _store = LocalHealthTrackingStore.instance;
+
+  Future<void> _openMealDialog({
+    MealSlot initialSlot = MealSlot.breakfast,
+    MealEntry? existing,
+  }) async {
+    final l10n = AppLocalizations.of(context);
+    final palette = widget.palette;
+    final titleCtrl = TextEditingController(text: existing?.title ?? '');
+    final notesCtrl = TextEditingController(text: existing?.notes ?? '');
+    var slot = existing?.slot ?? initialSlot;
+    var mealTime = existing?.mealTime ?? DateTime.now();
+    final formKey = GlobalKey<FormState>();
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: palette.scaffoldBackground,
+          title: Text(
+            existing != null ? 'Edit Meal' : 'Add Meal',
+            style: TextStyle(
+              color: palette.titleColor,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          content: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<MealSlot>(
+                    initialValue: slot,
+                    dropdownColor: palette.scaffoldBackground,
+                    decoration: InputDecoration(
+                      labelText: 'Meal Section',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    items: MealSlot.values
+                        .map(
+                          (s) => DropdownMenuItem(
+                            value: s,
+                            child: Text(mealSlotLabel(s, l10n.isTamil)),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        setDialogState(() => slot = val);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: titleCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Meal Name *',
+                      hintText: 'e.g. Oats & fruit bowl',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? 'Please enter a meal name.'
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: ctx,
+                              initialDate: mealTime,
+                              firstDate: DateTime(2020),
+                              lastDate:
+                                  DateTime.now().add(const Duration(days: 7)),
+                            );
+                            if (picked != null) {
+                              setDialogState(() {
+                                mealTime = DateTime(
+                                  picked.year,
+                                  picked.month,
+                                  picked.day,
+                                  mealTime.hour,
+                                  mealTime.minute,
+                                );
+                              });
+                            }
+                          },
+                          icon: const Icon(Icons.calendar_today_rounded, size: 16),
+                          label: Text(formatRecordDate(mealTime)),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await showTimePicker(
+                              context: ctx,
+                              initialTime: TimeOfDay.fromDateTime(mealTime),
+                            );
+                            if (picked != null) {
+                              setDialogState(() {
+                                mealTime = DateTime(
+                                  mealTime.year,
+                                  mealTime.month,
+                                  mealTime.day,
+                                  picked.hour,
+                                  picked.minute,
+                                );
+                              });
+                            }
+                          },
+                          icon: const Icon(Icons.access_time_rounded, size: 16),
+                          label: Text(formatEntryTime(mealTime)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: notesCtrl,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      labelText: 'Notes (Optional)',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: palette.subtitleColor),
+              ),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (!(formKey.currentState?.validate() ?? false)) return;
+                Navigator.of(ctx).pop(true);
+              },
+              style: FilledButton.styleFrom(
+                backgroundColor: palette.accentColor,
+                foregroundColor: Colors.white,
+              ),
+              child: Text(existing != null ? 'Update' : 'Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (saved == true) {
+      if (existing != null) {
+        _store.updateMealEntry(
+          existing.copyWith(
+            slot: slot,
+            title: titleCtrl.text.trim(),
+            mealTime: mealTime,
+            notes: notesCtrl.text.trim(),
+          ),
+        );
+      } else {
+        _store.addMealEntry(
+          MealEntry(
+            id: 'meal_${DateTime.now().microsecondsSinceEpoch}',
+            slot: slot,
+            title: titleCtrl.text.trim(),
+            mealTime: mealTime,
+            notes: notesCtrl.text.trim(),
+          ),
+        );
+      }
+    }
+    // Controllers are garbage-collected after the dialog route unmounts.
+  }
+
+  Future<void> _openWaterTargetDialog() async {
+    final palette = widget.palette;
+    final ctrl = TextEditingController(text: '${_store.waterTargetGlasses}');
+    final formKey = GlobalKey<FormState>();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: palette.scaffoldBackground,
+        title: Text(
+          'Personal Water Target',
+          style: TextStyle(
+            color: palette.titleColor,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: ctrl,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Daily goal (glasses)',
+              hintText: 'e.g. 8',
+            ),
+            validator: (v) {
+              final parsed = int.tryParse(v?.trim() ?? '');
+              if (parsed == null || parsed < 1 || parsed > 24) {
+                return 'Enter a value between 1 and 24 glasses.';
+              }
+              return null;
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) {
+                Navigator.of(ctx).pop(true);
+              }
+            },
+            style: FilledButton.styleFrom(
+              backgroundColor: palette.accentColor,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      final parsed = int.tryParse(ctrl.text.trim());
+      if (parsed != null) {
+        _store.setWaterTargetGlasses(parsed);
+      }
+    }
+    // Controller is garbage-collected after the dialog route unmounts.
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final isDark = widget.isDark;
+    final l10n = AppLocalizations.of(context);
+    final summaryData = widget.summaryData;
+
+    return AnimatedBuilder(
+      animation: _store,
+      builder: (context, _) {
+        final now = DateTime.now();
+        final todayMeals = _store.mealEntries
+            .where(
+              (m) =>
+                  m.mealTime.year == now.year &&
+                  m.mealTime.month == now.month &&
+                  m.mealTime.day == now.day,
+            )
+            .toList();
+        final completedMeals = todayMeals.where((m) => m.isCompleted).length;
+        final waterTotal = _store.todayWaterTotalGlasses;
+        final waterTarget = _store.waterTargetGlasses;
+        final waterProgress =
+            waterTarget > 0 ? (waterTotal / waterTarget).clamp(0.0, 1.0) : 0.0;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // General Wellness Education Disclaimer
+            MomGlassCard(
+              palette: palette,
+              borderRadius: 20,
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 20,
+                    color: palette.accentColor,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      l10n.wellnessEducationNote,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: palette.subtitleColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Daily Nutrition Summary Card
+            MomGlassCard(
+              palette: palette,
+              borderRadius: 24,
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.dailyNutritionSummaryLabel,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: palette.titleColor,
+                          ),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const WellnessHistoryScreen(),
+                          ),
+                        ),
+                        icon: Icon(
+                          Icons.history_rounded,
+                          size: 17,
+                          color: palette.accentColor,
+                        ),
+                        label: Text(
+                          l10n.wellnessHistoryTitle,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.accentColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _SummaryStatTile(
+                          palette: palette,
+                          icon: Icons.restaurant_rounded,
+                          label: l10n.mealsCompletedTodayLabel,
+                          value: '$completedMeals / ${todayMeals.length}',
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _SummaryStatTile(
+                          palette: palette,
+                          icon: Icons.water_drop_rounded,
+                          label: l10n.waterIntakeLabel,
+                          value: '$waterTotal / $waterTarget glasses',
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Water Intake Tracker Card
+            MomGlassCard(
+              palette: palette,
+              borderRadius: 24,
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.water_drop_outlined,
+                        color: palette.accentColor,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          l10n.waterIntakeTrackerLabel,
+                          style: TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.titleColor,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: _openWaterTargetDialog,
+                        child: Text(
+                          'Set Target',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: palette.accentColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '$waterTotal of $waterTarget glasses personal goal',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: palette.subtitleColor,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: waterProgress,
+                      minHeight: 8,
+                      backgroundColor: palette.trackColor,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        palette.accentColor,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () => _store.addWaterEntry(1),
+                        icon: const Icon(Icons.add_rounded, size: 16),
+                        label: const Text('+1 Glass'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.accentColor,
+                          foregroundColor: Colors.white,
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => _store.addWaterEntry(2),
+                        icon: const Icon(Icons.add_rounded, size: 16),
+                        label: const Text('+2 Glasses'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _store.waterEntries.isEmpty
+                            ? null
+                            : _store.undoLastWaterEntry,
+                        icon: const Icon(Icons.undo_rounded, size: 16),
+                        label: const Text('Undo'),
+                      ),
+                      TextButton(
+                        onPressed:
+                            waterTotal == 0 ? null : _store.resetTodayWater,
+                        child: const Text('Reset Today'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Daily Meal Planner Card
+            MomGlassCard(
+              palette: palette,
+              borderRadius: 24,
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.dailyMealPlannerLabel,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: palette.titleColor,
+                          ),
+                        ),
+                      ),
+                      FilledButton.icon(
+                        onPressed: () => _openMealDialog(),
+                        icon: const Icon(Icons.add_rounded, size: 16),
+                        label: const Text('Add Meal'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.accentColor,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Sample ideas are general educational examples, not personalized prescriptions.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: palette.subtitleColor,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ...MealSlot.values.map((slot) {
+                    final slotMeals = _store.mealEntries
+                        .where((m) => m.slot == slot)
+                        .toList();
+                    final ideas = sampleMealIdeasForSlot(slot, l10n.isTamil);
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.06)
+                              : Colors.white.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: palette.glassBorder),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    mealSlotLabel(slot, l10n.isTamil),
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: palette.titleColor,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  onPressed: () =>
+                                      _openMealDialog(initialSlot: slot),
+                                  icon: Icon(
+                                    Icons.add_circle_outline_rounded,
+                                    size: 20,
+                                    color: palette.accentColor,
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ],
+                            ),
+                            if (slotMeals.isEmpty)
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: ideas
+                                    .map(
+                                      (idea) => ActionChip(
+                                        label: Text(
+                                          '+ $idea',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: palette.titleColor,
+                                          ),
+                                        ),
+                                        onPressed: () {
+                                          _store.addMealEntry(
+                                            MealEntry(
+                                              id: 'meal_${DateTime.now().microsecondsSinceEpoch}',
+                                              slot: slot,
+                                              title: idea,
+                                              mealTime: DateTime.now(),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    )
+                                    .toList(),
+                              )
+                            else
+                              ...slotMeals.map(
+                                (meal) => ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Checkbox(
+                                    value: meal.isCompleted,
+                                    activeColor: palette.accentColor,
+                                    onChanged: (checked) {
+                                      _store.updateMealEntry(
+                                        meal.copyWith(
+                                          isCompleted: checked ?? true,
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                  title: Text(
+                                    meal.title,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: palette.titleColor,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    meal.notes.isEmpty
+                                        ? '${formatRecordDate(meal.mealTime)} · ${formatEntryTime(meal.mealTime)}'
+                                        : '${formatEntryTime(meal.mealTime)} · ${meal.notes}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: palette.subtitleColor,
+                                    ),
+                                  ),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        onPressed: () =>
+                                            _openMealDialog(existing: meal),
+                                        icon: Icon(
+                                          Icons.edit_outlined,
+                                          size: 18,
+                                          color: palette.accentColor,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        onPressed: () =>
+                                            _store.deleteMealEntry(meal.id),
+                                        icon: const Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 18,
+                                          color: Color(0xFFD9385A),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
+
+            if (summaryData != null) ...[
+              const SizedBox(height: 14),
+              MomGlassCard(
+                palette: palette,
+                borderRadius: 24,
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Nutrition Tips',
+                      style: TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w700,
+                        color: palette.titleColor,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      summaryData.alsoTryFoods,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: palette.subtitleColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SummaryStatTile extends StatelessWidget {
+  const _SummaryStatTile({
+    required this.palette,
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final MomDashboardPalette palette;
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: palette.badgeFill,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: palette.accentColor),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: palette.titleColor,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11.5,
+              color: palette.subtitleColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

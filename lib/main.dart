@@ -1,0 +1,57 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'app/localization/app_locale_controller.dart';
+import 'app/localization/app_localizations.dart';
+import 'app/router/app_router.dart';
+import 'app/theme/theme_controller.dart';
+import 'features/splash/splash_screen.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  AppLocaleController.loadSavedLocale();
+  runApp(const MomCareApp());
+}
+
+class MomCareApp extends StatelessWidget {
+  const MomCareApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: AppThemeController.themeMode,
+      builder: (context, mode, _) {
+        return ValueListenableBuilder<Locale>(
+          valueListenable: AppLocaleController.locale,
+          builder: (context, locale, _) {
+            return MaterialApp(
+              title: 'MomCare AI',
+              debugShowCheckedModeBanner: false,
+              locale: locale,
+              supportedLocales: AppLocaleController.supportedLocales,
+              localizationsDelegates: [
+                AppLocalizations.delegate,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              themeMode: mode,
+              theme: ThemeData(
+                useMaterial3: true,
+                brightness: Brightness.light,
+                fontFamily: 'SF Pro Display',
+                colorSchemeSeed: const Color(0xFFD95D8A),
+              ),
+              darkTheme: ThemeData(
+                useMaterial3: true,
+                brightness: Brightness.dark,
+                fontFamily: 'SF Pro Display',
+                colorSchemeSeed: const Color(0xFFFF7AA8),
+              ),
+              home: const SplashScreen(),
+              onGenerateRoute: AppRouter.onGenerateRoute,
+              onUnknownRoute: AppRouter.onUnknownRoute,
+            );
+          },
+        );
+      },
+    );
+  }
+}

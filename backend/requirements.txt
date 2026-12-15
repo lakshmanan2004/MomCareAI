@@ -1,0 +1,26 @@
+
+fastapi
+uvicorn[standard]
+
+# Firebase
+firebase-admin
+
+# Google Gemini AI
+google-genai
+
+# Configuration and Environment
+pydantic-settings
+python-dotenv
+
+# HTTP Requests
+httpx
+
+# File Uploads
+python-multipart
+
+# Email Validation
+email-validator
+
+# Testing
+pytest
+pytest-asyncio

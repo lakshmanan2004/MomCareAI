@@ -1,0 +1,1604 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../../app/localization/app_localizations.dart';
+import '../home/mom_dashboard_palette.dart';
+import '../home/mom_glass_card.dart';
+import 'doctor_questions_screen.dart';
+import 'health_entry_screen.dart';
+import 'health_records_screen.dart';
+import 'health_tracking_store.dart';
+
+String appointmentTypeLabel(AppointmentType type, bool isTamil) {
+  return switch (type) {
+    AppointmentType.regularCheckup =>
+      isTamil ? 'வழக்கமான பரிசோதனை' : 'Regular Checkup',
+    AppointmentType.ultrasoundScan =>
+      isTamil ? 'அல்ட்ராசவுண்ட் / ஸ்கேன்' : 'Ultrasound / Scan',
+    AppointmentType.bloodTest =>
+      isTamil ? 'ரத்த பரிசோதனை' : 'Blood Test',
+    AppointmentType.specialistConsultation =>
+      isTamil ? 'சிறப்பு மருத்துவர் ஆலோசனை' : 'Specialist Consultation',
+    AppointmentType.other => isTamil ? 'மற்றவை' : 'Other',
+  };
+}
+
+String appointmentStatusLabel(AppointmentStatus status, bool isTamil) {
+  return switch (status) {
+    AppointmentStatus.upcoming => isTamil ? 'வரவிருக்கும்' : 'Upcoming',
+    AppointmentStatus.completed => isTamil ? 'நிறைவடைந்தது' : 'Completed',
+    AppointmentStatus.cancelled => isTamil ? 'ரத்து செய்யப்பட்டது' : 'Cancelled',
+  };
+}
+
+String appointmentReminderLabel(AppointmentReminderOption option, bool isTamil) {
+  return switch (option) {
+    AppointmentReminderOption.none =>
+      isTamil ? 'நினைவூட்டல் இல்லை' : 'No Reminder',
+    AppointmentReminderOption.atTime =>
+      isTamil ? 'நேரத்தில்' : 'At Appointment Time',
+    AppointmentReminderOption.minutes15 =>
+      isTamil ? '15 நிமிடங்களுக்கு முன்' : '15 Minutes Before',
+    AppointmentReminderOption.minutes30 =>
+      isTamil ? '30 நிமிடங்களுக்கு முன்' : '30 Minutes Before',
+    AppointmentReminderOption.hour1 =>
+      isTamil ? '1 மணி நேரத்திற்கு முன்' : '1 Hour Before',
+    AppointmentReminderOption.day1 =>
+      isTamil ? '1 நாளுக்கு முன்' : '1 Day Before',
+  };
+}
+
+bool _isSameCalendarDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// Appointments Dashboard with Today's, Upcoming, Past, and Cancelled sections,
+/// plus List / Calendar view toggle and Book Appointment action.
+class AppointmentsDashboardScreen extends StatefulWidget {
+  const AppointmentsDashboardScreen({super.key});
+
+  @override
+  State<AppointmentsDashboardScreen> createState() =>
+      _AppointmentsDashboardScreenState();
+}
+
+class _AppointmentsDashboardScreenState
+    extends State<AppointmentsDashboardScreen> {
+  final LocalHealthTrackingStore _store = LocalHealthTrackingStore.instance;
+  bool _calendarMode = false;
+  DateTime _focusedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime _selectedDate = DateTime(
+    DateTime.now().year,
+    DateTime.now().month,
+    DateTime.now().day,
+  );
+
+  void _openBookAppointment() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const BookEditAppointmentScreen(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MomDashboardPalette.fromBrightness(isDark);
+    final l10n = AppLocalizations.of(context);
+
+    return Scaffold(
+      backgroundColor: palette.scaffoldBackground,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: palette.titleColor),
+        title: Text(
+          l10n.appointmentsTitle,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: palette.titleColor,
+          ),
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilledButton.icon(
+              onPressed: _openBookAppointment,
+              icon: const Icon(Icons.add_rounded, size: 18),
+              label: Text(l10n.bookAppointmentLabel),
+              style: FilledButton.styleFrom(
+                backgroundColor: palette.accentColor,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: palette.backgroundGradient,
+          ),
+        ),
+        child: SafeArea(
+          child: AnimatedBuilder(
+            animation: _store,
+            builder: (context, _) {
+              final now = DateTime.now();
+              final todayStart = DateTime(now.year, now.month, now.day);
+              final all = _store.appointments;
+
+              final todayList = all
+                  .where(
+                    (a) =>
+                        a.status != AppointmentStatus.cancelled &&
+                        _isSameCalendarDay(a.dateTime, now),
+                  )
+                  .toList()
+                ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
+
+              final upcomingList = all
+                  .where(
+                    (a) =>
+                        a.status == AppointmentStatus.upcoming &&
+                        a.dateTime.isAfter(todayStart.add(const Duration(days: 1)).subtract(const Duration(milliseconds: 1))),
+                  )
+                  .toList()
+                ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
+
+              final pastList = all
+                  .where(
+                    (a) =>
+                        a.status != AppointmentStatus.cancelled &&
+                        a.dateTime.isBefore(todayStart),
+                  )
+                  .toList()
+                ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
+
+              final cancelledList = all
+                  .where((a) => a.status == AppointmentStatus.cancelled)
+                  .toList()
+                ..sort((a, b) => b.dateTime.compareTo(a.dateTime));
+
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 620),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                l10n.appointmentsTitle,
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.titleColor,
+                                ),
+                              ),
+                            ),
+                            SegmentedButton<bool>(
+                              segments: [
+                                ButtonSegment<bool>(
+                                  value: false,
+                                  icon: const Icon(Icons.list_rounded, size: 17),
+                                  label: Text(l10n.listLabel),
+                                ),
+                                ButtonSegment<bool>(
+                                  value: true,
+                                  icon: const Icon(
+                                    Icons.calendar_month_rounded,
+                                    size: 17,
+                                  ),
+                                  label: Text(l10n.calendarLabel),
+                                ),
+                              ],
+                              selected: {_calendarMode},
+                              onSelectionChanged: (sel) {
+                                setState(() {
+                                  _calendarMode = sel.first;
+                                });
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        MomGlassCard(
+                          palette: palette,
+                          borderRadius: 20,
+                          padding: const EdgeInsets.all(14),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const DoctorQuestionsScreen(),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(12),
+                                  color: palette.badgeFill,
+                                ),
+                                child: Icon(
+                                  Icons.question_answer_outlined,
+                                  color: palette.accentColor,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      l10n.doctorQuestionsTitle,
+                                      style: TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: palette.titleColor,
+                                      ),
+                                    ),
+                                    Text(
+                                      l10n.isTamil
+                                          ? '${_store.pendingDoctorQuestionsCount} சந்தேகங்கள் · சந்திப்புக்குப் பின் பதிலைக் குறிக்கலாம்'
+                                          : '${_store.pendingDoctorQuestionsCount} doubts to ask · Note answers after visit',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: palette.subtitleColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                color: palette.subtitleColor,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+
+                        if (_calendarMode) ...[
+                          _AppointmentCalendarCard(
+                            palette: palette,
+                            focusedMonth: _focusedMonth,
+                            selectedDate: _selectedDate,
+                            appointments: all,
+                            onMonthChanged: (nextMonth) {
+                              setState(() {
+                                _focusedMonth = nextMonth;
+                              });
+                            },
+                            onDateSelected: (day) {
+                              setState(() {
+                                _selectedDate = day;
+                              });
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Appointments on ${formatRecordDate(_selectedDate)}',
+                            style: TextStyle(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w700,
+                              color: palette.titleColor,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ..._buildSectionCards(
+                            context: context,
+                            palette: palette,
+                            isTamil: l10n.isTamil,
+                            items: all
+                                .where(
+                                  (a) => _isSameCalendarDay(
+                                    a.dateTime,
+                                    _selectedDate,
+                                  ),
+                                )
+                                .toList(),
+                            emptyText: 'No appointments on this date.',
+                          ),
+                        ] else if (all.isEmpty) ...[
+                          MomGlassCard(
+                            palette: palette,
+                            borderRadius: 24,
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  Icons.calendar_month_outlined,
+                                  size: 42,
+                                  color: palette.accentColor,
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  l10n.noAppointmentsYet,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.titleColor,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Tap Book Appointment to record an upcoming doctor visit locally for this session.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: palette.subtitleColor,
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                FilledButton.icon(
+                                  onPressed: _openBookAppointment,
+                                  icon: const Icon(Icons.add_rounded),
+                                  label: Text(l10n.bookAppointmentLabel),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: palette.accentColor,
+                                    foregroundColor: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ] else ...[
+                          _buildGroupHeader(palette, l10n.todaysAppointmentsLabel),
+                          ..._buildSectionCards(
+                            context: context,
+                            palette: palette,
+                            isTamil: l10n.isTamil,
+                            items: todayList,
+                            emptyText: 'No appointments scheduled for today.',
+                          ),
+                          const SizedBox(height: 14),
+                          _buildGroupHeader(
+                            palette,
+                            l10n.upcomingAppointmentsLabel,
+                          ),
+                          ..._buildSectionCards(
+                            context: context,
+                            palette: palette,
+                            isTamil: l10n.isTamil,
+                            items: upcomingList,
+                            emptyText: 'No upcoming appointments.',
+                          ),
+                          const SizedBox(height: 14),
+                          _buildGroupHeader(palette, 'Past Appointments'),
+                          ..._buildSectionCards(
+                            context: context,
+                            palette: palette,
+                            isTamil: l10n.isTamil,
+                            items: pastList,
+                            emptyText: 'No past appointments.',
+                          ),
+                          const SizedBox(height: 14),
+                          _buildGroupHeader(palette, 'Cancelled Appointments'),
+                          ..._buildSectionCards(
+                            context: context,
+                            palette: palette,
+                            isTamil: l10n.isTamil,
+                            items: cancelledList,
+                            emptyText: 'No cancelled appointments.',
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGroupHeader(MomDashboardPalette palette, String title) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+          color: palette.titleColor,
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildSectionCards({
+    required BuildContext context,
+    required MomDashboardPalette palette,
+    required bool isTamil,
+    required List<AppointmentItem> items,
+    required String emptyText,
+  }) {
+    if (items.isEmpty) {
+      return [
+        MomGlassCard(
+          palette: palette,
+          borderRadius: 18,
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            emptyText,
+            style: TextStyle(fontSize: 13, color: palette.subtitleColor),
+          ),
+        ),
+      ];
+    }
+
+    return items
+        .map(
+          (item) => Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: MomGlassCard(
+              palette: palette,
+              borderRadius: 20,
+              padding: const EdgeInsets.all(16),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      AppointmentDetailsScreen(appointmentId: item.id),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(13),
+                      color: palette.badgeFill,
+                    ),
+                    child: Icon(
+                      Icons.medical_services_outlined,
+                      color: palette.accentColor,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                item.doctorName,
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.titleColor,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: item.status ==
+                                        AppointmentStatus.cancelled
+                                    ? const Color(0xFFD9385A)
+                                        .withValues(alpha: 0.14)
+                                    : palette.badgeFill,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                appointmentStatusLabel(item.status, isTamil),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: item.status ==
+                                          AppointmentStatus.cancelled
+                                      ? const Color(0xFFD9385A)
+                                      : palette.accentColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          item.hospitalName,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: palette.subtitleColor,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${formatRecordDate(item.dateTime)} · ${formatEntryTime(item.dateTime)} · ${appointmentTypeLabel(item.type, isTamil)}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: palette.subtitleColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: palette.subtitleColor,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        )
+        .toList();
+  }
+}
+
+class _AppointmentCalendarCard extends StatelessWidget {
+  const _AppointmentCalendarCard({
+    required this.palette,
+    required this.focusedMonth,
+    required this.selectedDate,
+    required this.appointments,
+    required this.onMonthChanged,
+    required this.onDateSelected,
+  });
+
+  final MomDashboardPalette palette;
+  final DateTime focusedMonth;
+  final DateTime selectedDate;
+  final List<AppointmentItem> appointments;
+  final ValueChanged<DateTime> onMonthChanged;
+  final ValueChanged<DateTime> onDateSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    final firstOfMonth = DateTime(focusedMonth.year, focusedMonth.month, 1);
+    final daysInMonth =
+        DateTime(focusedMonth.year, focusedMonth.month + 1, 0).day;
+    final leadingBlanks = firstOfMonth.weekday % 7;
+
+    return MomGlassCard(
+      palette: palette,
+      borderRadius: 24,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              IconButton(
+                onPressed: () => onMonthChanged(
+                  DateTime(focusedMonth.year, focusedMonth.month - 1),
+                ),
+                icon: Icon(Icons.chevron_left_rounded, color: palette.titleColor),
+              ),
+              Expanded(
+                child: Text(
+                  '${months[focusedMonth.month - 1]} ${focusedMonth.year}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: palette.titleColor,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: () => onMonthChanged(
+                  DateTime(focusedMonth.year, focusedMonth.month + 1),
+                ),
+                icon: Icon(
+                  Icons.chevron_right_rounded,
+                  color: palette.titleColor,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: const ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+                .map(
+                  (d) => SizedBox(
+                    width: 34,
+                    child: Text(
+                      d,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                )
+                .toList(),
+          ),
+          const SizedBox(height: 6),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: leadingBlanks + daysInMonth,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 7,
+              mainAxisSpacing: 4,
+              crossAxisSpacing: 4,
+            ),
+            itemBuilder: (context, index) {
+              if (index < leadingBlanks) {
+                return const SizedBox.shrink();
+              }
+              final dayNum = index - leadingBlanks + 1;
+              final date = DateTime(
+                focusedMonth.year,
+                focusedMonth.month,
+                dayNum,
+              );
+              final isSelected = _isSameCalendarDay(date, selectedDate);
+              final hasAppointment = appointments.any(
+                (a) =>
+                    a.status != AppointmentStatus.cancelled &&
+                    _isSameCalendarDay(a.dateTime, date),
+              );
+
+              return InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => onDateSelected(date),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? palette.accentColor
+                        : (hasAppointment
+                            ? palette.badgeFill
+                            : Colors.transparent),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        '$dayNum',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: (isSelected || hasAppointment)
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: isSelected ? Colors.white : palette.titleColor,
+                        ),
+                      ),
+                      if (hasAppointment)
+                        Container(
+                          margin: const EdgeInsets.only(top: 2),
+                          width: 4,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: isSelected
+                                ? Colors.white
+                                : palette.accentColor,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Form screen to book a new appointment or edit an existing one.
+class BookEditAppointmentScreen extends StatefulWidget {
+  const BookEditAppointmentScreen({
+    super.key,
+    this.existingAppointment,
+  });
+
+  final AppointmentItem? existingAppointment;
+
+  @override
+  State<BookEditAppointmentScreen> createState() =>
+      _BookEditAppointmentScreenState();
+}
+
+class _BookEditAppointmentScreenState extends State<BookEditAppointmentScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final LocalHealthTrackingStore _store = LocalHealthTrackingStore.instance;
+
+  late final TextEditingController _doctorController;
+  late final TextEditingController _hospitalController;
+  late final TextEditingController _specializationController;
+  late final TextEditingController _locationController;
+  late final TextEditingController _notesController;
+
+  late DateTime _selectedDate;
+  late TimeOfDay _selectedTime;
+  late AppointmentType _selectedType;
+  late AppointmentReminderOption _selectedReminder;
+  String? _dateError;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existingAppointment;
+    _doctorController = TextEditingController(text: existing?.doctorName ?? '');
+    _hospitalController =
+        TextEditingController(text: existing?.hospitalName ?? '');
+    _specializationController =
+        TextEditingController(text: existing?.specialization ?? '');
+    _locationController = TextEditingController(text: existing?.location ?? '');
+    _notesController = TextEditingController(text: existing?.notes ?? '');
+
+    final base = existing?.dateTime ?? DateTime.now().add(const Duration(days: 1));
+    _selectedDate = DateTime(base.year, base.month, base.day);
+    _selectedTime = TimeOfDay.fromDateTime(base);
+    _selectedType = existing?.type ?? AppointmentType.regularCheckup;
+    _selectedReminder =
+        existing?.reminder ?? _store.defaultAppointmentReminder;
+  }
+
+  @override
+  void dispose() {
+    _doctorController.dispose();
+    _hospitalController.dispose();
+    _specializationController.dispose();
+    _locationController.dispose();
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 3),
+    );
+    if (picked != null) {
+      setState(() {
+        _selectedDate = picked;
+        _dateError = null;
+      });
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _selectedTime,
+    );
+    if (picked != null) {
+      setState(() {
+        _selectedTime = picked;
+      });
+    }
+  }
+
+  void _submit() {
+    final validForm = _formKey.currentState?.validate() ?? false;
+    final todayStart = DateTime(
+      DateTime.now().year,
+      DateTime.now().month,
+      DateTime.now().day,
+    );
+    final isEditing = widget.existingAppointment != null;
+
+    if (!isEditing && _selectedDate.isBefore(todayStart)) {
+      setState(() {
+        _dateError = 'Past dates cannot be selected for new appointments.';
+      });
+      return;
+    }
+    if (!validForm) return;
+
+    final combinedDateTime = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day,
+      _selectedTime.hour,
+      _selectedTime.minute,
+    );
+
+    if (isEditing) {
+      _store.updateAppointment(
+        widget.existingAppointment!.copyWith(
+          doctorName: _doctorController.text.trim(),
+          hospitalName: _hospitalController.text.trim(),
+          specialization: _specializationController.text.trim(),
+          dateTime: combinedDateTime,
+          type: _selectedType,
+          location: _locationController.text.trim(),
+          notes: _notesController.text.trim(),
+          reminder: _selectedReminder,
+        ),
+      );
+    } else {
+      _store.addAppointment(
+        AppointmentItem(
+          id: 'appt_${DateTime.now().microsecondsSinceEpoch}',
+          doctorName: _doctorController.text.trim(),
+          hospitalName: _hospitalController.text.trim(),
+          specialization: _specializationController.text.trim(),
+          dateTime: combinedDateTime,
+          type: _selectedType,
+          location: _locationController.text.trim(),
+          notes: _notesController.text.trim(),
+          reminder: _selectedReminder,
+        ),
+      );
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isEditing
+              ? 'Appointment updated locally.'
+              : 'Appointment added to Upcoming Appointments (local preview).',
+        ),
+      ),
+    );
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MomDashboardPalette.fromBrightness(isDark);
+    final l10n = AppLocalizations.of(context);
+    final isEditing = widget.existingAppointment != null;
+
+    return Scaffold(
+      backgroundColor: palette.scaffoldBackground,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: palette.titleColor),
+        title: Text(
+          isEditing ? 'Edit Appointment' : l10n.bookAppointmentLabel,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: palette.titleColor,
+          ),
+        ),
+      ),
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: palette.backgroundGradient,
+          ),
+        ),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 580),
+                child: MomGlassCard(
+                  palette: palette,
+                  borderRadius: 24,
+                  padding: const EdgeInsets.all(20),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextFormField(
+                          controller: _doctorController,
+                          decoration: InputDecoration(
+                            labelText: "Doctor's Name *",
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? "Please enter the doctor's name."
+                              : null,
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _hospitalController,
+                          decoration: InputDecoration(
+                            labelText: 'Hospital / Clinic Name *',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          validator: (v) => (v == null || v.trim().isEmpty)
+                              ? 'Please enter the hospital or clinic name.'
+                              : null,
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _specializationController,
+                          decoration: InputDecoration(
+                            labelText: 'Specialization (Optional)',
+                            hintText: 'e.g. OB-GYN',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: _pickDate,
+                                child: InputDecorator(
+                                  decoration: InputDecoration(
+                                    labelText: 'Appointment Date *',
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    suffixIcon: Icon(
+                                      Icons.calendar_today_rounded,
+                                      size: 16,
+                                      color: palette.accentColor,
+                                    ),
+                                  ),
+                                  child: Text(formatRecordDate(_selectedDate)),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: _pickTime,
+                                child: InputDecorator(
+                                  decoration: InputDecoration(
+                                    labelText: 'Appointment Time *',
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    suffixIcon: Icon(
+                                      Icons.access_time_rounded,
+                                      size: 16,
+                                      color: palette.accentColor,
+                                    ),
+                                  ),
+                                  child: Text(_selectedTime.format(context)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_dateError != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            _dateError!,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: Color(0xFFD9385A),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 14),
+                        DropdownButtonFormField<AppointmentType>(
+                          initialValue: _selectedType,
+                          dropdownColor: palette.scaffoldBackground,
+                          decoration: InputDecoration(
+                            labelText: 'Appointment Type',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          items: AppointmentType.values
+                              .map(
+                                (t) => DropdownMenuItem(
+                                  value: t,
+                                  child: Text(
+                                    appointmentTypeLabel(t, l10n.isTamil),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              setState(() => _selectedType = val);
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        DropdownButtonFormField<AppointmentReminderOption>(
+                          initialValue: _selectedReminder,
+                          dropdownColor: palette.scaffoldBackground,
+                          decoration: InputDecoration(
+                            labelText: 'Reminder Preference (Preview Only)',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          items: AppointmentReminderOption.values
+                              .map(
+                                (r) => DropdownMenuItem(
+                                  value: r,
+                                  child: Text(
+                                    appointmentReminderLabel(r, l10n.isTamil),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) {
+                            if (val != null) {
+                              setState(() => _selectedReminder = val);
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _locationController,
+                          decoration: InputDecoration(
+                            labelText: 'Location (Optional)',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _notesController,
+                          maxLines: 2,
+                          decoration: InputDecoration(
+                            labelText: 'Notes (Optional)',
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Reminder preferences are local UI previews only — no notifications are scheduled.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: palette.subtitleColor,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        FilledButton(
+                          onPressed: _submit,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: palette.accentColor,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: Text(
+                            isEditing
+                                ? 'Update Appointment'
+                                : 'Save Appointment',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Details screen for a single appointment with Edit, Reschedule, and Cancel
+/// (with confirmation) actions.
+class AppointmentDetailsScreen extends StatelessWidget {
+  const AppointmentDetailsScreen({
+    super.key,
+    required this.appointmentId,
+  });
+
+  final String appointmentId;
+
+  Future<void> _reschedule(
+    BuildContext context,
+    AppointmentItem current,
+  ) async {
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final initialDate = current.dateTime.isBefore(todayStart)
+        ? todayStart
+        : current.dateTime;
+
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: todayStart,
+      lastDate: DateTime(now.year + 3),
+    );
+    if (pickedDate == null || !context.mounted) return;
+
+    final pickedTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(current.dateTime),
+    );
+    if (pickedTime == null || !context.mounted) return;
+
+    final newDateTime = DateTime(
+      pickedDate.year,
+      pickedDate.month,
+      pickedDate.day,
+      pickedTime.hour,
+      pickedTime.minute,
+    );
+    LocalHealthTrackingStore.instance.rescheduleAppointment(
+      current.id,
+      newDateTime,
+    );
+  }
+
+  Future<void> _confirmCancel(
+    BuildContext context,
+    MomDashboardPalette palette,
+    AppointmentItem current,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: palette.scaffoldBackground,
+        title: Text(
+          'Cancel Appointment?',
+          style: TextStyle(
+            color: palette.titleColor,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          'Mark your appointment with ${current.doctorName} as cancelled?',
+          style: TextStyle(color: palette.subtitleColor),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Keep'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text(
+              'Confirm Cancel',
+              style: TextStyle(
+                color: Color(0xFFD9385A),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      LocalHealthTrackingStore.instance.cancelAppointment(current.id);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MomDashboardPalette.fromBrightness(isDark);
+    final l10n = AppLocalizations.of(context);
+    final store = LocalHealthTrackingStore.instance;
+
+    return Scaffold(
+      backgroundColor: palette.scaffoldBackground,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: palette.titleColor),
+        title: Text(
+          'Appointment Details',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: palette.titleColor,
+          ),
+        ),
+      ),
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: palette.backgroundGradient,
+          ),
+        ),
+        child: SafeArea(
+          child: AnimatedBuilder(
+            animation: store,
+            builder: (context, _) {
+              AppointmentItem? item;
+              for (final a in store.appointments) {
+                if (a.id == appointmentId) {
+                  item = a;
+                  break;
+                }
+              }
+              if (item == null) {
+                return Center(
+                  child: Text(
+                    'Appointment not found.',
+                    style: TextStyle(color: palette.subtitleColor),
+                  ),
+                );
+              }
+              final current = item;
+
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 580),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        MomGlassCard(
+                          palette: palette,
+                          borderRadius: 24,
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                current.doctorName,
+                                style: TextStyle(
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.titleColor,
+                                ),
+                              ),
+                              if (current.specialization.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  current.specialization,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: palette.accentColor,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 12),
+                              Text(
+                                'Hospital / Clinic: ${current.hospitalName}',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: palette.titleColor,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Date & Time: ${formatRecordDate(current.dateTime)} · ${formatEntryTime(current.dateTime)}',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: palette.subtitleColor,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Type: ${appointmentTypeLabel(current.type, l10n.isTamil)}',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: palette.subtitleColor,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Status: ${appointmentStatusLabel(current.status, l10n.isTamil)}',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.accentColor,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Reminder (Preview): ${appointmentReminderLabel(current.reminder, l10n.isTamil)}',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: palette.subtitleColor,
+                                ),
+                              ),
+                              if (current.location.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Location: ${current.location}',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: palette.subtitleColor,
+                                  ),
+                                ),
+                              ],
+                              if (current.notes.isNotEmpty) ...[
+                                const SizedBox(height: 10),
+                                Text(
+                                  'Notes: ${current.notes}',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: palette.subtitleColor,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => BookEditAppointmentScreen(
+                                    existingAppointment: current,
+                                  ),
+                                ),
+                              ),
+                              icon: const Icon(Icons.edit_outlined),
+                              label: const Text('Edit Appointment'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: palette.accentColor,
+                                foregroundColor: Colors.white,
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () => _reschedule(context, current),
+                              icon: const Icon(Icons.event_repeat_rounded),
+                              label: const Text('Reschedule'),
+                            ),
+                            if (current.status != AppointmentStatus.cancelled)
+                              OutlinedButton.icon(
+                                onPressed: () =>
+                                    _confirmCancel(context, palette, current),
+                                icon: const Icon(
+                                  Icons.cancel_outlined,
+                                  color: Color(0xFFD9385A),
+                                ),
+                                label: const Text(
+                                  'Cancel Appointment',
+                                  style: TextStyle(color: Color(0xFFD9385A)),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Upgraded Reminders section for the Mom Health Reminders tab.
+class RemindersSection extends StatelessWidget {
+  const RemindersSection({
+    super.key,
+    required this.palette,
+    required this.isDark,
+  });
+
+  final MomDashboardPalette palette;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final store = LocalHealthTrackingStore.instance;
+
+    return AnimatedBuilder(
+      animation: store,
+      builder: (context, _) {
+        final upcoming = store.appointments
+            .where((a) => a.status == AppointmentStatus.upcoming)
+            .toList()
+          ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MomGlassCard(
+              palette: palette,
+              borderRadius: 22,
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.appointmentRemindersTitle,
+                          style: TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.titleColor,
+                          ),
+                        ),
+                      ),
+                      FilledButton.icon(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const AppointmentsDashboardScreen(),
+                          ),
+                        ),
+                        icon: const Icon(Icons.calendar_month_rounded, size: 17),
+                        label: Text(l10n.appointmentsTitle),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: palette.accentColor,
+                          foregroundColor: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Reminder preferences are local UI previews only — no notifications are scheduled.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: palette.subtitleColor,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<AppointmentReminderOption>(
+                    initialValue: store.defaultAppointmentReminder,
+                    dropdownColor: palette.scaffoldBackground,
+                    decoration: InputDecoration(
+                      labelText: 'Default Appointment Reminder',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    items: AppointmentReminderOption.values
+                        .map(
+                          (opt) => DropdownMenuItem(
+                            value: opt,
+                            child: Text(
+                              appointmentReminderLabel(opt, l10n.isTamil),
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) {
+                        store.setDefaultAppointmentReminder(val);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Upcoming Reminder Previews',
+              style: TextStyle(
+                fontSize: 16.5,
+                fontWeight: FontWeight.w700,
+                color: palette.titleColor,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (upcoming.isEmpty)
+              MomGlassCard(
+                palette: palette,
+                borderRadius: 20,
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  'No upcoming appointment reminders yet.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: palette.subtitleColor,
+                  ),
+                ),
+              )
+            else
+              ...upcoming.map(
+                (item) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: MomGlassCard(
+                    palette: palette,
+                    borderRadius: 18,
+                    padding: const EdgeInsets.all(14),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            AppointmentDetailsScreen(appointmentId: item.id),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.notifications_none_rounded,
+                          color: palette.accentColor,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${item.doctorName} · ${formatRecordDate(item.dateTime)}',
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.titleColor,
+                                ),
+                              ),
+                              Text(
+                                '${formatEntryTime(item.dateTime)} · ${appointmentReminderLabel(item.reminder, l10n.isTamil)}',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: palette.subtitleColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: palette.subtitleColor,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
