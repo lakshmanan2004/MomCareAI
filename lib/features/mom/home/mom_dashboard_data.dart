@@ -10,6 +10,7 @@ class MomPregnancyOverview {
     required this.daysRemaining,
     required this.babySizeComparison,
     required this.isSampleData,
+    this.expectedDueDate,
   });
 
   final int currentWeek;
@@ -18,6 +19,7 @@ class MomPregnancyOverview {
   final int daysRemaining;
   final String babySizeComparison;
   final bool isSampleData;
+  final DateTime? expectedDueDate;
 
   double get progress => (currentWeek / totalWeeks).clamp(0.0, 1.0);
 }

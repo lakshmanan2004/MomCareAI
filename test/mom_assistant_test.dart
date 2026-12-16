@@ -29,9 +29,11 @@ void main() {
   testWidgets('Welcome screen shows greeting, disclaimer, and 5 suggested prompts',
       (WidgetTester tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
-          body: MomAssistantView(),
+          body: MomAssistantView(
+            conversationRepository: InMemoryMomConversationRepository(),
+          ),
         ),
       ),
     );
@@ -94,7 +96,7 @@ void main() {
     expect(find.text('Hello, Mom! 💗'), findsOneWidget);
   });
 
-  testWidgets('Default BackendMomAssistantService reports missing backend endpoint & urgent notice triggers',
+  testWidgets('Default BackendMomAssistantService surfaces auth/network error & urgent notice triggers',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(420, 820);
     tester.view.devicePixelRatio = 1.0;
@@ -102,9 +104,11 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
-          body: MomAssistantView(),
+          body: MomAssistantView(
+            conversationRepository: InMemoryMomConversationRepository(),
+          ),
         ),
       ),
     );
@@ -112,13 +116,9 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'I have severe pain');
     await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
 
     expect(find.text(MomAssistantSafety.urgentCareNotice), findsOneWidget);
-    expect(
-      find.textContaining('AI Assistant backend endpoint is not connected yet'),
-      findsOneWidget,
-    );
     expect(find.text('Retry'), findsOneWidget);
   });
 
@@ -207,9 +207,11 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
-          body: MomAssistantView(),
+          body: MomAssistantView(
+            conversationRepository: InMemoryMomConversationRepository(),
+          ),
         ),
       ),
     );

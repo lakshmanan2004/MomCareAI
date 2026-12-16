@@ -16,7 +16,7 @@ class SendVerificationEmailResponse(BaseModel):
     message: str
     email: str
     email_verified: bool
-    delivery_method: Literal["smtp", "dev_link", "already_verified"]
+    delivery_method: Literal["smtp", "brevo", "dev_link", "already_verified"]
     verification_link: str | None = None
 
 
@@ -28,3 +28,9 @@ class VerificationRefreshResponse(BaseModel):
     email_verified: bool
     token_email_verified: bool
     token_refreshed: bool
+
+
+class LogoutResponse(BaseModel):
+    success: bool
+    message: str
+    uid: str

@@ -55,15 +55,36 @@ class AuthStrings {
   String get goToLogin => isTamil ? 'உள்நுழைக' : 'Sign In';
 
   String get verifyTitle =>
-      isTamil ? 'மின்னஞ்சலை சரிபார்க்கவும்' : 'Verify Your Email';
+      isTamil ? 'உங்கள் மின்னஞ்சலைப் பாருங்கள்' : 'Check your email';
   String get verifySubtitle => isTamil
       ? 'கீழே உள்ள மின்னஞ்சலுக்கு சரிபார்ப்பு இணைப்பை அனுப்பியுள்ளோம்.'
       : 'We sent a verification link to your registered email address.';
   String get verifyInstructions => isTamil
-      ? 'உங்கள் இன்பாக்ஸ் அல்லது ஸ்பேம் கோப்புறையைப் பார்த்து, இணைப்பைத் திறந்து பின்னர் நிலையைப் புதுப்பிக்கவும்.'
-      : 'Open the verification link in your inbox (or spam folder), then tap Refresh Status below to continue.';
+      ? 'உங்கள் மின்னஞ்சலில் உள்ள இணைப்பைத் திறந்த பிறகு இந்தத் திரைக்குத் திரும்பவும்.'
+      : 'Open the link in your email to verify your account, then return here.';
+  String get verifySpamHint => isTamil
+      ? 'மின்னஞ்சல் கிடைக்கவில்லையா? ஸ்பேம் அல்லது Promotions கோப்புறையைப் பார்க்கவும்.'
+      : "Can't find it? Check your spam or promotions folder.";
+  String get verifyPullHint => isTamil
+      ? 'நிலையைப் புதுப்பிக்க கீழே இழுக்கவும்'
+      : 'Pull down to refresh status';
+  String get verifyCheckingStatus => isTamil
+      ? 'சரிபார்ப்பு நிலை சரிபார்க்கப்படுகிறது...'
+      : 'Checking verification status...';
+  String get resendEmailAction =>
+      isTamil ? 'மின்னஞ்சலை மீண்டும் அனுப்பு' : 'Resend email';
+  String resendCooldownLabel(int seconds) => isTamil
+      ? '$seconds வினாடிகளில் மீண்டும் அனுப்பலாம்'
+      : 'Resend email in ${seconds}s';
+  String get changeEmailAction =>
+      isTamil ? 'மின்னஞ்சல் முகவரியை மாற்று' : 'Change email address';
+  String get verifiedTitle =>
+      isTamil ? 'மின்னஞ்சல் சரிபார்க்கப்பட்டது' : 'Email verified';
+  String get verifiedSubtitle => isTamil
+      ? 'உங்கள் கணக்கு உறுதிப்படுத்தப்பட்டது. இப்போது உங்கள் பயணத்தைத் தொடரலாம்.'
+      : 'Your account is confirmed. You are ready to continue.';
   String get resendVerification =>
-      isTamil ? 'மீண்டும் மின்னஞ்சல் அனுப்பு' : 'Resend Verification Email';
+      isTamil ? 'மின்னஞ்சலை மீண்டும் அனுப்பு' : 'Resend email';
   String get refreshStatus =>
       isTamil ? 'நிலையைப் புதுப்பி' : 'Refresh Verification Status';
   String get continueButton => isTamil ? 'தொடரவும்' : 'Continue';

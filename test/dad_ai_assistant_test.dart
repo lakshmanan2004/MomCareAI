@@ -29,7 +29,7 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
-          body: DadAiAssistantView(),
+          body: DadAiAssistantView(service: MockDadAssistantService()),
         ),
       ),
     );
@@ -57,7 +57,7 @@ void main() {
       MaterialApp(
         theme: ThemeData.dark(useMaterial3: true),
         home: const Scaffold(
-          body: DadAiAssistantView(),
+          body: DadAiAssistantView(service: MockDadAssistantService()),
         ),
       ),
     );

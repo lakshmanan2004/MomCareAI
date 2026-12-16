@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:momcareai/features/dad/ai_chat/dad_ai_assistant_view.dart';
+import 'package:momcareai/features/dad/ai_chat/dad_assistant_service.dart';
 import 'package:momcareai/features/dad/baby/dad_baby_view.dart';
 import 'package:momcareai/features/dad/home/dad_home_screen.dart';
 import 'package:momcareai/features/dad/home/widgets/dad_portal_header.dart';
@@ -15,7 +16,7 @@ void main() {
       (WidgetTester tester) async {
     await tester.pumpWidget(
       const MaterialApp(
-        home: DadHomeScreen(),
+        home: DadHomeScreen(aiService: MockDadAssistantService()),
       ),
     );
     await tester.pumpAndSettle();
@@ -43,7 +44,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData.dark(useMaterial3: true),
-        home: const DadHomeScreen(),
+        home: const DadHomeScreen(aiService: MockDadAssistantService()),
       ),
     );
     await tester.pumpAndSettle();
@@ -167,7 +168,7 @@ void main() {
 
     await tester.pumpWidget(
       const MaterialApp(
-        home: DadHomeScreen(),
+        home: DadHomeScreen(aiService: MockDadAssistantService()),
       ),
     );
     await tester.pumpAndSettle();

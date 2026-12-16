@@ -4,6 +4,7 @@ import smtplib
 from fastapi import HTTPException, status
 from firebase_admin import auth
 from firebase_admin.exceptions import FirebaseError
+import httpx
 
 from app.core.config import settings
 from app.services.firebase import initialize_firebase
@@ -31,6 +32,53 @@ class AuthService:
     @staticmethod
     def _is_smtp_configured() -> bool:
         return bool(settings.SMTP_HOST and settings.SMTP_FROM_EMAIL)
+
+    @staticmethod
+    def _brevo_sender_email() -> str:
+        return (
+            settings.BREVO_SENDER_EMAIL
+            or settings.SMTP_FROM_EMAIL
+            or settings.SMTP_USER
+        ).strip()
+
+    @staticmethod
+    def _is_brevo_configured() -> bool:
+        return bool(settings.BREVO_API_KEY.strip() and AuthService._brevo_sender_email())
+
+    @staticmethod
+    def _send_brevo_email(recipient_email: str, verification_link: str) -> None:
+        sender_email = AuthService._brevo_sender_email()
+        sender_name = (settings.BREVO_SENDER_NAME or settings.APP_NAME).strip()
+        payload = {
+            "sender": {
+                "name": sender_name,
+                "email": sender_email,
+            },
+            "to": [{"email": recipient_email}],
+            "subject": f"Verify your email for {settings.APP_NAME}",
+            "textContent": (
+                "Please verify your email address by opening the link below:\n\n"
+                f"{verification_link}\n\n"
+                "If you did not request this verification email, you can ignore it."
+            ),
+            "htmlContent": (
+                f"<p>Please verify your email address for <strong>{settings.APP_NAME}</strong> "
+                "by clicking the button below:</p>"
+                f'<p><a href="{verification_link}">Verify Email Address</a></p>'
+                "<p>If you did not request this verification email, you can safely ignore it.</p>"
+            ),
+        }
+        response = httpx.post(
+            "https://api.brevo.com/v3/smtp/email",
+            headers={
+                "api-key": settings.BREVO_API_KEY.strip(),
+                "accept": "application/json",
+                "content-type": "application/json",
+            },
+            json=payload,
+            timeout=15.0,
+        )
+        response.raise_for_status()
 
     @staticmethod
     def _send_smtp_email(recipient_email: str, verification_link: str) -> None:
@@ -112,6 +160,24 @@ class AuthService:
                 detail="Failed to generate email verification link.",
             )
 
+        if AuthService._is_brevo_configured():
+            try:
+                AuthService._send_brevo_email(user_record.email, verification_link)
+            except Exception:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Failed to send verification email.",
+                )
+
+            return {
+                "success": True,
+                "message": "Verification email sent successfully.",
+                "email": user_record.email,
+                "email_verified": False,
+                "delivery_method": "brevo",
+                "verification_link": None,
+            }
+
         if AuthService._is_smtp_configured():
             try:
                 AuthService._send_smtp_email(user_record.email, verification_link)
@@ -173,4 +239,32 @@ class AuthService:
             "email_verified": admin_verified,
             "token_email_verified": token_email_verified,
             "token_refreshed": token_refreshed,
+        }
+
+    @staticmethod
+    def logout(uid: str) -> dict:
+        initialize_firebase()
+
+        try:
+            auth.revoke_refresh_tokens(uid)
+        except auth.UserNotFoundError:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Firebase user record not found.",
+            )
+        except FirebaseError:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Failed to revoke authentication session.",
+            )
+        except Exception:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Failed to revoke authentication session.",
+            )
+
+        return {
+            "success": True,
+            "message": "Logged out successfully.",
+            "uid": uid,
         }

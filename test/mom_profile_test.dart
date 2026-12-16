@@ -4,6 +4,7 @@ import 'package:momcareai/app/localization/app_locale_controller.dart';
 import 'package:momcareai/app/theme/theme_controller.dart';
 import 'package:momcareai/features/mom/home/mom_home_screen.dart';
 import 'package:momcareai/features/mom/profile/mom_profile_models.dart';
+import 'package:momcareai/features/mom/profile/mom_profile_repository.dart';
 import 'package:momcareai/features/mom/profile/mom_profile_view.dart';
 import 'package:momcareai/features/portal_selection/portal_selection_screen.dart';
 
@@ -21,9 +22,9 @@ void main() {
   testWidgets('MomProfileView renders overview, partner sharing, preferences, contacts, account & support',
       (WidgetTester tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
-          body: MomProfileView(),
+          body: MomProfileView(repository: InMemoryMomProfileRepository()),
         ),
       ),
     );
@@ -46,9 +47,9 @@ void main() {
   testWidgets('Editing profile, switching language & appearance, and account deletion error work',
       (WidgetTester tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
-          body: MomProfileView(),
+          body: MomProfileView(repository: InMemoryMomProfileRepository()),
         ),
       ),
     );
@@ -109,9 +110,9 @@ void main() {
   testWidgets('Emergency contacts can be edited and deleted',
       (WidgetTester tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
         home: Scaffold(
-          body: MomProfileView(),
+          body: MomProfileView(repository: InMemoryMomProfileRepository()),
         ),
       ),
     );

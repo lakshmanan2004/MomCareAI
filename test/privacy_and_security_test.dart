@@ -4,6 +4,7 @@ import 'package:momcareai/app/localization/app_locale_controller.dart';
 import 'package:momcareai/app/localization/app_localizations.dart';
 import 'package:momcareai/features/mom/privacy/privacy_dashboard_screen.dart';
 import 'package:momcareai/features/mom/privacy/privacy_security_store.dart';
+import 'package:momcareai/features/mom/profile/mom_profile_repository.dart';
 import 'package:momcareai/features/mom/profile/mom_profile_view.dart';
 
 Widget _wrapTestApp(
@@ -146,7 +147,7 @@ void main() {
       AppLocaleController.setLocale(AppLocaleController.tamil);
       await tester.pumpWidget(
         _wrapTestApp(
-          const Scaffold(body: MomProfileView()),
+          Scaffold(body: MomProfileView(repository: InMemoryMomProfileRepository())),
           locale: AppLocaleController.tamil,
           themeMode: ThemeMode.dark,
         ),

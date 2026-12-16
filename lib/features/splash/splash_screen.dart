@@ -14,7 +14,12 @@ import '../portal_selection/portal_selection_screen.dart';
 
 /// Production-quality Apple-inspired Liquid Glass splash screen for MomCare AI.
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({
+    super.key,
+    this.authController,
+  });
+
+  final AuthController? authController;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -110,7 +115,7 @@ class _SplashScreenState extends State<SplashScreen>
     if (!isCompleted) {
       destination = const OnboardingScreen();
     } else {
-      final authController = AuthController.instance;
+      final authController = widget.authController ?? AuthController.instance;
       final restoredDestination = await authController.restoreSession();
       if (!mounted) return;
       if (restoredDestination != null) {

@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/data/backend_models.dart';
+import '../../../core/data/pregnancy_calculations.dart';
+
 enum DadConnectionStatus { empty, pending, connected }
 
 class DadSharingPermission {
@@ -128,6 +131,129 @@ class DadProfileState {
       expectedDueDateLabel: expectedDueDateLabel,
       permissions: permissions ?? this.permissions,
       notifications: notifications ?? this.notifications,
+    );
+  }
+
+  factory DadProfileState.empty() {
+    return const DadProfileState(
+      displayName: '',
+      email: '',
+      phone: '',
+      city: '',
+      connectionStatus: DadConnectionStatus.empty,
+      partnerName: 'Partner',
+      invitationCode: '',
+      invitationLink: '',
+      pregnancyWeek: 0,
+      expectedDueDateLabel: 'Not available',
+      permissions: [],
+      notifications: DadNotificationPreferences(),
+    );
+  }
+
+  factory DadProfileState.fromBackend({
+    required UserProfileModel user,
+    FamilyModel? family,
+    PregnancyProfileModel? pregnancy,
+    SharingPermissionsModel? sharing,
+    bool isPregnancyShared = true,
+  }) {
+    final DadConnectionStatus connStatus;
+    if (family == null) {
+      connStatus = DadConnectionStatus.empty;
+    } else if (family.status == 'active') {
+      connStatus = DadConnectionStatus.connected;
+    } else {
+      connStatus = DadConnectionStatus.pending;
+    }
+
+    int week = 0;
+    String dueLabel = family == null
+        ? 'Not linked yet'
+        : (!isPregnancyShared ? 'Not shared by Mom' : 'Not set yet');
+    if (pregnancy != null) {
+      final stats = PregnancyCalculations.calculate(
+        lastMenstrualPeriod: pregnancy.lastMenstrualPeriod,
+        expectedDueDate: pregnancy.expectedDueDate,
+      );
+      week = stats.currentWeek;
+      final edd = stats.expectedDueDate;
+      dueLabel =
+          '${edd.day.toString().padLeft(2, '0')}/${edd.month.toString().padLeft(2, '0')}/${edd.year}';
+    }
+
+    final perms = sharing ?? const SharingPermissionsModel();
+    return DadProfileState(
+      displayName: user.displayName,
+      email: user.email ?? '',
+      phone: user.phoneNumber ?? '',
+      city: user.city ?? '',
+      photoPath: user.profilePhotoUrl,
+      connectionStatus: connStatus,
+      partnerName: 'Partner',
+      invitationCode: family?.familyId ?? '',
+      invitationLink: '',
+      pregnancyWeek: week,
+      expectedDueDateLabel: dueLabel,
+      notifications: const DadNotificationPreferences(),
+      permissions: [
+        DadSharingPermission(
+          id: 'pregnancy_profile',
+          title: 'Pregnancy Profile',
+          description: 'Gestational week, trimester, and expected due date.',
+          previewSummary: perms.pregnancyProfile ? 'Shared' : 'Private',
+          icon: Icons.pregnant_woman_rounded,
+          isEnabled: perms.pregnancyProfile,
+        ),
+        DadSharingPermission(
+          id: 'baby_development',
+          title: 'Baby development',
+          description: 'Weekly growth highlights and size comparisons.',
+          previewSummary: perms.babyDevelopment ? 'Shared' : 'Private',
+          icon: Icons.crib_rounded,
+          isEnabled: perms.babyDevelopment,
+        ),
+        DadSharingPermission(
+          id: 'appointments',
+          title: 'Appointments',
+          description: 'Upcoming clinic visits and schedule reminders.',
+          previewSummary: perms.appointments ? 'Shared' : 'Private',
+          icon: Icons.calendar_month_rounded,
+          isEnabled: perms.appointments,
+        ),
+        DadSharingPermission(
+          id: 'mood_updates',
+          title: 'Mood updates',
+          description: 'Mom\'s shared daily mood check-ins.',
+          previewSummary: perms.moodUpdates ? 'Shared' : 'Private',
+          icon: Icons.mood_rounded,
+          isEnabled: perms.moodUpdates,
+        ),
+        DadSharingPermission(
+          id: 'kick_count',
+          title: 'Kick counter',
+          description: 'Shared baby movement sessions.',
+          previewSummary: perms.kickCount ? 'Shared' : 'Private',
+          icon: Icons.touch_app_rounded,
+          isEnabled: perms.kickCount,
+        ),
+        DadSharingPermission(
+          id: 'health_records',
+          title: 'Health records',
+          description: 'Shared medical reports and clinic notes.',
+          previewSummary: perms.healthRecords ? 'Shared' : 'Private',
+          icon: Icons.medical_information_rounded,
+          isEnabled: perms.healthRecords,
+        ),
+        DadSharingPermission(
+          id: 'nutrition_updates',
+          title: 'Nutrition updates',
+          description: 'Shared daily hydration and meal updates.',
+          previewSummary: perms.nutritionUpdates ? 'Shared' : 'Private',
+          icon: Icons.restaurant_rounded,
+          isEnabled: perms.nutritionUpdates,
+        ),
+      ],
     );
   }
 

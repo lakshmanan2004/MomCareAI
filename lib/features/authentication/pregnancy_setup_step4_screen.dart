@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/data/backend_models.dart';
+import '../../core/data/family_context_store.dart';
+import '../../core/network/authenticated_api_client.dart';
 import 'auth_controller.dart';
 import 'auth_glass_widgets.dart';
 import 'auth_models.dart';
@@ -32,6 +35,8 @@ class PregnancySetupStep4Screen extends StatefulWidget {
     required this.step3Data,
     this.controller,
     this.onEditStep,
+    this.familyContextStore,
+    this.partnerEmail,
   });
 
   final PregnancyStep1Summary step1Data;
@@ -39,6 +44,8 @@ class PregnancySetupStep4Screen extends StatefulWidget {
   final PregnancyStep3Draft step3Data;
   final AuthController? controller;
   final ValueChanged<PregnancySetupEditTarget>? onEditStep;
+  final FamilyContextStore? familyContextStore;
+  final String? partnerEmail;
 
   @override
   State<PregnancySetupStep4Screen> createState() =>
@@ -129,6 +136,38 @@ class _PregnancySetupStep4ScreenState extends State<PregnancySetupStep4Screen> {
     });
 
     try {
+      if (_controller.isAuthenticated) {
+        final store = widget.familyContextStore ?? FamilyContextStore.shared;
+        final isLmp = widget.step1Data.dateOption == PregnancyDateOption.lmp;
+        final req = PregnancyCreateRequest.fromSetupDates(
+          lmpDate: isLmp ? widget.step1Data.selectedDate : null,
+          expectedDueDate: isLmp ? null : widget.step1Data.selectedDate,
+          localExtras: PregnancySetupExtras(
+            pregnancyType: widget.step1Data.expectingType.name,
+            pregnancyConfirmation: widget.step2Data.confirmation?.name,
+            isFirstPregnancy: widget.step2Data.firstPregnancy == null
+                ? null
+                : widget.step2Data.firstPregnancy == FirstPregnancyAnswer.yes,
+            notes: widget.step2Data.additionalNotes.trim().isEmpty
+                ? null
+                : widget.step2Data.additionalNotes.trim(),
+          ),
+        );
+        try {
+          await store.savePregnancyFromSetup(
+            req,
+            partnerEmail: widget.partnerEmail,
+          );
+        } on MissingFamilyException {
+          // FamilyCreate currently requires partner_email; user can link partner later.
+        } on BackendApiException catch (e) {
+          if (!mounted) return;
+          setState(() => _validationError = e.message);
+          return;
+        }
+        await _controller.completePregnancySetup();
+      }
+      if (!mounted) return;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -137,11 +176,6 @@ class _PregnancySetupStep4ScreenState extends State<PregnancySetupStep4Screen> {
             duration: const Duration(seconds: 2),
           ),
         );
-
-      if (_controller.isAuthenticated) {
-        await _controller.completePregnancySetup();
-      }
-      if (!mounted) return;
       await navigateToAuthDestination(
         context,
         destination: AuthDestination.momDashboard,

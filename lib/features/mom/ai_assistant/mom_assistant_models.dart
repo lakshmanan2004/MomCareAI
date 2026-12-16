@@ -14,6 +14,8 @@ enum MomAssistantErrorKind {
   timeout,
   server,
   unauthorized,
+  forbidden,
+  rateLimited,
 }
 
 class MomAssistantException implements Exception {
@@ -148,10 +150,12 @@ class MomAssistantReply {
   const MomAssistantReply({
     required this.content,
     required this.timestamp,
+    this.conversation,
   });
 
   final String content;
   final DateTime timestamp;
+  final MomConversation? conversation;
 }
 
 /// Safety helper for educational disclaimers and urgent symptom recognition.

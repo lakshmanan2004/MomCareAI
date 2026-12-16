@@ -4,6 +4,7 @@ import 'package:momcareai/app/localization/app_locale_controller.dart';
 import 'package:momcareai/app/localization/app_localizations.dart';
 import 'package:momcareai/features/mom/family/family_linking_screen.dart';
 import 'package:momcareai/features/mom/family/invite_partner_screen.dart';
+import 'package:momcareai/features/mom/profile/mom_profile_repository.dart';
 import 'package:momcareai/features/mom/profile/mom_profile_view.dart';
 
 void main() {
@@ -18,8 +19,8 @@ void main() {
   testWidgets('MomProfileView Manage button opens FamilyLinkingScreen',
       (WidgetTester tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: MomProfileView()),
+      MaterialApp(
+        home: Scaffold(body: MomProfileView(repository: InMemoryMomProfileRepository())),
       ),
     );
     await tester.pump(const Duration(milliseconds: 100));

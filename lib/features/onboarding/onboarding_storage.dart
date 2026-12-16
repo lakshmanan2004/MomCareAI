@@ -21,8 +21,8 @@ class OnboardingStorage {
 
     try {
       final file = _flagFile();
-      if (await file.exists()) {
-        final content = (await file.readAsString()).trim();
+      if (file.existsSync()) {
+        final content = file.readAsStringSync().trim();
         _inMemoryCompleted = content == '1';
         return _inMemoryCompleted;
       }
@@ -39,7 +39,7 @@ class OnboardingStorage {
 
     try {
       final file = _flagFile();
-      await file.writeAsString('1', flush: true);
+      file.writeAsStringSync('1', flush: true);
     } catch (_) {
       // In-memory flag remains set for the current session.
     }
@@ -52,8 +52,8 @@ class OnboardingStorage {
 
     try {
       final file = _flagFile();
-      if (await file.exists()) {
-        await file.delete();
+      if (file.existsSync()) {
+        file.deleteSync();
       }
     } catch (_) {
       // Ignore cleanup errors.

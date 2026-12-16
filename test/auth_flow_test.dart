@@ -1,6 +1,6 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:momcareai/app/localization/app_locale_controller.dart';
 import 'package:momcareai/core/security/token_storage.dart';
 import 'package:momcareai/features/authentication/auth_controller.dart';
 import 'package:momcareai/features/authentication/auth_models.dart';
@@ -143,6 +143,9 @@ class MockFirebaseAuthGateway implements FirebaseAuthGateway {
     }
     resetCalls++;
   }
+
+  @override
+  Future<void> signOut() async {}
 }
 
 class MockBackendAuthApi implements BackendAuthApi {
@@ -174,6 +177,17 @@ class MockBackendAuthApi implements BackendAuthApi {
       role: role,
     );
     return profile!;
+  }
+
+  @override
+  Future<VerificationStatusResult> getVerificationStatus({
+    required String idToken,
+  }) async {
+    return VerificationStatusResult(
+      uid: 'uid_123',
+      email: 'mom@example.com',
+      emailVerified: profile != null,
+    );
   }
 
   @override
@@ -212,6 +226,9 @@ class MockBackendAuthApi implements BackendAuthApi {
     required String idToken,
     required AuthPortalRole role,
   }) async {}
+
+  @override
+  Future<void> logout({required String idToken}) async {}
 }
 
 void main() {
@@ -221,6 +238,7 @@ void main() {
   late AuthController controller;
 
   setUp(() {
+    AppLocaleController.reset();
     firebaseGateway = MockFirebaseAuthGateway();
     backendApi = MockBackendAuthApi();
     tokenStorage = InMemoryTokenStorage();
@@ -231,6 +249,10 @@ void main() {
         tokenStorage: tokenStorage,
       ),
     );
+  });
+
+  tearDown(() {
+    AppLocaleController.reset();
   });
 
   group('AuthValidators', () {
@@ -483,7 +505,8 @@ void main() {
       expect(find.byType(EmailVerificationScreen), findsOneWidget);
     });
 
-    testWidgets('EmailVerificationScreen resends email and refreshes status',
+    testWidgets(
+        'EmailVerificationScreen pending state, 60s resend cooldown, app-resume detection, and Continue navigation',
         (WidgetTester tester) async {
       await controller.signUp(
         fullName: 'Ananya',
@@ -501,43 +524,51 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Resend Verification Email'));
-      await tester.pumpAndSettle();
+      // Pending state shows clean UI without Refresh Status, Continue, or Sign Out buttons.
+      expect(find.text('Check your email'), findsOneWidget);
+      expect(find.text('mom@example.com'), findsOneWidget);
+      expect(find.text('Resend email'), findsOneWidget);
+      expect(find.text('Change email address'), findsOneWidget);
+      expect(find.text('Refresh Verification Status'), findsNothing);
+      expect(find.text('Continue'), findsNothing);
+      expect(find.text('Sign Out'), findsNothing);
+
+      // Tap Resend email -> starts 60s cooldown and prevents duplicate calls.
+      await tester.tap(find.text('Resend email'));
+      await tester.pump();
+      expect(backendApi.sendVerificationCalls, 2);
+      expect(find.text('Resend email in 60s'), findsOneWidget);
+
+      await tester.tap(find.text('Resend email in 60s'));
+      await tester.pump();
       expect(backendApi.sendVerificationCalls, 2);
 
+      // Advance 60s to verify cooldown completes.
+      await tester.pump(const Duration(seconds: 60));
+      expect(find.text('Resend email'), findsOneWidget);
+
+      // Verify externally and resume app -> automatically detects verification.
       firebaseGateway.isVerified = true;
-      await tester.tap(find.text('Refresh Verification Status'));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Continue'));
+      expect(find.text('Email verified'), findsOneWidget);
+      expect(find.text('Resend email'), findsNothing);
+      expect(find.text('Change email address'), findsNothing);
+      expect(find.text('Continue'), findsOneWidget);
+
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(find.byType(InitialProfileSetupScreen), findsOneWidget);
     });
 
     testWidgets(
-        'EmailVerificationScreen displays dev_link, copies to clipboard, and clears after verification',
+        'EmailVerificationScreen triggers Firebase fallback on dev_link, never displays verification link, and supports Tamil dark mode',
         (WidgetTester tester) async {
       const devUrl =
           'https://momcareai-6b983.firebaseapp.com/__/auth/action?mode=verifyEmail&oobCode=test';
       backendApi.deliveryMethod = 'dev_link';
       backendApi.verificationLink = devUrl;
-
-      String? copiedText;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (MethodCall methodCall) async {
-          if (methodCall.method == 'Clipboard.setData') {
-            final args = methodCall.arguments as Map<dynamic, dynamic>?;
-            copiedText = args?['text'] as String?;
-          }
-          return null;
-        },
-      );
-      addTearDown(() {
-        tester.binding.defaultBinaryMessenger
-            .setMockMethodCallHandler(SystemChannels.platform, null);
-      });
 
       await controller.signUp(
         fullName: 'Ananya',
@@ -545,9 +576,12 @@ void main() {
         password: 'ValidPassword1',
         selectedRole: AuthPortalRole.mom,
       );
+      expect(firebaseGateway.verificationSendCalls, 1);
 
       await tester.pumpWidget(
         MaterialApp(
+          themeMode: ThemeMode.dark,
+          darkTheme: ThemeData.dark(),
           home: EmailVerificationScreen(
             role: AuthPortalRole.mom,
             controller: controller,
@@ -555,27 +589,23 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Resend Verification Email'));
+      await tester.tap(find.text('Resend email'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Development Verification Link'), findsOneWidget);
-      expect(find.text(devUrl), findsOneWidget);
-      expect(find.text('Copy Link'), findsOneWidget);
-
-      await tester.ensureVisible(find.text('Copy Link'));
-      await tester.tap(find.text('Copy Link'));
-      await tester.pumpAndSettle();
-
-      expect(copiedText, devUrl);
-      expect(find.text('Verification link copied to clipboard.'), findsOneWidget);
-
-      // Refresh after verification clears the dev link card.
-      firebaseGateway.isVerified = true;
-      await tester.ensureVisible(find.text('Refresh Verification Status'));
-      await tester.tap(find.text('Refresh Verification Status'));
-      await tester.pumpAndSettle();
-
+      expect(firebaseGateway.verificationSendCalls, 2);
       expect(find.text('Development Verification Link'), findsNothing);
+      expect(find.text(devUrl), findsNothing);
+      expect(find.text('Copy Link'), findsNothing);
+      expect(
+        find.text('Verification email sent. Please check your inbox.'),
+        findsOneWidget,
+      );
+
+      // Switch to Tamil and verify localized copy renders cleanly.
+      controller.setLanguage(AuthLanguage.tamil);
+      await tester.pump();
+      expect(find.text('உங்கள் மின்னஞ்சலைப் பாருங்கள்'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('ForgotPasswordScreen sends reset link and shows confirmation',

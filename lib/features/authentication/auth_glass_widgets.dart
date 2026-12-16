@@ -95,12 +95,16 @@ class AuthGlassScaffold extends StatelessWidget {
     required this.controller,
     required this.child,
     this.showBackButton = true,
+    this.onBackPressed,
+    this.onRefresh,
   });
 
   final AuthPortalRole role;
   final AuthController controller;
   final Widget child;
   final bool showBackButton;
+  final VoidCallback? onBackPressed;
+  final Future<void> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -157,11 +161,13 @@ class AuthGlassScaffold extends StatelessWidget {
                         ),
                         child: Row(
                           children: [
-                            if (showBackButton && Navigator.of(context).canPop())
+                            if (onBackPressed != null ||
+                                (showBackButton && Navigator.of(context).canPop()))
                               _GlassIconButton(
                                 palette: palette,
                                 icon: Icons.arrow_back_ios_new_rounded,
-                                onTap: () => Navigator.of(context).maybePop(),
+                                onTap: onBackPressed ??
+                                    () => Navigator.of(context).maybePop(),
                               )
                             else
                               const SizedBox(width: 40),
@@ -203,7 +209,10 @@ class AuthGlassScaffold extends StatelessWidget {
                       Expanded(
                         child: LayoutBuilder(
                           builder: (context, constraints) {
-                            return SingleChildScrollView(
+                            final scrollView = SingleChildScrollView(
+                              physics: onRefresh != null
+                                  ? const AlwaysScrollableScrollPhysics()
+                                  : null,
                               keyboardDismissBehavior:
                                   ScrollViewKeyboardDismissBehavior.onDrag,
                               padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -220,6 +229,14 @@ class AuthGlassScaffold extends StatelessWidget {
                                   ),
                                 ),
                               ),
+                            );
+                            if (onRefresh == null) {
+                              return scrollView;
+                            }
+                            return RefreshIndicator(
+                              color: palette.accentColor,
+                              onRefresh: onRefresh!,
+                              child: scrollView,
                             );
                           },
                         ),

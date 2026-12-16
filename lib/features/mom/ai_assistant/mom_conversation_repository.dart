@@ -1,9 +1,7 @@
+import '../../../core/network/ai_chat_api_client.dart';
 import 'mom_assistant_models.dart';
 
 /// Repository contract for user-scoped AI conversation persistence & pagination.
-///
-/// Missing backend integration: FastAPI/Firestore endpoints for AI
-/// conversations and messages are not yet implemented in `backend/app/main.py`.
 abstract class MomConversationRepository {
   Future<List<MomConversation>> fetchConversations({
     int limit = 20,
@@ -91,5 +89,114 @@ class InMemoryMomConversationRepository implements MomConversationRepository {
   Future<void> deleteConversation(String conversationId) async {
     _conversations.remove(conversationId);
     _messagesByConversation.remove(conversationId);
+  }
+}
+
+/// FastAPI-backed conversation repository reading user-scoped Mom AI
+/// conversations from Firestore via `/api/v1/ai/conversations`.
+class BackendMomConversationRepository implements MomConversationRepository {
+  BackendMomConversationRepository({this.apiClient});
+
+  final AiChatApiClient? apiClient;
+  final Map<String, String> _localTitleOverrides = {};
+  final Set<String> _hiddenDeletedIds = {};
+
+  AiChatApiClient get _client => apiClient ?? AiChatApiClient();
+
+  @override
+  Future<List<MomConversation>> fetchConversations({
+    int limit = 20,
+    String? cursor,
+  }) async {
+    final response = await _client.fetchConversations(
+      limit: limit,
+      cursor: cursor,
+    );
+    final rawList = response['conversations'] as List<dynamic>? ?? const [];
+    final results = <MomConversation>[];
+    for (final item in rawList) {
+      if (item is! Map<String, dynamic>) continue;
+      final id = item['conversation_id'] as String? ?? '';
+      if (id.isEmpty || _hiddenDeletedIds.contains(id)) continue;
+      final overrideTitle = _localTitleOverrides[id];
+      results.add(
+        MomConversation(
+          conversationId: id,
+          userId: item['uid'] as String? ?? '',
+          title: overrideTitle ?? (item['title'] as String? ?? 'MomCare AI Chat'),
+          createdAt:
+              DateTime.tryParse(item['created_at'] as String? ?? '') ??
+                  DateTime.now(),
+          updatedAt:
+              DateTime.tryParse(item['updated_at'] as String? ?? '') ??
+                  DateTime.now(),
+          lastMessagePreview: item['last_message_preview'] as String? ?? '',
+          isCustomTitle: overrideTitle != null,
+        ),
+      );
+    }
+    return results;
+  }
+
+  @override
+  Future<List<MomChatMessage>> fetchMessages(String conversationId) async {
+    final response = await _client.fetchConversationDetail(conversationId);
+    final rawMessages = response['messages'] as List<dynamic>? ?? const [];
+    final messages = <MomChatMessage>[];
+    for (final item in rawMessages) {
+      if (item is! Map<String, dynamic>) continue;
+      messages.add(
+        MomChatMessage(
+          id: item['message_id'] as String? ??
+              'msg_${DateTime.now().microsecondsSinceEpoch}',
+          conversationId: conversationId,
+          role: item['role'] == 'assistant'
+              ? MomChatRole.assistant
+              : MomChatRole.user,
+          content: item['content'] as String? ?? '',
+          timestamp:
+              DateTime.tryParse(item['timestamp'] as String? ?? '') ??
+                  DateTime.now(),
+          status: MomMessageStatus.sent,
+        ),
+      );
+    }
+    return messages;
+  }
+
+  @override
+  Future<MomConversation> saveConversation(
+    MomConversation conversation,
+    List<MomChatMessage> messages,
+  ) async {
+    // Messages are persisted atomically on the backend during POST /api/v1/ai/chat.
+    return conversation;
+  }
+
+  @override
+  Future<MomConversation> renameConversation(
+    String conversationId,
+    String newTitle,
+  ) async {
+    final trimmed = newTitle.trim();
+    _localTitleOverrides[conversationId] = trimmed;
+    final list = await fetchConversations();
+    final match = list.where((c) => c.conversationId == conversationId);
+    if (match.isNotEmpty) return match.first;
+    final now = DateTime.now();
+    return MomConversation(
+      conversationId: conversationId,
+      userId: '',
+      title: trimmed,
+      createdAt: now,
+      updatedAt: now,
+      lastMessagePreview: '',
+      isCustomTitle: true,
+    );
+  }
+
+  @override
+  Future<void> deleteConversation(String conversationId) async {
+    _hiddenDeletedIds.add(conversationId);
   }
 }

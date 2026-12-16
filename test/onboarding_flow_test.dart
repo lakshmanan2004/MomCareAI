@@ -1,5 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:momcareai/app/localization/app_locale_controller.dart';
+import 'package:momcareai/core/security/token_storage.dart';
+import 'package:momcareai/features/authentication/auth_controller.dart';
+import 'package:momcareai/features/authentication/auth_repository.dart';
+import 'package:momcareai/features/authentication/backend_auth_api.dart';
+import 'package:momcareai/features/authentication/firebase_auth_gateway.dart';
 import 'package:momcareai/features/onboarding/onboarding_screen.dart';
 import 'package:momcareai/features/onboarding/onboarding_storage.dart';
 import 'package:momcareai/features/portal_selection/portal_selection_screen.dart';
@@ -7,10 +13,12 @@ import 'package:momcareai/features/splash/splash_screen.dart';
 
 void main() {
   setUp(() async {
+    AppLocaleController.reset();
     await OnboardingStorage.reset();
   });
 
   tearDown(() async {
+    AppLocaleController.reset();
     await OnboardingStorage.reset();
   });
 
@@ -76,10 +84,17 @@ void main() {
   testWidgets('SplashScreen skips onboarding when already completed',
       (WidgetTester tester) async {
     await OnboardingStorage.markCompleted();
+    final isolatedAuthController = AuthController(
+      repository: AuthRepository(
+        firebaseGateway: LocalFirebaseAuthGateway(),
+        backendApi: LocalBackendAuthApi(),
+        tokenStorage: InMemoryTokenStorage(),
+      ),
+    );
 
     await tester.pumpWidget(
-      const MaterialApp(
-        home: SplashScreen(),
+      MaterialApp(
+        home: SplashScreen(authController: isolatedAuthController),
       ),
     );
 

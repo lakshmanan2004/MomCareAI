@@ -10,8 +10,8 @@ class AuthRepository {
     FirebaseAuthGateway? firebaseGateway,
     BackendAuthApi? backendApi,
     TokenStorage? tokenStorage,
-  })  : _firebaseGateway = firebaseGateway ?? LocalFirebaseAuthGateway(),
-        _backendApi = backendApi ?? LocalBackendAuthApi(),
+  })  : _firebaseGateway = firebaseGateway ?? FirebaseRestAuthGateway(),
+        _backendApi = backendApi ?? FastApiBackendAuthApi(),
         _tokenStorage = tokenStorage ?? LocalAuthTokenStorage();
 
   final FirebaseAuthGateway _firebaseGateway;
@@ -155,16 +155,23 @@ class AuthRepository {
     );
     await _tokenStorage.saveSession(session);
 
-    // Trigger initial verification email via backend; fall back to Firebase
-    // client verification email if backend SMTP is not configured.
+    // Trigger initial verification email via backend; if backend returns
+    // `dev_link` (SMTP unconfigured) or fails, trigger Firebase REST OOB email.
     try {
-      await _backendApi.sendVerificationEmail(idToken: tokens.idToken);
+      final sendResult = await _backendApi.sendVerificationEmail(
+        idToken: tokens.idToken,
+      );
+      if (!sendResult.emailVerified && sendResult.deliveryMethod == 'dev_link') {
+        await _firebaseGateway.sendEmailVerification(idToken: tokens.idToken);
+      }
     } on AuthException {
       try {
         await _firebaseGateway.sendEmailVerification(idToken: tokens.idToken);
       } catch (_) {
         // User can retry from the Email Verification screen.
       }
+    } catch (_) {
+      // User can retry from the Email Verification screen.
     }
 
     return AuthUser(
@@ -180,13 +187,44 @@ class AuthRepository {
 
   Future<VerificationSendResult> sendVerificationEmail() async {
     final session = await _requireActiveSession();
+    final activeIdToken = await getValidIdToken();
     try {
-      return await _backendApi.sendVerificationEmail(idToken: session.idToken);
+      final result = await _backendApi.sendVerificationEmail(
+        idToken: activeIdToken,
+      );
+      if (result.emailVerified ||
+          result.deliveryMethod == 'smtp' ||
+          result.deliveryMethod == 'brevo') {
+        return VerificationSendResult(
+          success: result.success,
+          message: result.message,
+          email: result.email.isNotEmpty ? result.email : session.email,
+          emailVerified: result.emailVerified,
+          deliveryMethod: result.deliveryMethod,
+        );
+      }
+      if (result.deliveryMethod == 'dev_link') {
+        await _firebaseGateway.sendEmailVerification(idToken: activeIdToken);
+        return VerificationSendResult(
+          success: true,
+          message: 'Verification email sent. Please check your inbox.',
+          email: result.email.isNotEmpty ? result.email : session.email,
+          emailVerified: false,
+          deliveryMethod: 'firebase_oob',
+        );
+      }
+      return VerificationSendResult(
+        success: result.success,
+        message: result.message,
+        email: result.email.isNotEmpty ? result.email : session.email,
+        emailVerified: result.emailVerified,
+        deliveryMethod: result.deliveryMethod,
+      );
     } on AuthException catch (e) {
       if (e.isNetworkError || e.isExpiredSession) rethrow;
       // Fallback to Firebase client OOB verification email when backend SMTP
       // is unavailable in non-dev environments.
-      await _firebaseGateway.sendEmailVerification(idToken: session.idToken);
+      await _firebaseGateway.sendEmailVerification(idToken: activeIdToken);
       return VerificationSendResult(
         success: true,
         message: 'Verification email sent. Please check your inbox.',
@@ -298,8 +336,44 @@ class AuthRepository {
     );
   }
 
+  Future<String> getValidIdToken({bool forceRefresh = false}) async {
+    var session = await _requireActiveSession();
+    if ((forceRefresh || session.isExpired) && session.refreshToken.isNotEmpty) {
+      final refreshed = await _firebaseGateway.refreshIdToken(
+        refreshToken: session.refreshToken,
+      );
+      session = session.copyWith(
+        idToken: refreshed.idToken,
+        refreshToken: refreshed.refreshToken,
+        expiresAtEpochMs: refreshed.expiresAtEpochMs,
+        emailVerified: refreshed.emailVerified,
+      );
+      await _tokenStorage.saveSession(session);
+    }
+    return session.idToken;
+  }
+
   Future<void> logout() async {
-    await _tokenStorage.clearSession();
+    try {
+      final session = await _tokenStorage.readSession();
+      if (session != null && session.idToken.isNotEmpty) {
+        var activeToken = session.idToken;
+        if (session.isExpired && session.refreshToken.isNotEmpty) {
+          final refreshed = await _firebaseGateway.refreshIdToken(
+            refreshToken: session.refreshToken,
+          );
+          activeToken = refreshed.idToken;
+        }
+        await _backendApi.logout(idToken: activeToken);
+      }
+    } catch (_) {
+      // Never block local sign-out if network or token revocation fails.
+    } finally {
+      try {
+        await _firebaseGateway.signOut();
+      } catch (_) {}
+      await _tokenStorage.clearSession();
+    }
   }
 
   Future<PersistedAuthSession> _requireActiveSession() async {

@@ -9,6 +9,10 @@ class MomPersonalInfo {
     required this.phoneNumber,
     this.dateOfBirth,
     this.address,
+    this.city,
+    this.state,
+    this.postalCode,
+    this.country,
     this.pregnancyType,
     this.photoUrl,
   });
@@ -18,6 +22,10 @@ class MomPersonalInfo {
   final String phoneNumber;
   final DateTime? dateOfBirth;
   final String? address;
+  final String? city;
+  final String? state;
+  final String? postalCode;
+  final String? country;
   final String? pregnancyType;
   final String? photoUrl;
 
@@ -38,6 +46,10 @@ class MomPersonalInfo {
     String? phoneNumber,
     DateTime? dateOfBirth,
     String? address,
+    String? city,
+    String? state,
+    String? postalCode,
+    String? country,
     String? pregnancyType,
     String? photoUrl,
   }) {
@@ -47,6 +59,10 @@ class MomPersonalInfo {
       phoneNumber: phoneNumber ?? this.phoneNumber,
       dateOfBirth: dateOfBirth ?? this.dateOfBirth,
       address: address ?? this.address,
+      city: city ?? this.city,
+      state: state ?? this.state,
+      postalCode: postalCode ?? this.postalCode,
+      country: country ?? this.country,
       pregnancyType: pregnancyType ?? this.pregnancyType,
       photoUrl: photoUrl ?? this.photoUrl,
     );

@@ -6,12 +6,15 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.services.firebase import initialize_firebase
+from app.api.v1.endpoints.ai import router as ai_router
 from app.api.v1.endpoints.auth import router as auth_router
 from app.api.v1.endpoints.users import router as users_router
 from app.api.v1.endpoints.families import router as families_router
 
 from app.api.v1.endpoints.sharing import router as sharing_router
 from app.api.v1.endpoints.pregnancy import router as pregnancy_router
+from app.api.v1.endpoints.health_records import router as health_records_router
+from app.api.v1.endpoints.vitals import router as vitals_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -58,6 +61,21 @@ app.include_router(
 app.include_router(
     pregnancy_router, 
     prefix=settings.API_V1_PREFIX
+)
+
+app.include_router(
+    ai_router,
+    prefix=settings.API_V1_PREFIX,
+)
+
+app.include_router(
+    health_records_router,
+    prefix=settings.API_V1_PREFIX,
+)
+
+app.include_router(
+    vitals_router,
+    prefix=settings.API_V1_PREFIX,
 )
 
 @app.get("/")

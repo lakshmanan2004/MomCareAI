@@ -52,8 +52,10 @@ class _MomAssistantViewState extends State<MomAssistantView>
   @override
   void initState() {
     super.initState();
-    _repository =
-        widget.conversationRepository ?? InMemoryMomConversationRepository();
+    _repository = widget.conversationRepository ??
+        (widget.service is BackendMomAssistantService
+            ? BackendMomConversationRepository()
+            : InMemoryMomConversationRepository());
     _draftConversationId = _generateConversationId();
     _inputController = TextEditingController();
     _scrollController = ScrollController();
@@ -155,16 +157,23 @@ class _MomAssistantViewState extends State<MomAssistantView>
             lastMessagePreview: latestContent,
           );
 
-    await _repository.saveConversation(
-      updated,
-      List<MomChatMessage>.unmodifiable(_messages),
-    );
-    final refreshed = await _repository.fetchConversations();
-    if (!mounted) return;
-    setState(() {
-      _activeConversation = updated;
-      _conversations = refreshed;
-    });
+    try {
+      await _repository.saveConversation(
+        updated,
+        List<MomChatMessage>.unmodifiable(_messages),
+      );
+      final refreshed = await _repository.fetchConversations();
+      if (!mounted) return;
+      setState(() {
+        _activeConversation = updated;
+        _conversations = refreshed;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _activeConversation = updated;
+      });
+    }
   }
 
   Future<void> _renameConversation(
@@ -291,7 +300,9 @@ class _MomAssistantViewState extends State<MomAssistantView>
     });
     _scrollToBottom();
 
-    await _persistConversationState(text);
+    if (_repository is! BackendMomConversationRepository) {
+      await _persistConversationState(text);
+    }
     await _requestAssistantReply();
   }
 
@@ -305,18 +316,30 @@ class _MomAssistantViewState extends State<MomAssistantView>
       preferredLanguage: langCode,
     );
     try {
-      final reply = await widget.service.sendMessage(
-        history: List<MomChatMessage>.unmodifiable(_messages),
-        pregnancyContext: contextualized,
-      );
+      final service = widget.service;
+      final reply = service is BackendMomAssistantService
+          ? await service.sendMessage(
+              history: List<MomChatMessage>.unmodifiable(_messages),
+              pregnancyContext: contextualized,
+              conversationId: _activeConversation?.conversationId,
+            )
+          : await service.sendMessage(
+              history: List<MomChatMessage>.unmodifiable(_messages),
+              pregnancyContext: contextualized,
+            );
       if (!mounted) return;
 
       _typingController.stop();
+      final resolvedConvId =
+          reply.conversation?.conversationId ?? _currentConversationId;
       setState(() {
+        if (reply.conversation != null) {
+          _activeConversation = reply.conversation;
+        }
         _messages.add(
           MomChatMessage(
             id: DateTime.now().microsecondsSinceEpoch.toString(),
-            conversationId: _currentConversationId,
+            conversationId: resolvedConvId,
             role: MomChatRole.assistant,
             content: reply.content,
             timestamp: reply.timestamp,

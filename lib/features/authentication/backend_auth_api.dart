@@ -28,6 +28,10 @@ abstract class BackendAuthApi {
     required AuthPortalRole role,
   });
 
+  Future<VerificationStatusResult> getVerificationStatus({
+    required String idToken,
+  });
+
   Future<VerificationSendResult> sendVerificationEmail({required String idToken});
 
   Future<VerificationRefreshResult> refreshVerificationStatus({
@@ -38,6 +42,8 @@ abstract class BackendAuthApi {
     required String idToken,
     required AuthPortalRole role,
   });
+
+  Future<void> logout({required String idToken});
 }
 
 /// Local offline implementation for UI-flow verification without FastAPI.
@@ -67,6 +73,17 @@ class LocalBackendAuthApi implements BackendAuthApi {
       role: role,
     );
     return _profile!;
+  }
+
+  @override
+  Future<VerificationStatusResult> getVerificationStatus({
+    required String idToken,
+  }) async {
+    return const VerificationStatusResult(
+      uid: 'local_user',
+      email: 'mom@example.com',
+      emailVerified: true,
+    );
   }
 
   @override
@@ -102,6 +119,9 @@ class LocalBackendAuthApi implements BackendAuthApi {
     required String idToken,
     required AuthPortalRole role,
   }) async {}
+
+  @override
+  Future<void> logout({required String idToken}) async {}
 }
 
 class FastApiBackendAuthApi implements BackendAuthApi {
@@ -185,6 +205,28 @@ class FastApiBackendAuthApi implements BackendAuthApi {
   }
 
   @override
+  Future<VerificationStatusResult> getVerificationStatus({
+    required String idToken,
+  }) async {
+    try {
+      final response = await _httpClient.requestJson(
+        method: 'GET',
+        uri: _uri('/auth/verification-status'),
+        headers: _authHeaders(idToken),
+      );
+      return VerificationStatusResult(
+        uid: response['uid'] as String? ?? '',
+        email: response['email'] as String?,
+        emailVerified: response['email_verified'] as bool? ?? false,
+        disabled: response['disabled'] as bool? ?? false,
+        needsTokenRefresh: response['needs_token_refresh'] as bool? ?? false,
+      );
+    } on ApiException catch (e) {
+      throw _mapBackendError(e);
+    }
+  }
+
+  @override
   Future<VerificationSendResult> sendVerificationEmail({
     required String idToken,
   }) async {
@@ -241,6 +283,19 @@ class FastApiBackendAuthApi implements BackendAuthApi {
       await _httpClient.requestJson(
         method: 'GET',
         uri: _uri(path),
+        headers: _authHeaders(idToken),
+      );
+    } on ApiException catch (e) {
+      throw _mapBackendError(e);
+    }
+  }
+
+  @override
+  Future<void> logout({required String idToken}) async {
+    try {
+      await _httpClient.requestJson(
+        method: 'POST',
+        uri: _uri('/auth/logout'),
         headers: _authHeaders(idToken),
       );
     } on ApiException catch (e) {

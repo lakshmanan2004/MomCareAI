@@ -1,8 +1,9 @@
 
 from fastapi import APIRouter, Depends
 
-from app.core.security import get_current_user
+from app.core.security import get_authenticated_token, get_current_user
 from app.schemas.auth import (
+    LogoutResponse,
     SendVerificationEmailResponse,
     VerificationRefreshResponse,
     VerificationStatusResponse,
@@ -63,3 +64,13 @@ async def refresh_verification_status(
         uid=current_user["uid"],
         token_email_verified=current_user.get("email_verified", False),
     )
+
+
+@router.post(
+    "/logout",
+    response_model=LogoutResponse,
+)
+async def logout(
+    current_user: dict = Depends(get_authenticated_token),
+):
+    return AuthService.logout(uid=current_user["uid"])

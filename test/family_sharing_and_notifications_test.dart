@@ -8,6 +8,7 @@ import 'package:momcareai/features/mom/family/family_sharing_store.dart';
 import 'package:momcareai/features/mom/home/mom_home_screen.dart';
 import 'package:momcareai/features/mom/notifications/notifications_center_screen.dart';
 import 'package:momcareai/features/mom/notifications/notifications_store.dart';
+import 'package:momcareai/features/mom/profile/mom_profile_repository.dart';
 import 'package:momcareai/features/mom/profile/mom_profile_view.dart';
 
 Widget _wrapTestApp(
@@ -159,7 +160,7 @@ void main() {
       AppLocaleController.setLocale(AppLocaleController.tamil);
       await tester.pumpWidget(
         _wrapTestApp(
-          const Scaffold(body: MomProfileView()),
+          Scaffold(body: MomProfileView(repository: InMemoryMomProfileRepository())),
           locale: AppLocaleController.tamil,
           themeMode: ThemeMode.dark,
         ),

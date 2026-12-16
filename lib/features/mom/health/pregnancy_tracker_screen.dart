@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../core/data/backend_models.dart';
+import '../../../core/data/family_context_store.dart';
+import '../../../core/data/pregnancy_calculations.dart';
+import '../../authentication/auth_controller.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
 import '../profile/mom_profile_models.dart';
@@ -13,10 +17,12 @@ class PregnancyTrackerScreen extends StatefulWidget {
     super.key,
     this.store,
     this.pregnancyInfo,
+    this.familyContextStore,
   });
 
   final LocalHealthTrackingStore? store;
   final MomPregnancyInfo? pregnancyInfo;
+  final FamilyContextStore? familyContextStore;
 
   @override
   State<PregnancyTrackerScreen> createState() => _PregnancyTrackerScreenState();
@@ -25,6 +31,53 @@ class PregnancyTrackerScreen extends StatefulWidget {
 class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
   LocalHealthTrackingStore get _store =>
       widget.store ?? LocalHealthTrackingStore.instance;
+
+  bool get _useBackendStore =>
+      widget.pregnancyInfo == null &&
+      (widget.familyContextStore != null ||
+          AuthController.instance.isAuthenticated);
+
+  FamilyContextStore get _familyStore =>
+      widget.familyContextStore ?? FamilyContextStore.shared;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_useBackendStore) {
+      _familyStore.addListener(_onFamilyStoreChanged);
+      if (!_familyStore.hasLoaded && !_familyStore.isLoading) {
+        _familyStore.loadAll();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_useBackendStore) {
+      _familyStore.removeListener(_onFamilyStoreChanged);
+    }
+    super.dispose();
+  }
+
+  void _onFamilyStoreChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _editDueDate(PregnancyProfileModel profile) async {
+    final initial = profile.expectedDueDate ??
+        profile.lastMenstrualPeriod.add(const Duration(days: 280));
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime.now().subtract(const Duration(days: 60)),
+      lastDate: DateTime.now().add(const Duration(days: 300)),
+    );
+    if (picked == null || !mounted) return;
+    await _familyStore.updatePregnancy(
+      profile.familyId,
+      PregnancyUpdateRequest(expectedDueDate: picked),
+    );
+  }
 
   String _vitalTitle(VitalKind kind, bool isTamil) {
     return switch (kind) {
@@ -330,10 +383,36 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
     MomDashboardPalette palette,
     AppLocalizations l10n,
   ) {
+    final backendProfile =
+        _useBackendStore ? _familyStore.pregnancyProfile : null;
     final info = widget.pregnancyInfo;
-    final week = info?.currentWeek();
-    final trimester = info?.trimesterLabel();
-    final dueDate = info?.dueDate;
+
+    int? week;
+    int dayInWeek = 0;
+    String? trimester;
+    DateTime? dueDate;
+
+    if (backendProfile != null) {
+      final stats = PregnancyCalculations.calculate(
+        lastMenstrualPeriod: backendProfile.lastMenstrualPeriod,
+        expectedDueDate: backendProfile.expectedDueDate,
+      );
+      week = stats.currentWeek;
+      dayInWeek = stats.dayInWeek;
+      trimester = stats.trimesterLabel;
+      dueDate = stats.expectedDueDate;
+    } else if (info != null) {
+      week = info.currentWeek();
+      trimester = info.trimesterLabel();
+      dueDate = info.dueDate;
+      if (dueDate != null) {
+        final effectiveLmp =
+            info.lmpDate ?? MomPregnancyInfo.lmpFromDueDate(dueDate);
+        final totalDays =
+            DateTime.now().difference(effectiveLmp).inDays.clamp(0, 280);
+        dayInWeek = totalDays % 7;
+      }
+    }
 
     if (week == null || dueDate == null) {
       return MomGlassCard(
@@ -364,10 +443,6 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
       );
     }
 
-    final effectiveLmp =
-        info?.lmpDate ?? MomPregnancyInfo.lmpFromDueDate(dueDate);
-    final totalDays = DateTime.now().difference(effectiveLmp).inDays.clamp(0, 280);
-    final dayInWeek = totalDays % 7;
     final progress = (week / 40).clamp(0.0, 1.0);
 
     return MomGlassCard(
@@ -388,6 +463,16 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
                   ),
                 ),
               ),
+              if (backendProfile != null)
+                IconButton(
+                  tooltip: 'Edit due date',
+                  onPressed: () => _editDueDate(backendProfile),
+                  icon: Icon(
+                    Icons.edit_outlined,
+                    size: 18,
+                    color: palette.accentColor,
+                  ),
+                ),
               if (trimester != null)
                 Container(
                   padding: const EdgeInsets.symmetric(

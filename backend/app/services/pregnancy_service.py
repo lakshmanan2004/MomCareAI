@@ -3,51 +3,19 @@ from datetime import date
 
 from fastapi import HTTPException, status
 
-from app.repositories.family_repository import FamilyRepository
 from app.repositories.pregnancy_repository import PregnancyRepository
-from app.repositories.sharing_repository import SharingRepository
 from app.schemas.pregnancy import (
     PregnancyProfileCreate,
     PregnancyProfileUpdate,
 )
+from app.services.sharing_service import SharingService
 
 
 class PregnancyService:
 
     @staticmethod
     def verify_family(family_id: str, uid: str):
-
-        family = FamilyRepository.get_family(family_id)
-
-        if not family:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Family not found."
-            )
-
-        is_active_mom = (
-            uid == family.get("mom_uid")
-            and family.get("mom_account_status", "active") == "active"
-        )
-        dad_default_status = "active" if family.get("dad_uid") else "not_linked"
-        is_active_dad = (
-            uid == family.get("dad_uid")
-            and family.get("dad_account_status", dad_default_status) == "active"
-        )
-
-        if not (is_active_mom or is_active_dad):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You are not a member of this family."
-            )
-
-        if family.get("status") != "active":
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Family is not active."
-            )
-
-        return family
+        return SharingService.verify_family_membership(family_id, uid)
 
     @staticmethod
     def calculate_pregnancy_progress(last_menstrual_period: date):
@@ -147,10 +115,24 @@ class PregnancyService:
     @staticmethod
     def get_profile(family_id: str, current_user: dict):
 
-        PregnancyService.verify_family(
-            family_id,
-            current_user["uid"],
-        )
+        # Dad access requires active family membership AND Mom's explicit permission
+        # before any pregnancy profile data is retrieved.
+        if current_user.get("role") == "dad":
+            permissions = SharingService.get_permissions(
+                family_id,
+                current_user,
+            )
+
+            if not permissions.get("pregnancy_profile", False):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Mom has not allowed pregnancy profile sharing."
+                )
+        else:
+            SharingService.verify_family_membership(
+                family_id,
+                current_user["uid"],
+            )
 
         profile = PregnancyRepository.get_profile(family_id)
 
@@ -159,19 +141,6 @@ class PregnancyService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Pregnancy profile not found."
             )
-
-        # Dad access requires Mom's explicit permission
-        if current_user.get("role") == "dad":
-
-            permissions = SharingRepository.get_permissions(
-                family_id
-            ) or {}
-
-            if not permissions.get("pregnancy_profile", False):
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Mom has not allowed pregnancy profile sharing."
-                )
 
         last_menstrual_period = date.fromisoformat(
             profile["last_menstrual_period"]

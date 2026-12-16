@@ -26,6 +26,8 @@ abstract class FirebaseAuthGateway {
   Future<void> sendEmailVerification({required String idToken});
 
   Future<void> sendPasswordResetEmail({required String email});
+
+  Future<void> signOut();
 }
 
 /// Local offline gateway for UI-flow verification without Firebase network calls.
@@ -98,6 +100,9 @@ class LocalFirebaseAuthGateway implements FirebaseAuthGateway {
 
   @override
   Future<void> sendPasswordResetEmail({required String email}) async {}
+
+  @override
+  Future<void> signOut() async {}
 }
 
 /// Firebase Authentication REST implementation backed by Identity Toolkit v1.
@@ -318,6 +323,12 @@ class FirebaseRestAuthGateway implements FirebaseAuthGateway {
     } on ApiException catch (e) {
       throw _mapApiException(e);
     }
+  }
+
+  @override
+  Future<void> signOut() async {
+    // Firebase Identity Toolkit REST is stateless; session revocation is
+    // performed via the backend /auth/logout endpoint and local TokenStorage.
   }
 
   AuthException _mapApiException(ApiException e, {bool isRefresh = false}) {

@@ -1,16 +1,41 @@
 import '../../../app/localization/language_controller.dart';
+import '../../../core/network/ai_chat_api_client.dart';
 import 'dad_assistant_models.dart';
+
+enum DadAssistantErrorKind {
+  unauthorized,
+  forbidden,
+  rateLimited,
+  timeout,
+  network,
+  server,
+}
+
+class DadAssistantException implements Exception {
+  const DadAssistantException({
+    required this.kind,
+    required this.message,
+  });
+
+  final DadAssistantErrorKind kind;
+  final String message;
+
+  @override
+  String toString() => message;
+}
 
 class DadAssistantReply {
   const DadAssistantReply({
     required this.content,
     required this.followUps,
     required this.timestamp,
+    this.conversation,
   });
 
   final String content;
   final List<String> followUps;
   final DateTime timestamp;
+  final DadConversation? conversation;
 }
 
 /// Abstract service interface for Dad AI Assistant responses.
@@ -101,5 +126,178 @@ class MockDadAssistantService implements DadAssistantService {
       ],
       timestamp: DateTime.now(),
     );
+  }
+}
+
+/// Production backend service adapter for Dad Portal AI conversations.
+class BackendDadAssistantService implements DadAssistantService {
+  const BackendDadAssistantService({this.apiClient});
+
+  final AiChatApiClient? apiClient;
+
+  AiChatApiClient get _client => apiClient ?? AiChatApiClient();
+
+  @override
+  Future<DadAssistantReply> sendMessage({
+    required List<DadChatMessage> history,
+    required DadAssistantContext context,
+    String? conversationId,
+  }) async {
+    final lastUser = history.lastWhere(
+      (m) => m.isUser,
+      orElse: () => DadChatMessage(
+        id: 'empty',
+        isUser: true,
+        content: '',
+        timestamp: DateTime.now(),
+      ),
+    );
+    final language = context.language == AppLanguage.tamil ? 'ta' : 'en';
+    final effectiveConvId = (conversationId != null &&
+            conversationId.trim().isNotEmpty &&
+            !conversationId.startsWith('dad_conv_'))
+        ? conversationId.trim()
+        : null;
+
+    try {
+      final response = await _client.sendMessage(
+        conversationId: effectiveConvId,
+        message: lastUser.content,
+        language: language,
+        pregnancyWeek: context.pregnancyWeek,
+      );
+
+      final assistantJson =
+          response['assistant_message'] as Map<String, dynamic>? ?? const {};
+      final convJson = response['conversation'] as Map<String, dynamic>?;
+      final content = (assistantJson['content'] as String? ?? '').trim();
+
+      if (content.isEmpty) {
+        throw DadAssistantException(
+          kind: DadAssistantErrorKind.server,
+          message: language == 'ta'
+              ? 'AI உதவியாளர் காலியான பதிலை அனுப்பியது. மீண்டும் முயற்சிக்கவும்.'
+              : 'AI assistant returned an empty response. Please try again.',
+        );
+      }
+
+      final rawFollowUps = response['follow_ups'] as List<dynamic>? ?? const [];
+      final followUps = rawFollowUps.whereType<String>().toList();
+      final timestamp =
+          DateTime.tryParse(assistantJson['timestamp'] as String? ?? '') ??
+              DateTime.now();
+
+      DadConversation? conversation;
+      if (convJson != null) {
+        conversation = DadConversation(
+          id: convJson['conversation_id'] as String? ?? '',
+          title: convJson['title'] as String? ?? 'DadCare AI Chat',
+          updatedAt:
+              DateTime.tryParse(convJson['updated_at'] as String? ?? '') ??
+                  DateTime.now(),
+          messages: const [],
+        );
+      }
+
+      return DadAssistantReply(
+        content: content,
+        followUps: followUps,
+        timestamp: timestamp,
+        conversation: conversation,
+      );
+    } on AiChatApiException catch (e) {
+      throw DadAssistantException(
+        kind: _mapErrorKind(e.kind),
+        message: e.message,
+      );
+    }
+  }
+
+  Future<List<DadConversation>> fetchConversations({
+    int limit = 20,
+    String? cursor,
+    String language = 'en',
+  }) async {
+    try {
+      final response = await _client.fetchConversations(
+        limit: limit,
+        cursor: cursor,
+        language: language,
+      );
+      final rawList = response['conversations'] as List<dynamic>? ?? const [];
+      final results = <DadConversation>[];
+      for (final item in rawList) {
+        if (item is! Map<String, dynamic>) continue;
+        final id = item['conversation_id'] as String? ?? '';
+        if (id.isEmpty) continue;
+        results.add(
+          DadConversation(
+            id: id,
+            title: item['title'] as String? ?? 'DadCare AI Chat',
+            updatedAt:
+                DateTime.tryParse(item['updated_at'] as String? ?? '') ??
+                    DateTime.now(),
+            messages: const [],
+          ),
+        );
+      }
+      return results;
+    } on AiChatApiException catch (e) {
+      throw DadAssistantException(
+        kind: _mapErrorKind(e.kind),
+        message: e.message,
+      );
+    }
+  }
+
+  Future<List<DadChatMessage>> fetchConversationMessages(
+    String conversationId, {
+    String language = 'en',
+  }) async {
+    try {
+      final response = await _client.fetchConversationDetail(
+        conversationId,
+        language: language,
+      );
+      final rawMessages = response['messages'] as List<dynamic>? ?? const [];
+      final messages = <DadChatMessage>[];
+      for (final item in rawMessages) {
+        if (item is! Map<String, dynamic>) continue;
+        messages.add(
+          DadChatMessage(
+            id: item['message_id'] as String? ??
+                'msg_${DateTime.now().microsecondsSinceEpoch}',
+            isUser: item['role'] != 'assistant',
+            content: item['content'] as String? ?? '',
+            timestamp:
+                DateTime.tryParse(item['timestamp'] as String? ?? '') ??
+                    DateTime.now(),
+          ),
+        );
+      }
+      return messages;
+    } on AiChatApiException catch (e) {
+      throw DadAssistantException(
+        kind: _mapErrorKind(e.kind),
+        message: e.message,
+      );
+    }
+  }
+
+  DadAssistantErrorKind _mapErrorKind(AiChatApiErrorKind kind) {
+    switch (kind) {
+      case AiChatApiErrorKind.unauthorized:
+        return DadAssistantErrorKind.unauthorized;
+      case AiChatApiErrorKind.forbidden:
+        return DadAssistantErrorKind.forbidden;
+      case AiChatApiErrorKind.rateLimited:
+        return DadAssistantErrorKind.rateLimited;
+      case AiChatApiErrorKind.timeout:
+        return DadAssistantErrorKind.timeout;
+      case AiChatApiErrorKind.network:
+        return DadAssistantErrorKind.network;
+      case AiChatApiErrorKind.server:
+        return DadAssistantErrorKind.server;
+    }
   }
 }

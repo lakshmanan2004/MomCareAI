@@ -13,7 +13,7 @@ import 'dad_assistant_service.dart';
 class DadAiAssistantView extends StatefulWidget {
   const DadAiAssistantView({
     super.key,
-    this.service = const MockDadAssistantService(),
+    this.service = const BackendDadAssistantService(),
     this.pregnancyWeek = 24,
     this.expectedDeliveryDate,
     this.dadDisplayName = 'Dad',
@@ -51,6 +51,27 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
       vsync: this,
       duration: const Duration(milliseconds: 1100),
     );
+    if (widget.service is BackendDadAssistantService) {
+      _loadBackendConversations();
+    }
+  }
+
+  Future<void> _loadBackendConversations() async {
+    final service = widget.service;
+    if (service is! BackendDadAssistantService) return;
+    final lang =
+        AppLanguageController.language.value == AppLanguage.tamil ? 'ta' : 'en';
+    try {
+      final list = await service.fetchConversations(language: lang);
+      if (!mounted) return;
+      setState(() {
+        _history
+          ..clear()
+          ..addAll(list);
+      });
+    } catch (_) {
+      // Keep local view clean when offline or unauthenticated.
+    }
   }
 
   @override
@@ -84,13 +105,29 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
     });
   }
 
-  void _selectConversation(DadConversation conv) {
+  Future<void> _selectConversation(DadConversation conv) async {
+    List<DadChatMessage> loadedMessages = conv.messages;
+    final service = widget.service;
+    if (service is BackendDadAssistantService && loadedMessages.isEmpty) {
+      final lang = AppLanguageController.language.value == AppLanguage.tamil
+          ? 'ta'
+          : 'en';
+      try {
+        loadedMessages = await service.fetchConversationMessages(
+          conv.id,
+          language: lang,
+        );
+      } catch (_) {}
+      if (!mounted) return;
+    }
+
+    final resolvedConv = conv.copyWith(messages: loadedMessages);
     _typingController.stop();
     setState(() {
-      _activeConversation = conv;
+      _activeConversation = resolvedConv;
       _messages
         ..clear()
-        ..addAll(conv.messages);
+        ..addAll(loadedMessages);
       _isSending = false;
       _errorMessage = null;
       _showUrgentNotice = _messages.any(
@@ -168,14 +205,26 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
     );
 
     try {
-      final reply = await widget.service.sendMessage(
-        history: List<DadChatMessage>.unmodifiable(_messages),
-        context: ctx,
-      );
+      final service = widget.service;
+      final reply = service is BackendDadAssistantService
+          ? await service.sendMessage(
+              history: List<DadChatMessage>.unmodifiable(_messages),
+              context: ctx,
+              conversationId: _activeConversation?.id,
+            )
+          : await service.sendMessage(
+              history: List<DadChatMessage>.unmodifiable(_messages),
+              context: ctx,
+            );
       if (!mounted) return;
 
       _typingController.stop();
       setState(() {
+        if (reply.conversation != null) {
+          _activeConversation = reply.conversation!.copyWith(
+            messages: List<DadChatMessage>.from(_messages),
+          );
+        }
         _messages.add(
           DadChatMessage(
             id: DateTime.now().microsecondsSinceEpoch.toString(),
@@ -187,6 +236,14 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
         );
         _isSending = false;
         _saveActiveConversation(reply.content);
+      });
+      _scrollToBottom();
+    } on DadAssistantException catch (e) {
+      if (!mounted) return;
+      _typingController.stop();
+      setState(() {
+        _isSending = false;
+        _errorMessage = e.message;
       });
       _scrollToBottom();
     } catch (_) {

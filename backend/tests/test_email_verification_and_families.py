@@ -253,6 +253,7 @@ def test_send_verification_email_returns_dev_link_only_in_development(client, mo
     )
     monkeypatch.setattr(settings, "APP_ENV", "development")
     monkeypatch.setattr(settings, "DEBUG", True)
+    monkeypatch.setattr(settings, "BREVO_API_KEY", "")
     monkeypatch.setattr(settings, "SMTP_HOST", "")
 
     dev_response = client.post(
@@ -274,6 +275,43 @@ def test_send_verification_email_returns_dev_link_only_in_development(client, mo
     )
 
     assert prod_response.status_code == 503
+
+
+def test_send_verification_email_uses_brevo_https_when_configured(client, monkeypatch):
+    _mock_auth_context(
+        monkeypatch,
+        uid="mom-1",
+        email="mom@example.com",
+        role="mom",
+        token_verified=False,
+        admin_verified=False,
+    )
+    monkeypatch.setattr(
+        auth_service_module.auth,
+        "generate_email_verification_link",
+        lambda email, action_code_settings=None: "https://momcareai-6b983.firebaseapp.com/__/auth/action?oobCode=test",
+    )
+    monkeypatch.setattr(settings, "BREVO_API_KEY", "test-brevo-key")
+    monkeypatch.setattr(settings, "BREVO_SENDER_EMAIL", "sender@example.com")
+
+    sent_payloads = []
+    monkeypatch.setattr(
+        auth_service_module.AuthService,
+        "_send_brevo_email",
+        lambda recipient, link: sent_payloads.append((recipient, link)),
+    )
+
+    response = client.post(
+        "/api/v1/auth/send-verification-email",
+        headers={"Authorization": "Bearer mom-token"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["delivery_method"] == "brevo"
+    assert body["verification_link"] is None
+    assert len(sent_payloads) == 1
+    assert sent_payloads[0][0] == "mom@example.com"
 
 
 def test_verification_refresh_detects_stale_vs_fresh_token(client, monkeypatch):

@@ -1,0 +1,203 @@
+import 'package:flutter/foundation.dart';
+
+import '../network/authenticated_api_client.dart';
+import 'backend_models.dart';
+import 'backend_repositories.dart';
+
+class MissingFamilyException implements Exception {
+  const MissingFamilyException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Shared state layer for authenticated user profile, family, pregnancy, and
+/// sharing permissions. Deduplicates concurrent loads and handles Dad 403
+/// sharing restrictions and missing family_id gracefully.
+class FamilyContextStore extends ChangeNotifier {
+  FamilyContextStore({
+    UserProfileDataRepository? userRepository,
+    FamilyDataRepository? familyRepository,
+    PregnancyDataRepository? pregnancyRepository,
+    SharingDataRepository? sharingRepository,
+  })  : _userRepository = userRepository ?? BackendUserProfileDataRepository(),
+        _familyRepository = familyRepository ?? BackendFamilyDataRepository(),
+        _pregnancyRepository =
+            pregnancyRepository ?? BackendPregnancyDataRepository(),
+        _sharingRepository = sharingRepository ?? BackendSharingDataRepository();
+
+  static final FamilyContextStore shared = FamilyContextStore();
+
+  final UserProfileDataRepository _userRepository;
+  final FamilyDataRepository _familyRepository;
+  final PregnancyDataRepository _pregnancyRepository;
+  final SharingDataRepository _sharingRepository;
+
+  bool _isLoading = false;
+  bool _hasLoaded = false;
+  String? _errorMessage;
+  UserProfileModel? _userProfile;
+  FamilyModel? _family;
+  PregnancyProfileModel? _pregnancyProfile;
+  SharingPermissionsModel? _sharingPermissions;
+  bool _isPregnancySharedWithDad = true;
+  Future<void>? _inFlightLoad;
+
+  bool get isLoading => _isLoading;
+  bool get hasLoaded => _hasLoaded;
+  String? get errorMessage => _errorMessage;
+  UserProfileModel? get userProfile => _userProfile;
+  FamilyModel? get family => _family;
+  PregnancyProfileModel? get pregnancyProfile => _pregnancyProfile;
+  SharingPermissionsModel? get sharingPermissions => _sharingPermissions;
+  bool get isPregnancySharedWithDad => _isPregnancySharedWithDad;
+  bool get hasFamily =>
+      _userProfile?.familyId != null && _userProfile!.familyId!.isNotEmpty;
+
+  Future<void> loadAll({bool forceRefresh = false}) {
+    if (_inFlightLoad != null) {
+      return _inFlightLoad!;
+    }
+    if (_hasLoaded && !forceRefresh) {
+      return Future<void>.value();
+    }
+    _inFlightLoad = _performLoad().whenComplete(() {
+      _inFlightLoad = null;
+    });
+    return _inFlightLoad!;
+  }
+
+  Future<void> _performLoad() async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final profile = await _userRepository.fetchProfile();
+      _userProfile = profile;
+
+      final familyId = profile?.familyId;
+      if (familyId == null || familyId.trim().isEmpty) {
+        _family = null;
+        _pregnancyProfile = null;
+        _sharingPermissions = null;
+        _isPregnancySharedWithDad = profile?.role != 'dad';
+        _hasLoaded = true;
+        return;
+      }
+
+      _family = await _familyRepository.fetchFamily(familyId);
+      _sharingPermissions = await _sharingRepository.fetchSharing(familyId);
+
+      try {
+        _pregnancyProfile = await _pregnancyRepository.fetchPregnancy(familyId);
+        _isPregnancySharedWithDad = true;
+      } on BackendApiException catch (e) {
+        if (e.kind == BackendApiErrorKind.forbidden) {
+          _pregnancyProfile = null;
+          _isPregnancySharedWithDad = false;
+        } else {
+          rethrow;
+        }
+      }
+
+      _hasLoaded = true;
+    } on BackendApiException catch (e) {
+      _errorMessage = e.message;
+    } catch (_) {
+      _errorMessage = 'Unable to load profile data right now.';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<UserProfileModel> updateUserProfile(
+    UserProfileUpdateRequest request,
+  ) async {
+    final updated = await _userRepository.updateProfile(request);
+    _userProfile = updated;
+    notifyListeners();
+    return updated;
+  }
+
+  Future<PregnancyProfileModel> updatePregnancy(
+    String familyId,
+    PregnancyUpdateRequest request,
+  ) async {
+    final updated = await _pregnancyRepository.updatePregnancy(familyId, request);
+    _pregnancyProfile = updated;
+    notifyListeners();
+    return updated;
+  }
+
+  /// Ensures the authenticated Mom has a `family_id` (creating via
+  /// `POST /api/v1/families/` only when missing and `partnerEmail` is supplied),
+  /// then creates or updates the family's pregnancy profile.
+  Future<PregnancyProfileModel> savePregnancyFromSetup(
+    PregnancyCreateRequest request, {
+    String? partnerEmail,
+  }) async {
+    var profile = _userProfile ?? await _userRepository.fetchProfile();
+    _userProfile = profile;
+
+    var familyId = profile?.familyId;
+    if (familyId == null || familyId.trim().isEmpty) {
+      final email = partnerEmail?.trim() ?? '';
+      if (email.isEmpty) {
+        throw const MissingFamilyException(
+          'A partner email is required to initialize a family before saving pregnancy data.',
+        );
+      }
+      final createdFamily = await _familyRepository.createFamily(
+        partnerEmail: email,
+      );
+      _family = createdFamily;
+      familyId = createdFamily.familyId;
+      profile = await _userRepository.fetchProfile() ??
+          profile?.copyWith(familyId: familyId);
+      _userProfile = profile;
+    }
+
+    final existing = await _pregnancyRepository.fetchPregnancy(familyId);
+    final saved = existing == null
+        ? await _pregnancyRepository.createPregnancy(familyId, request)
+        : await _pregnancyRepository.updatePregnancy(
+            familyId,
+            PregnancyUpdateRequest(
+              lastMenstrualPeriod: request.lastMenstrualPeriod,
+              expectedDueDate: request.expectedDueDate,
+              babyNickname: request.babyNickname,
+            ),
+          );
+
+    _pregnancyProfile = saved;
+    _hasLoaded = true;
+    notifyListeners();
+    return saved;
+  }
+
+  Future<SharingPermissionsModel> updateSharing(
+    String familyId,
+    SharingPermissionsModel permissions,
+  ) async {
+    final updated = await _sharingRepository.updateSharing(familyId, permissions);
+    _sharingPermissions = updated;
+    notifyListeners();
+    return updated;
+  }
+
+  void reset() {
+    _isLoading = false;
+    _hasLoaded = false;
+    _errorMessage = null;
+    _userProfile = null;
+    _family = null;
+    _pregnancyProfile = null;
+    _sharingPermissions = null;
+    _isPregnancySharedWithDad = true;
+    _inFlightLoad = null;
+    notifyListeners();
+  }
+}

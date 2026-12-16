@@ -6,8 +6,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/language_controller.dart';
 import '../../../app/theme/theme_controller.dart';
+import '../../../core/data/family_context_store.dart';
+import '../../../core/data/pregnancy_calculations.dart';
+import '../../authentication/auth_controller.dart';
 import '../../mom/home/widgets/liquid_glass_bottom_nav.dart';
 import '../ai_chat/dad_ai_assistant_view.dart';
+import '../ai_chat/dad_assistant_service.dart';
 import '../baby/dad_baby_view.dart';
 import '../mom_updates/dad_mom_health_view.dart';
 import '../profile/dad_family_sharing_screen.dart';
@@ -21,13 +25,21 @@ import 'widgets/dad_portal_header.dart';
 /// Main Dad Portal shell and Dashboard (Phase 1) featuring a soft-blue
 /// Liquid Glass interface and the shared 5-tab iOS Liquid Glass navigation bar.
 class DadHomeScreen extends StatefulWidget {
-  const DadHomeScreen({super.key});
+  const DadHomeScreen({
+    super.key,
+    this.aiService,
+    this.familyContextStore,
+  });
+
+  final DadAssistantService? aiService;
+  final FamilyContextStore? familyContextStore;
 
   @override
   State<DadHomeScreen> createState() => _DadHomeScreenState();
 }
 
-class _DadHomeScreenState extends State<DadHomeScreen> {
+class _DadHomeScreenState extends State<DadHomeScreen>
+    with WidgetsBindingObserver {
   List<LiquidGlassNavItem> _navItemsFor(AppLanguage lang) {
     if (lang == AppLanguage.tamil) {
       return const [
@@ -54,22 +66,64 @@ class _DadHomeScreenState extends State<DadHomeScreen> {
   }
 
   late final PageController _pageController;
-  DadProfileState _profileState = DadProfileState.initialSample();
+  late DadProfileState _profileState;
   int _selectedTabIndex = 0;
   double _pageProgress = 0.0;
   bool _isProgrammaticPageChange = false;
 
+  bool get _useBackendStore =>
+      widget.familyContextStore != null ||
+      AuthController.instance.isAuthenticated;
+
+  FamilyContextStore get _familyStore =>
+      widget.familyContextStore ?? FamilyContextStore.shared;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _pageController = PageController()..addListener(_onPageScroll);
+    _profileState = _useBackendStore
+        ? DadProfileState.empty()
+        : DadProfileState.initialSample();
+    if (_useBackendStore) {
+      _familyStore.addListener(_onFamilyStoreChanged);
+      _familyStore.loadAll(forceRefresh: true);
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_useBackendStore) {
+      _familyStore.removeListener(_onFamilyStoreChanged);
+    }
     _pageController.removeListener(_onPageScroll);
     _pageController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _useBackendStore) {
+      _familyStore.loadAll(forceRefresh: true);
+    }
+  }
+
+  void _onFamilyStoreChanged() {
+    if (!mounted || !_useBackendStore) return;
+    final user = _familyStore.userProfile;
+    setState(() {
+      if (user != null) {
+        _profileState = DadProfileState.fromBackend(
+          user: user,
+          family: _familyStore.family,
+          pregnancy: _familyStore.pregnancyProfile,
+          sharing: _familyStore.sharingPermissions,
+          isPregnancyShared: _familyStore.isPregnancySharedWithDad,
+        );
+      }
+    });
   }
 
   void _onPageScroll() {
@@ -102,6 +156,9 @@ class _DadHomeScreenState extends State<DadHomeScreen> {
       _pageProgress = index.toDouble();
       _isProgrammaticPageChange = false;
     });
+    if (index == 0 && _useBackendStore) {
+      _familyStore.loadAll(forceRefresh: true);
+    }
   }
 
   void _showNotificationsSheet(DadDashboardPalette palette) {
@@ -249,12 +306,27 @@ class _DadHomeScreenState extends State<DadHomeScreen> {
                               ),
                               const _KeepAliveDadTab(child: DadBabyView()),
                               const _KeepAliveDadTab(child: DadMomHealthView()),
-                              const _KeepAliveDadTab(
-                                child: DadAiAssistantView(),
+                              _KeepAliveDadTab(
+                                child: DadAiAssistantView(
+                                  service: widget.aiService ??
+                                      const BackendDadAssistantService(),
+                                  pregnancyWeek: _useBackendStore
+                                      ? (_profileState.pregnancyWeek > 0
+                                          ? _profileState.pregnancyWeek
+                                          : null)
+                                      : 24,
+                                  expectedDeliveryDate: _useBackendStore
+                                      ? _profileState.expectedDueDateLabel
+                                      : null,
+                                  dadDisplayName: _profileState.displayName.isEmpty
+                                      ? 'Dad'
+                                      : _profileState.displayName,
+                                ),
                               ),
                               _KeepAliveDadTab(
                                 child: DadProfileView(
                                   initialState: _profileState,
+                                  familyContextStore: widget.familyContextStore,
                                   onStateChanged: (next) {
                                     setState(() => _profileState = next);
                                   },
@@ -338,6 +410,9 @@ class _DadHomeScreenState extends State<DadHomeScreen> {
   }
 
   Widget _buildHomeTab(DadDashboardPalette palette, double screenWidth) {
+    if (_useBackendStore) {
+      return _buildBackendHomeTab(palette, screenWidth);
+    }
     const data = DadDashboardDataSource.sample;
     final percent = (data.progress * 100).round();
 
@@ -864,6 +939,337 @@ class _DadHomeScreenState extends State<DadHomeScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildBackendHomeTab(DadDashboardPalette palette, double screenWidth) {
+    if (_familyStore.isLoading && !_familyStore.hasLoaded) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    if (_familyStore.errorMessage != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: DadGlassCard(
+            palette: palette,
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.error_outline_rounded,
+                  size: 32,
+                  color: palette.accentColor,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _familyStore.errorMessage!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: palette.titleColor,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextButton(
+                  onPressed: () => _familyStore.loadAll(forceRefresh: true),
+                  child: Text(
+                    'Try Again',
+                    style: TextStyle(color: palette.accentColor),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final pregnancy = _familyStore.pregnancyProfile;
+    final hasFamily = _familyStore.hasFamily;
+    final isShared = _familyStore.isPregnancySharedWithDad;
+
+    final stats = pregnancy != null
+        ? PregnancyCalculations.calculate(
+            lastMenstrualPeriod: pregnancy.lastMenstrualPeriod,
+            expectedDueDate: pregnancy.expectedDueDate,
+          )
+        : null;
+
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 112),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ValueListenableBuilder<AppLanguage>(
+                valueListenable: AppLanguageController.language,
+                builder: (context, lang, _) {
+                  final name = _profileState.displayName.trim();
+                  final greeting = lang == AppLanguage.tamil
+                      ? 'வணக்கம்${name.isEmpty ? ', அப்பா' : ', $name'}!'
+                      : 'Good morning${name.isEmpty ? ', Dad' : ', $name'}!';
+                  final subtitle = lang == AppLanguage.tamil
+                      ? 'ஒவ்வொரு தருணத்திலும் இணைந்திருங்கள்.'
+                      : 'Stay connected for every milestone together.';
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        greeting,
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.5,
+                          color: palette.titleColor,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: palette.subtitleColor,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
+              if (stats != null)
+                _buildLiveDadPregnancyCard(palette, stats)
+              else
+                DadGlassCard(
+                  palette: palette,
+                  borderRadius: 28,
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        !hasFamily
+                            ? Icons.link_off_rounded
+                            : (!isShared
+                                ? Icons.lock_outline_rounded
+                                : Icons.spa_outlined),
+                        size: 28,
+                        color: palette.accentColor,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        !hasFamily
+                            ? 'Partner Not Linked Yet'
+                            : (!isShared
+                                ? 'Pregnancy Profile Not Shared'
+                                : 'Pregnancy Details Not Added Yet'),
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: palette.titleColor,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        !hasFamily
+                            ? 'Accept a family invitation from Mom to view shared pregnancy updates.'
+                            : (!isShared
+                                ? 'Mom has currently disabled pregnancy profile sharing.'
+                                : 'Once Mom completes pregnancy setup, shared updates will appear here.'),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          height: 1.4,
+                          color: palette.subtitleColor,
+                        ),
+                      ),
+                      if (!hasFamily) ...[
+                        const SizedBox(height: 10),
+                        TextButton(
+                          onPressed: () => _selectDestination(4),
+                          child: Text(
+                            'Go to Profile',
+                            style: TextStyle(
+                              color: palette.accentColor,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 20),
+              Text(
+                'Quick Actions',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: palette.titleColor,
+                ),
+              ),
+              const SizedBox(height: 12),
+              GridView.count(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisCount: screenWidth < 330 ? 1 : 2,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                childAspectRatio: screenWidth < 330 ? 2.6 : 1.35,
+                children: DadDashboardDataSource.sample.quickActions.map((action) {
+                  return DadGlassCard(
+                    palette: palette,
+                    padding: const EdgeInsets.all(14),
+                    onTap: () => _handleQuickAction(palette, action.id),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: palette.badgeFill,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(
+                            action.icon,
+                            size: 18,
+                            color: palette.accentColor,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          action.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: palette.titleColor,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          action.subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: palette.subtitleColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLiveDadPregnancyCard(
+    DadDashboardPalette palette,
+    CalculatedPregnancyStats stats,
+  ) {
+    final progress = (stats.currentWeek / 40).clamp(0.0, 1.0);
+    final percent = (progress * 100).round();
+    final edd = stats.expectedDueDate;
+    final dueLabel =
+        '${edd.day.toString().padLeft(2, '0')}/${edd.month.toString().padLeft(2, '0')}/${edd.year}';
+
+    return DadGlassCard(
+      palette: palette,
+      borderRadius: 28,
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: palette.badgeFill,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  stats.trimesterLabel,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: palette.accentColor,
+                  ),
+                ),
+              ),
+              Text(
+                '${stats.daysRemaining} days to go',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: palette.subtitleColor,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Week ${stats.currentWeek}',
+            style: TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.6,
+              color: palette.titleColor,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${stats.babySizeComparison} · Due $dueLabel',
+            style: TextStyle(
+              fontSize: 13.5,
+              color: palette.subtitleColor,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 7,
+              backgroundColor: palette.trackColor,
+              valueColor: AlwaysStoppedAnimation<Color>(palette.accentColor),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '$percent% · ${stats.currentWeek}/40 wks',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: palette.subtitleColor,
+            ),
+          ),
+        ],
       ),
     );
   }

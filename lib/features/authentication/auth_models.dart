@@ -122,6 +122,22 @@ class VerificationRefreshResult {
   final bool tokenRefreshed;
 }
 
+class VerificationStatusResult {
+  const VerificationStatusResult({
+    required this.uid,
+    required this.email,
+    required this.emailVerified,
+    this.disabled = false,
+    this.needsTokenRefresh = false,
+  });
+
+  final String uid;
+  final String? email;
+  final bool emailVerified;
+  final bool disabled;
+  final bool needsTokenRefresh;
+}
+
 class AuthException implements Exception {
   const AuthException({
     required this.message,

@@ -7,7 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/localization/app_locale_controller.dart';
 import '../../../app/localization/app_localizations.dart';
 import '../../../app/theme/theme_controller.dart';
+import '../../../core/data/family_context_store.dart';
+import '../../../core/data/pregnancy_calculations.dart';
+import '../../authentication/auth_controller.dart';
+import '../../authentication/pregnancy_setup_screen.dart';
 import '../../postpartum/postpartum_dashboard_screen.dart';
+import '../ai_assistant/mom_assistant_models.dart';
 import '../ai_assistant/mom_assistant_view.dart';
 import '../baby/baby_development_view.dart';
 import '../delivery/delivery_preparation_screen.dart';
@@ -39,7 +44,12 @@ import 'widgets/mom_portal_header.dart';
 /// Main Mom Portal Dashboard with Liquid Glass UI, floating bottom navigation,
 /// interactive wellness tracking, and live Light/Dark mode switching.
 class MomHomeScreen extends StatefulWidget {
-  const MomHomeScreen({super.key});
+  const MomHomeScreen({
+    super.key,
+    this.familyContextStore,
+  });
+
+  final FamilyContextStore? familyContextStore;
 
   @override
   State<MomHomeScreen> createState() => _MomHomeScreenState();
@@ -66,21 +76,105 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
   late int _waterGlasses;
   late List<MomWellnessChecklistItem> _checklist;
 
+  bool get _useBackendStore =>
+      widget.familyContextStore != null || AuthController.instance.isAuthenticated;
+
+  FamilyContextStore get _familyStore =>
+      widget.familyContextStore ?? FamilyContextStore.shared;
+
   @override
   void initState() {
     super.initState();
     _pageController = PageController()..addListener(_onPageScroll);
     _waterGlasses = 0;
     _checklist = const [];
+    if (_useBackendStore) {
+      _familyStore.addListener(_onFamilyStoreChanged);
+    }
     _loadDashboard();
   }
 
   @override
   void dispose() {
+    if (_useBackendStore) {
+      _familyStore.removeListener(_onFamilyStoreChanged);
+    }
     _healthTabNotifier.dispose();
     _pageController.removeListener(_onPageScroll);
     _pageController.dispose();
     super.dispose();
+  }
+
+  void _onFamilyStoreChanged() {
+    if (!mounted || !_useBackendStore) return;
+    _applyFamilyStoreState();
+  }
+
+  void _applyFamilyStoreState() {
+    if (_familyStore.isLoading && !_familyStore.hasLoaded) {
+      setState(() => _status = MomDashboardLoadStatus.loading);
+      return;
+    }
+    if (_familyStore.errorMessage != null) {
+      setState(() => _status = MomDashboardLoadStatus.error);
+      return;
+    }
+    final pregnancy = _familyStore.pregnancyProfile;
+    if (pregnancy == null) {
+      setState(() {
+        _data = null;
+        _status = MomDashboardLoadStatus.empty;
+      });
+      return;
+    }
+
+    final stats = PregnancyCalculations.calculate(
+      lastMenstrualPeriod: pregnancy.lastMenstrualPeriod,
+      expectedDueDate: pregnancy.expectedDueDate,
+    );
+
+    setState(() {
+      _data = MomDashboardData(
+        isSampleData: false,
+        overview: MomPregnancyOverview(
+          currentWeek: stats.currentWeek,
+          totalWeeks: 40,
+          trimesterLabel: stats.trimesterLabel,
+          daysRemaining: stats.daysRemaining,
+          babySizeComparison: stats.babySizeComparison,
+          isSampleData: false,
+          expectedDueDate: stats.expectedDueDate,
+        ),
+        quickFeatures: MomDashboardDataSource.defaultQuickFeatures,
+        dailyTip:
+            'Take a short 15-minute gentle walk after meals and stay hydrated to support healthy circulation.',
+        waterGlasses: _waterGlasses,
+        waterGoal: 8,
+        checklist: _checklist.isNotEmpty
+            ? _checklist
+            : const [
+                MomWellnessChecklistItem(
+                  id: 'prenatal',
+                  title: 'Prenatal vitamins',
+                  isDone: false,
+                ),
+                MomWellnessChecklistItem(
+                  id: 'stretch',
+                  title: '10-min gentle stretch',
+                  isDone: false,
+                ),
+                MomWellnessChecklistItem(
+                  id: 'rest',
+                  title: 'Afternoon rest & breathing',
+                  isDone: false,
+                ),
+              ],
+      );
+      if (_checklist.isEmpty) {
+        _checklist = List<MomWellnessChecklistItem>.from(_data!.checklist);
+      }
+      _status = MomDashboardLoadStatus.ready;
+    });
   }
 
   void _onPageScroll() {
@@ -120,6 +214,13 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
       _status = MomDashboardLoadStatus.loading;
     });
 
+    if (_useBackendStore) {
+      await _familyStore.loadAll(forceRefresh: true);
+      if (!mounted) return;
+      _applyFamilyStoreState();
+      return;
+    }
+
     try {
       final loaded = await MomDashboardDataSource.loadDashboard();
       if (!mounted) return;
@@ -135,6 +236,23 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
         _status = MomDashboardLoadStatus.error;
       });
     }
+  }
+
+  MomPregnancyContext? _buildMomPregnancyContext() {
+    final pregnancy = _useBackendStore ? _familyStore.pregnancyProfile : null;
+    final lang = AppLocaleController.isTamil ? 'ta' : 'en';
+    if (pregnancy == null) {
+      return MomPregnancyContext(preferredLanguage: lang);
+    }
+    final stats = PregnancyCalculations.calculate(
+      lastMenstrualPeriod: pregnancy.lastMenstrualPeriod,
+      expectedDueDate: pregnancy.expectedDueDate,
+    );
+    return MomPregnancyContext(
+      week: stats.currentWeek,
+      trimester: stats.trimesterLabel,
+      preferredLanguage: lang,
+    );
   }
 
   void _updateWater(int delta) {
@@ -320,8 +438,10 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
                                   tabNotifier: _healthTabNotifier,
                                 ),
                               ),
-                              const _KeepAliveTabPage(
-                                child: MomAssistantView(),
+                              _KeepAliveTabPage(
+                                child: MomAssistantView(
+                                  pregnancyContext: _buildMomPregnancyContext(),
+                                ),
                               ),
                               const _KeepAliveTabPage(
                                 child: MomProfileView(),
@@ -1390,6 +1510,23 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13.5, color: palette.subtitleColor),
           ),
+          const SizedBox(height: 12),
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const PregnancySetupScreen(),
+                ),
+              );
+            },
+            child: Text(
+              'Set Up Pregnancy',
+              style: TextStyle(
+                color: palette.accentColor,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1408,9 +1545,12 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'Unable to load dashboard',
+            _useBackendStore && _familyStore.errorMessage != null
+                ? _familyStore.errorMessage!
+                : 'Unable to load dashboard',
+            textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 17,
+              fontSize: 16,
               fontWeight: FontWeight.w700,
               color: palette.titleColor,
             ),

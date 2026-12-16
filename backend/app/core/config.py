@@ -14,6 +14,8 @@ class Settings(BaseSettings):
 
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
+    AI_RATE_LIMIT_MAX_REQUESTS: int = 20
+    AI_RATE_LIMIT_WINDOW_SECONDS: int = 60
 
     FIREBASE_PROJECT_ID: str = ""
     FIREBASE_CREDENTIALS_PATH: str = ""
@@ -26,8 +28,16 @@ class Settings(BaseSettings):
     SMTP_FROM_EMAIL: str = ""
     SMTP_USE_TLS: bool = True
 
+    BREVO_API_KEY: str = ""
+    BREVO_SENDER_EMAIL: str = ""
+    BREVO_SENDER_NAME: str = "MomCare AI"
+
     AUTO_DELETE_ORPHANED_FAMILY_DATA: bool = False
     SHARED_DATA_RETENTION_DAYS: int = 90
+
+    SUPABASE_URL: str = ""
+    SUPABASE_SERVICE_ROLE_KEY: str = ""
+    SUPABASE_STORAGE_BUCKET: str = "health-records"
 
     model_config = SettingsConfigDict(
         env_file=".env",

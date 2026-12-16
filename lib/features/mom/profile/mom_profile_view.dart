@@ -4,6 +4,7 @@ import '../../../app/localization/app_locale_controller.dart';
 import '../../../app/localization/app_localizations.dart';
 import '../../../app/localization/language_selection_screen.dart';
 import '../../../app/theme/theme_controller.dart';
+import '../../../core/network/authenticated_api_client.dart';
 import '../../authentication/auth_controller.dart';
 import '../../authentication/auth_models.dart';
 import '../../portal_selection/portal_selection_screen.dart';
@@ -14,6 +15,7 @@ import '../family/family_sharing_store.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
 import '../privacy/privacy_dashboard_screen.dart';
+import 'backend_mom_profile_repository.dart';
 import 'mom_profile_models.dart';
 import 'mom_profile_repository.dart';
 
@@ -36,6 +38,7 @@ class _MomProfileViewState extends State<MomProfileView> {
   late final MomProfileRepository _repository;
   MomProfileLoadStatus _status = MomProfileLoadStatus.loading;
   MomProfileData? _data;
+  String? _errorMessage;
   bool _isMutating = false;
 
   static const List<String> _months = [
@@ -56,13 +59,14 @@ class _MomProfileViewState extends State<MomProfileView> {
   @override
   void initState() {
     super.initState();
-    _repository = widget.repository ?? RemoteMomProfileRepository();
+    _repository = widget.repository ?? BackendMomProfileRepository();
     _loadProfile();
   }
 
   Future<void> _loadProfile() async {
     setState(() {
       _status = MomProfileLoadStatus.loading;
+      _errorMessage = null;
     });
 
     try {
@@ -72,9 +76,21 @@ class _MomProfileViewState extends State<MomProfileView> {
         _data = loaded;
         _status = MomProfileLoadStatus.ready;
       });
+    } on MomProfileEmptyException {
+      if (!mounted) return;
+      setState(() {
+        _status = MomProfileLoadStatus.empty;
+      });
+    } on BackendApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.message;
+        _status = MomProfileLoadStatus.error;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
+        _errorMessage = 'Unable to load profile';
         _status = MomProfileLoadStatus.error;
       });
     }
@@ -120,11 +136,19 @@ class _MomProfileViewState extends State<MomProfileView> {
     );
 
     if (updated != null && mounted) {
-      final saved = await _repository.updatePersonalInfo(updated);
-      if (!mounted) return;
-      setState(() {
-        _data = saved.copyWith(isSampleData: false);
-      });
+      try {
+        final saved = await _repository.updatePersonalInfo(updated);
+        if (!mounted) return;
+        setState(() {
+          _data = saved.copyWith(isSampleData: false);
+          _status = MomProfileLoadStatus.ready;
+        });
+      } on BackendApiException catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message)),
+        );
+      }
     }
   }
 
@@ -1426,10 +1450,39 @@ class _MomProfileViewState extends State<MomProfileView> {
     return MomGlassCard(
       palette: palette,
       padding: const EdgeInsets.all(24),
-      child: Text(
-        'No profile data available yet.',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 14, color: palette.subtitleColor),
+      child: Column(
+        children: [
+          Text(
+            'No profile data available yet.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 14, color: palette.subtitleColor),
+          ),
+          const SizedBox(height: 12),
+          TextButton(
+            onPressed: () => _openEditProfileSheet(
+              palette,
+              MomProfileData(
+                isSampleData: false,
+                personalInfo: const MomPersonalInfo(
+                  fullName: '',
+                  email: '',
+                  phoneNumber: '',
+                ),
+                pregnancyInfo: const MomPregnancyInfo(),
+                sharing: const MomSharingPreferences(),
+                preferences: const MomAppPreferences(),
+                emergencyContacts: const [],
+              ),
+            ),
+            child: Text(
+              'Complete Profile',
+              style: TextStyle(
+                color: palette.accentColor,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1441,10 +1494,11 @@ class _MomProfileViewState extends State<MomProfileView> {
       child: Column(
         children: [
           Text(
-            'Unable to load profile',
+            _errorMessage ?? 'Unable to load profile',
+            textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
               color: palette.titleColor,
             ),
           ),

@@ -2,6 +2,10 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/data/backend_models.dart';
+import '../../../core/data/family_context_store.dart';
+import '../../../core/network/authenticated_api_client.dart';
+import '../../authentication/auth_controller.dart';
 import '../../portal_selection/portal_selection_screen.dart';
 import '../home/dad_dashboard_palette.dart';
 import '../home/widgets/dad_glass_card.dart';
@@ -17,11 +21,13 @@ class DadProfileView extends StatefulWidget {
     this.photoPicker = const AndroidGalleryPhotoPicker(),
     this.initialState,
     this.onStateChanged,
+    this.familyContextStore,
   });
 
   final DadPhotoPicker photoPicker;
   final DadProfileState? initialState;
   final ValueChanged<DadProfileState>? onStateChanged;
+  final FamilyContextStore? familyContextStore;
 
   @override
   State<DadProfileView> createState() => _DadProfileViewState();
@@ -30,10 +36,57 @@ class DadProfileView extends StatefulWidget {
 class _DadProfileViewState extends State<DadProfileView> {
   late DadProfileState _state;
 
+  bool get _useBackendStore =>
+      widget.familyContextStore != null ||
+      AuthController.instance.isAuthenticated;
+
+  FamilyContextStore get _familyStore =>
+      widget.familyContextStore ?? FamilyContextStore.shared;
+
   @override
   void initState() {
     super.initState();
-    _state = widget.initialState ?? DadProfileState.initialSample();
+    if (_useBackendStore) {
+      _state = widget.initialState ?? DadProfileState.empty();
+      _familyStore.addListener(_onFamilyStoreChanged);
+      if (!_familyStore.hasLoaded && !_familyStore.isLoading) {
+        _familyStore.loadAll();
+      } else {
+        _syncFromStore();
+      }
+    } else {
+      _state = widget.initialState ?? DadProfileState.initialSample();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_useBackendStore) {
+      _familyStore.removeListener(_onFamilyStoreChanged);
+    }
+    super.dispose();
+  }
+
+  void _onFamilyStoreChanged() {
+    if (!mounted || !_useBackendStore) return;
+    _syncFromStore();
+  }
+
+  void _syncFromStore() {
+    final user = _familyStore.userProfile;
+    if (user == null) {
+      setState(() => _state = DadProfileState.empty());
+      return;
+    }
+    final mapped = DadProfileState.fromBackend(
+      user: user,
+      family: _familyStore.family,
+      pregnancy: _familyStore.pregnancyProfile,
+      sharing: _familyStore.sharingPermissions,
+      isPregnancyShared: _familyStore.isPregnancySharedWithDad,
+    );
+    setState(() => _state = mapped);
+    widget.onStateChanged?.call(mapped);
   }
 
   void _updateProfileState(DadProfileState next) {
@@ -126,7 +179,26 @@ class _DadProfileViewState extends State<DadProfileView> {
       ),
     );
     if (updated != null && mounted) {
-      _updateProfileState(updated);
+      if (_useBackendStore) {
+        try {
+          await _familyStore.updateUserProfile(
+            UserProfileUpdateRequest(
+              displayName: updated.displayName.trim(),
+              phoneNumber: updated.phone.trim(),
+              city: updated.city.trim(),
+            ),
+          );
+          if (!mounted) return;
+          _syncFromStore();
+        } on BackendApiException catch (e) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.message)),
+          );
+        }
+      } else {
+        _updateProfileState(updated);
+      }
     }
   }
 
@@ -165,6 +237,45 @@ class _DadProfileViewState extends State<DadProfileView> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = DadDashboardPalette.fromBrightness(isDark);
     final completionPercent = (_state.completionProgress * 100).round();
+
+    if (_useBackendStore && _familyStore.isLoading && !_familyStore.hasLoaded) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    if (_useBackendStore && _familyStore.errorMessage != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: DadGlassCard(
+            palette: palette,
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _familyStore.errorMessage!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: palette.titleColor, fontSize: 14.5),
+                ),
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: () => _familyStore.loadAll(forceRefresh: true),
+                  child: Text(
+                    'Try Again',
+                    style: TextStyle(color: palette.accentColor),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),

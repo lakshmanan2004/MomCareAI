@@ -4,11 +4,22 @@ from firebase_admin import auth
 
 from app.core.config import settings
 from app.repositories.family_repository import FamilyRepository
+from app.repositories.health_record_repository import HealthRecordRepository
 from app.repositories.user_repository import UserRepository
+from app.repositories.vitals_repository import VitalsRepository
 from app.schemas.user import UserProfileCreate, UserProfileUpdate
+from app.services.storage_service import StorageService
 
 
 class UserService:
+
+    @staticmethod
+    def _serialize_profile_fields(data: dict) -> dict:
+        serialized = dict(data)
+        dob = serialized.get("date_of_birth")
+        if dob is not None and hasattr(dob, "isoformat"):
+            serialized["date_of_birth"] = dob.isoformat()
+        return serialized
 
     @staticmethod
     def create_profile(uid: str, email: str | None, profile: UserProfileCreate):
@@ -20,11 +31,11 @@ class UserService:
                 detail="User profile already exists."
             )
 
-        profile_data = {
-            "email": email,
-            "display_name": profile.display_name,
-            "role": profile.role,
-        }
+        profile_data = UserService._serialize_profile_fields(
+            profile.model_dump(exclude_none=True)
+        )
+        profile_data["email"] = email
+        profile_data["deletion_status"] = "active"
 
         return UserRepository.create_user(
             uid=uid,
@@ -54,11 +65,27 @@ class UserService:
                 detail="User profile not found."
             )
 
+        update_data = UserService._serialize_profile_fields(
+            profile.model_dump(exclude_unset=True)
+        )
+
+        # Defense-in-depth: never allow identity, role, email, or ownership mutation
+        for protected_field in (
+            "uid",
+            "role",
+            "email",
+            "family_id",
+            "created_at",
+            "deletion_status",
+        ):
+            update_data.pop(protected_field, None)
+
+        if not update_data:
+            return existing_user
+
         return UserRepository.update_user(
             uid=uid,
-            update_data={
-                "display_name": profile.display_name
-            }
+            update_data=update_data,
         )
 
     
@@ -166,6 +193,62 @@ class UserService:
         return deletion_request
 
     @staticmethod
+    def _cleanup_user_health_data(uid: str) -> None:
+        try:
+            records_page = HealthRecordRepository.list_records(
+                owner_uid=uid,
+                limit=HealthRecordRepository.MAX_LIMIT,
+            )
+        except RuntimeError as exc:
+            if "Firebase is not initialized" in str(exc):
+                return
+            raise
+
+        while True:
+            records = records_page.get("records", [])
+            for record in records:
+                record_id = record["record_id"]
+                attachment = record.get("attachment")
+                if isinstance(attachment, dict) and attachment.get("storage_path"):
+                    StorageService.delete_attachment(attachment["storage_path"])
+                    HealthRecordRepository.update_record(
+                        record_id=record_id,
+                        owner_uid=uid,
+                        update_data={},
+                        clear_attachment=True,
+                    )
+                HealthRecordRepository.delete_record(
+                    record_id=record_id,
+                    owner_uid=uid,
+                )
+
+            if not records_page.get("has_more"):
+                break
+            records_page = HealthRecordRepository.list_records(
+                owner_uid=uid,
+                limit=HealthRecordRepository.MAX_LIMIT,
+                cursor=records_page.get("next_cursor"),
+            )
+
+        vitals_page = VitalsRepository.list_vitals(
+            owner_uid=uid,
+            limit=VitalsRepository.MAX_LIMIT,
+        )
+        while True:
+            for vital in vitals_page.get("vitals", []):
+                VitalsRepository.delete_vital(
+                    vital_id=vital["vital_id"],
+                    owner_uid=uid,
+                )
+            if not vitals_page.get("has_more"):
+                break
+            vitals_page = VitalsRepository.list_vitals(
+                owner_uid=uid,
+                limit=VitalsRepository.MAX_LIMIT,
+                cursor=vitals_page.get("next_cursor"),
+            )
+
+    @staticmethod
     def delete_account(uid: str):
         existing_request = UserRepository.get_deletion_request(uid)
         if isinstance(existing_request, dict):
@@ -241,6 +324,7 @@ class UserService:
         # Apply family lifecycle policy and remove personal Firestore user profile
         try:
             UserService._apply_family_policy(uid, family_policy)
+            UserService._cleanup_user_health_data(uid)
             if existing_user:
                 UserRepository.delete_user(uid)
 
