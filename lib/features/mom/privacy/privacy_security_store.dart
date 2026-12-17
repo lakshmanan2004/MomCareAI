@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/network/authenticated_api_client.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/security/account_session_cleanup.dart';
 
 class PrivacyControlPreferences {
@@ -11,15 +12,14 @@ class PrivacyControlPreferences {
     this.personalInfoVisibility = false,
   });
 
-  factory PrivacyControlPreferences.fromJson(Map<String, dynamic> json) =>
-      PrivacyControlPreferences(
-        familySharing: json['family_sharing'] as bool? ?? true,
-        profileVisibility: json['profile_visibility'] as bool? ?? true,
-        notificationPreferences:
-            json['notification_preferences'] as bool? ?? true,
-        personalInfoVisibility:
-            json['personal_info_visibility'] as bool? ?? false,
-      );
+  factory PrivacyControlPreferences.fromJson(
+    Map<String, dynamic> json,
+  ) => PrivacyControlPreferences(
+    familySharing: json['family_sharing'] as bool? ?? true,
+    profileVisibility: json['profile_visibility'] as bool? ?? true,
+    notificationPreferences: json['notification_preferences'] as bool? ?? true,
+    personalInfoVisibility: json['personal_info_visibility'] as bool? ?? false,
+  );
 
   final bool familySharing;
   final bool profileVisibility;
@@ -27,11 +27,11 @@ class PrivacyControlPreferences {
   final bool personalInfoVisibility;
 
   Map<String, dynamic> toJson() => {
-        'family_sharing': familySharing,
-        'profile_visibility': profileVisibility,
-        'notification_preferences': notificationPreferences,
-        'personal_info_visibility': personalInfoVisibility,
-      };
+    'family_sharing': familySharing,
+    'profile_visibility': profileVisibility,
+    'notification_preferences': notificationPreferences,
+    'personal_info_visibility': personalInfoVisibility,
+  };
 
   PrivacyControlPreferences copyWith({
     bool? familySharing,
@@ -69,12 +69,19 @@ class MockActiveSession {
 /// Session-local store for Privacy Controls and mock active session info.
 class LocalPrivacySecurityStore extends ChangeNotifier {
   LocalPrivacySecurityStore({AuthenticatedApiClient? apiClient})
-      : _apiClient = apiClient ?? AuthenticatedApiClient();
+    : _apiClient = apiClient ?? AuthenticatedApiClient();
 
-  final AuthenticatedApiClient _apiClient;
+  AuthenticatedApiClient _apiClient;
   bool _loaded = false;
   bool _saving = false;
   bool get saving => _saving;
+
+  void configureForTest(HttpJsonClient client) {
+    _apiClient = AuthenticatedApiClient(
+      httpClient: client,
+      tokenProvider: ({bool forceRefresh = false}) async => 'test-token',
+    );
+  }
 
   static final LocalPrivacySecurityStore instance = _createInstance();
 

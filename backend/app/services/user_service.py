@@ -4,6 +4,7 @@ from firebase_admin import auth
 
 from app.core.config import settings
 from app.repositories.family_repository import FamilyRepository
+from app.repositories.ai_repository import AIRepository
 from app.repositories.health_record_repository import HealthRecordRepository
 from app.repositories.user_repository import UserRepository
 from app.repositories.vitals_repository import VitalsRepository
@@ -249,6 +250,15 @@ class UserService:
             )
 
     @staticmethod
+    def _cleanup_user_conversations(uid: str) -> None:
+        try:
+            AIRepository.delete_conversations_for_user(uid)
+        except RuntimeError as exc:
+            if "Firebase is not initialized" in str(exc):
+                return
+            raise
+
+    @staticmethod
     def delete_account(uid: str):
         existing_request = UserRepository.get_deletion_request(uid)
         if isinstance(existing_request, dict):
@@ -325,6 +335,7 @@ class UserService:
         try:
             UserService._apply_family_policy(uid, family_policy)
             UserService._cleanup_user_health_data(uid)
+            UserService._cleanup_user_conversations(uid)
             if existing_user:
                 UserRepository.delete_user(uid)
 

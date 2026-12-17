@@ -6,6 +6,28 @@ import 'package:momcareai/features/mom/privacy/privacy_dashboard_screen.dart';
 import 'package:momcareai/features/mom/privacy/privacy_security_store.dart';
 import 'package:momcareai/features/mom/profile/mom_profile_repository.dart';
 import 'package:momcareai/features/mom/profile/mom_profile_view.dart';
+import 'package:momcareai/core/network/api_client.dart';
+
+class _PrivacyApiClient implements HttpJsonClient {
+  Map<String, dynamic> preferences = {
+    'family_sharing': true,
+    'profile_visibility': true,
+    'notification_preferences': true,
+    'personal_info_visibility': false,
+  };
+
+  @override
+  Future<Map<String, dynamic>> requestJson({
+    required String method,
+    required Uri uri,
+    Map<String, String>? headers,
+    Map<String, dynamic>? body,
+  }) async {
+    if (method == 'PATCH' && body != null)
+      preferences = {...preferences, ...body};
+    return Map<String, dynamic>.from(preferences);
+  }
+}
 
 Widget _wrapTestApp(
   Widget child, {
@@ -29,6 +51,7 @@ Widget _wrapTestApp(
 void main() {
   setUp(() {
     LocalPrivacySecurityStore.instance.clearAllForTest();
+    LocalPrivacySecurityStore.instance.configureForTest(_PrivacyApiClient());
     AppLocaleController.setLocale(AppLocaleController.english);
   });
 
@@ -47,7 +70,10 @@ void main() {
       await tester.ensureVisible(find.text('Privacy Policy'));
       await tester.tap(find.text('Privacy Policy'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Sample Informational Summary'), findsOneWidget);
+      expect(
+        find.textContaining('Sample Informational Summary'),
+        findsOneWidget,
+      );
       await tester.pageBack();
       await tester.pumpAndSettle();
 
@@ -83,26 +109,31 @@ void main() {
       expect(find.text('Sign Out?'), findsOneWidget);
       await tester.tap(find.text('Confirm'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Simulated sign-out preview complete'), findsNothing);
+      expect(
+        find.textContaining('Simulated sign-out preview complete'),
+        findsNothing,
+      );
     },
   );
 
-  testWidgets('DeleteAccountScreen requires explicit typed confirmation', (tester) async {
+  testWidgets('DeleteAccountScreen requires explicit typed confirmation', (
+    tester,
+  ) async {
     await tester.pumpWidget(_wrapTestApp(const DeleteAccountScreen()));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Delete Account'));
     await tester.pumpAndSettle();
-    expect(find.text('Confirm the warning and type DELETE to continue.'), findsOneWidget);
+    expect(
+      find.text('Confirm the warning and type DELETE to continue.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
     'SecuritySettingsScreen validates password, strength indicator, and show/hide toggles',
     (tester) async {
       await tester.pumpWidget(
-        _wrapTestApp(
-          const SecuritySettingsScreen(),
-          themeMode: ThemeMode.dark,
-        ),
+        _wrapTestApp(const SecuritySettingsScreen(), themeMode: ThemeMode.dark),
       );
       await tester.pumpAndSettle();
 
@@ -152,7 +183,9 @@ void main() {
       AppLocaleController.setLocale(AppLocaleController.tamil);
       await tester.pumpWidget(
         _wrapTestApp(
-          Scaffold(body: MomProfileView(repository: InMemoryMomProfileRepository())),
+          Scaffold(
+            body: MomProfileView(repository: InMemoryMomProfileRepository()),
+          ),
           locale: AppLocaleController.tamil,
           themeMode: ThemeMode.dark,
         ),

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../../../core/network/authenticated_api_client.dart';
 import '../../authentication/auth_controller.dart';
 
@@ -12,8 +13,38 @@ enum PrivacyInfoTopic { privacyPolicy, termsConditions, dataUsage }
 
 /// Dedicated Privacy Dashboard with Personal Information, Data Privacy,
 /// configurable Privacy Controls, and Account Controls.
-class PrivacyDashboardScreen extends StatelessWidget {
+class PrivacyDashboardScreen extends StatefulWidget {
   const PrivacyDashboardScreen({super.key});
+
+  @override
+  State<PrivacyDashboardScreen> createState() => _PrivacyDashboardScreenState();
+}
+
+class _PrivacyDashboardScreenState extends State<PrivacyDashboardScreen> {
+  final LocalPrivacySecurityStore store = LocalPrivacySecurityStore.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    store.loadPreferences().catchError((Object error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not load privacy settings: $error')),
+        );
+      }
+    });
+  }
+
+  Future<void> _savePreferences(PrivacyControlPreferences updated) async {
+    try {
+      await store.updatePreferences(updated);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Privacy setting was not saved: $error')),
+      );
+    }
+  }
 
   Future<void> _toggleSensitivePersonalVisibility(
     BuildContext context,
@@ -55,7 +86,7 @@ class PrivacyDashboardScreen extends StatelessWidget {
       );
       if (confirmed != true) return;
     }
-    store.updatePreferences(
+    await _savePreferences(
       store.preferences.copyWith(personalInfoVisibility: nextValue),
     );
   }
@@ -99,7 +130,15 @@ class PrivacyDashboardScreen extends StatelessWidget {
       ),
     );
     if (confirmed == true) {
-      store.resetPreferences();
+      try {
+        await store.resetPreferences();
+      } catch (error) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not reset privacy settings: $error')),
+          );
+        }
+      }
     }
   }
 
@@ -168,10 +207,7 @@ class PrivacyDashboardScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(
-              'Close',
-              style: TextStyle(color: palette.accentColor),
-            ),
+            child: Text('Close', style: TextStyle(color: palette.accentColor)),
           ),
         ],
       ),
@@ -183,8 +219,6 @@ class PrivacyDashboardScreen extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = MomDashboardPalette.fromBrightness(isDark);
     final l10n = AppLocalizations.of(context);
-    final store = LocalPrivacySecurityStore.instance;
-
     return Scaffold(
       backgroundColor: palette.scaffoldBackground,
       extendBodyBehindAppBar: true,
@@ -402,7 +436,7 @@ class PrivacyDashboardScreen extends StatelessWidget {
                                   title: const Text('Family Sharing'),
                                   value: prefs.familySharing,
                                   activeTrackColor: palette.accentColor,
-                                  onChanged: (v) => store.updatePreferences(
+                                  onChanged: (v) => _savePreferences(
                                     prefs.copyWith(familySharing: v),
                                   ),
                                 ),
@@ -411,7 +445,7 @@ class PrivacyDashboardScreen extends StatelessWidget {
                                   title: const Text('Profile Visibility'),
                                   value: prefs.profileVisibility,
                                   activeTrackColor: palette.accentColor,
-                                  onChanged: (v) => store.updatePreferences(
+                                  onChanged: (v) => _savePreferences(
                                     prefs.copyWith(profileVisibility: v),
                                   ),
                                 ),
@@ -420,7 +454,7 @@ class PrivacyDashboardScreen extends StatelessWidget {
                                   title: const Text('Notification Preferences'),
                                   value: prefs.notificationPreferences,
                                   activeTrackColor: palette.accentColor,
-                                  onChanged: (v) => store.updatePreferences(
+                                  onChanged: (v) => _savePreferences(
                                     prefs.copyWith(notificationPreferences: v),
                                   ),
                                 ),
@@ -433,11 +467,11 @@ class PrivacyDashboardScreen extends StatelessWidget {
                                   activeTrackColor: palette.accentColor,
                                   onChanged: (v) =>
                                       _toggleSensitivePersonalVisibility(
-                                    context,
-                                    palette,
-                                    store,
-                                    v,
-                                  ),
+                                        context,
+                                        palette,
+                                        store,
+                                        v,
+                                      ),
                                 ),
                               ],
                             ),
@@ -476,10 +510,8 @@ class PrivacyDashboardScreen extends StatelessWidget {
                                   palette: palette,
                                   icon: Icons.logout_rounded,
                                   title: 'Sign Out',
-                                  onTap: () => _confirmSignOut(
-                                    context,
-                                    palette,
-                                  ),
+                                  onTap: () =>
+                                      _confirmSignOut(context, palette),
                                 ),
                                 _DashboardRow(
                                   palette: palette,
@@ -536,11 +568,7 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
 
   ({String label, double progress, Color color}) _strengthInfo(String value) {
     if (value.isEmpty) {
-      return (
-        label: 'Enter a password',
-        progress: 0.0,
-        color: Colors.grey,
-      );
+      return (label: 'Enter a password', progress: 0.0, color: Colors.grey);
     }
     int score = 0;
     if (value.length >= 8) score++;
@@ -549,24 +577,12 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
     if (RegExp(r'[^A-Za-z0-9]').hasMatch(value)) score++;
 
     if (score <= 1) {
-      return (
-        label: 'Weak',
-        progress: 0.3,
-        color: const Color(0xFFD9385A),
-      );
+      return (label: 'Weak', progress: 0.3, color: const Color(0xFFD9385A));
     }
     if (score <= 2) {
-      return (
-        label: 'Fair',
-        progress: 0.65,
-        color: const Color(0xFFF59E0B),
-      );
+      return (label: 'Fair', progress: 0.65, color: const Color(0xFFF59E0B));
     }
-    return (
-      label: 'Strong',
-      progress: 1.0,
-      color: const Color(0xFF16A34A),
-    );
+    return (label: 'Strong', progress: 1.0, color: const Color(0xFF16A34A));
   }
 
   void _submitPasswordPreview() {
@@ -741,8 +757,9 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                               style: FilledButton.styleFrom(
                                 backgroundColor: palette.accentColor,
                                 foregroundColor: Colors.white,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 14),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16),
                                 ),
@@ -840,7 +857,22 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     }
     setState(() => _deleting = true);
     try {
-      await AuthenticatedApiClient().deleteJson('/users/account');
+      final api = AuthenticatedApiClient();
+      try {
+        await api.deleteJson('/users/account');
+      } on BackendApiException catch (error) {
+        if (error.statusCode != 403 ||
+            !error.message.toLowerCase().contains('sign in again')) {
+          rethrow;
+        }
+        final password = await _askForPassword();
+        if (password == null || !mounted) {
+          setState(() => _deleting = false);
+          return;
+        }
+        await AuthController.instance.reauthenticate(password: password);
+        await api.deleteJson('/users/account');
+      }
       await AuthController.instance.logout();
     } catch (error) {
       if (!mounted) return;
@@ -848,6 +880,36 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Account deletion failed: $error')),
       );
+    }
+  }
+
+  Future<String?> _askForPassword() async {
+    final controller = TextEditingController();
+    try {
+      return await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Confirm your identity'),
+          content: TextField(
+            controller: controller,
+            obscureText: true,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Account password'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, controller.text),
+              child: const Text('Continue'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      controller.dispose();
     }
   }
 
@@ -990,10 +1052,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
 
 /// Informational view for Privacy Policy, Terms and Conditions, and Data Usage.
 class PrivacyInfoScreen extends StatelessWidget {
-  const PrivacyInfoScreen({
-    super.key,
-    required this.topic,
-  });
+  const PrivacyInfoScreen({super.key, required this.topic});
 
   final PrivacyInfoTopic topic;
 
@@ -1004,20 +1063,17 @@ class PrivacyInfoScreen extends StatelessWidget {
 
     final ({String title, String body}) content = switch (topic) {
       PrivacyInfoTopic.privacyPolicy => (
-          title: 'Privacy Policy',
-          body:
-              'Sample Informational Summary:\n\nMomCare AI respects your personal pregnancy journey. In this UI-only phase, entries you create stay in temporary local session memory on your device and are not transmitted to external servers.',
-        ),
+        title: 'Privacy Policy',
+        body: 'Sample Informational Summary:\n\nMomCare AI respects your personal pregnancy journey. In this UI-only phase, entries you create stay in temporary local session memory on your device and are not transmitted to external servers.',
+      ),
       PrivacyInfoTopic.termsConditions => (
-          title: 'Terms and Conditions',
-          body:
-              'Sample Informational Summary:\n\nMomCare AI provides educational pregnancy wellness tools and does not replace professional medical advice, diagnosis, or care from your maternity team.',
-        ),
+        title: 'Terms and Conditions',
+        body: 'Sample Informational Summary:\n\nMomCare AI provides educational pregnancy wellness tools and does not replace professional medical advice, diagnosis, or care from your maternity team.',
+      ),
       PrivacyInfoTopic.dataUsage => (
-          title: 'Data Usage Information',
-          body:
-              'Sample Informational Summary:\n\nPersonal profile details, health logs, appointments, and sharing toggles shown in this preview are stored temporarily in local app memory for UI testing only.',
-        ),
+        title: 'Data Usage Information',
+        body: 'Sample Informational Summary:\n\nPersonal profile details, health logs, appointments, and sharing toggles shown in this preview are stored temporarily in local app memory for UI testing only.',
+      ),
     };
 
     return Scaffold(
@@ -1074,10 +1130,7 @@ class PrivacyInfoScreen extends StatelessWidget {
 }
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
-    required this.title,
-    required this.palette,
-  });
+  const _SectionHeader({required this.title, required this.palette});
 
   final String title;
   final MomDashboardPalette palette;
@@ -1118,10 +1171,7 @@ class _DashboardRow extends StatelessWidget {
     final color = isDestructive ? const Color(0xFFD9385A) : palette.titleColor;
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        icon,
-        color: isDestructive ? color : palette.accentColor,
-      ),
+      leading: Icon(icon, color: isDestructive ? color : palette.accentColor),
       title: Text(
         title,
         style: TextStyle(
@@ -1130,10 +1180,7 @@ class _DashboardRow extends StatelessWidget {
           color: color,
         ),
       ),
-      trailing: Icon(
-        Icons.chevron_right_rounded,
-        color: palette.subtitleColor,
-      ),
+      trailing: Icon(Icons.chevron_right_rounded, color: palette.subtitleColor),
       onTap: onTap,
     );
   }

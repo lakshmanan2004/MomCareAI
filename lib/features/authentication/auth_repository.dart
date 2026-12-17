@@ -372,6 +372,43 @@ class AuthRepository {
     return session.idToken;
   }
 
+  Future<void> reauthenticate({required String password}) async {
+    final session = await _requireActiveSession();
+    final email = session.email.trim();
+    if (email == null || email.isEmpty) {
+      throw const AuthException(
+        message: 'This account cannot be reauthenticated with email/password.',
+        code: 'REAUTH_UNSUPPORTED',
+      );
+    }
+    final fresh = await _firebaseGateway.signInWithEmailPassword(
+      email: email,
+      password: password,
+    );
+    if (fresh.uid != session.uid) {
+      throw const AuthException(
+        message: 'The credentials belong to a different account.',
+        code: 'REAUTH_ACCOUNT_MISMATCH',
+      );
+    }
+    final active = await _tokenStorage.readSession();
+    if (active == null || active.uid != session.uid) {
+      throw const AuthException(
+        message: 'The active account changed. Please retry.',
+        code: 'SESSION_CHANGED',
+        isExpiredSession: true,
+      );
+    }
+    await _tokenStorage.saveSession(
+      session.copyWith(
+        idToken: fresh.idToken,
+        refreshToken: fresh.refreshToken,
+        expiresAtEpochMs: fresh.expiresAtEpochMs,
+        emailVerified: fresh.emailVerified,
+      ),
+    );
+  }
+
   Future<void> logout() async {
     PersistedAuthSession? session;
     try {

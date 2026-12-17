@@ -58,6 +58,13 @@ async def get_authenticated_token(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="This account is pending deletion.",
             )
+    else:
+        deletion = UserRepository.get_deletion_request(uid)
+        if isinstance(deletion, dict) and deletion.get("status") in BLOCKED_DELETION_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This account is pending deletion.",
+            )
 
     return {
         "uid": uid,

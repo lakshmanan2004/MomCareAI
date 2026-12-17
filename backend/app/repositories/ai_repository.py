@@ -16,6 +16,23 @@ class AIRepository:
     MAX_MESSAGES_PER_CONVERSATION = 200
 
     @staticmethod
+    def delete_conversations_for_user(uid: str) -> int:
+        """Delete only conversations owned by the account being removed."""
+        db = get_firestore_client()
+        query = db.collection(AIRepository.COLLECTION).where("uid", "==", uid)
+        batch = db.batch()
+        count = 0
+        for snapshot in query.stream():
+            batch.delete(snapshot.reference)
+            count += 1
+            if count % 400 == 0:
+                batch.commit()
+                batch = db.batch()
+        if count % 400:
+            batch.commit()
+        return count
+
+    @staticmethod
     def _validate_owner_and_role(uid: str, portal_role: str) -> None:
         if not uid or not uid.strip():
             raise ValueError("Authenticated user UID is required.")

@@ -134,6 +134,10 @@ class AuthController extends ChangeNotifier {
     await _repository.logout();
   }
 
+  Future<void> reauthenticate({required String password}) {
+    return _repository.reauthenticate(password: password);
+  }
+
   void _clearAccountScopedData() {
     AccountSessionCleanup.clearAll();
   }

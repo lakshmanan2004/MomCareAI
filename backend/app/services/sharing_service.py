@@ -2,6 +2,7 @@ from fastapi import HTTPException, status
 
 from app.repositories.family_repository import FamilyRepository
 from app.repositories.sharing_repository import SharingRepository
+from app.repositories.user_repository import UserRepository
 from app.schemas.sharing import SharingPermissionsUpdate
 
 
@@ -68,6 +69,13 @@ class SharingService:
             permissions = SharingRepository.create_default_permissions(
                 family_id
             )
+
+        # Account-level privacy is an upper bound over family-level consent:
+        # a Dad cannot read shared content when Mom has disabled family sharing.
+        mom_profile = UserRepository.get_user(family.get("mom_uid", "")) or {}
+        privacy = mom_profile.get("privacy_preferences") or {}
+        if privacy.get("family_sharing") is False:
+            permissions = {key: False for key in permissions}
 
         return permissions
 
