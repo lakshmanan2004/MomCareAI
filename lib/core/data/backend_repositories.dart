@@ -1,3 +1,4 @@
+import 'pregnancy_calculations.dart';
 import '../network/authenticated_api_client.dart';
 import 'backend_models.dart';
 
@@ -135,7 +136,7 @@ class BackendFamilyDataRepository implements FamilyDataRepository {
   Future<FamilyModel> createFamily({required String partnerEmail}) async {
     final response = await _apiClient.postJson(
       '/families/',
-      body: {'partner_email': partnerEmail.trim()},
+      body: {if (partnerEmail.trim().isNotEmpty) 'partner_email': partnerEmail.trim()},
     );
     final familyJson = response['family'] is Map<String, dynamic>
         ? response['family'] as Map<String, dynamic>
@@ -206,7 +207,7 @@ class BackendPregnancyDataRepository implements PregnancyDataRepository {
     if (familyId.trim().isEmpty) return null;
     try {
       final response = await _apiClient.getJson(
-        '/families/${familyId.trim()}/pregnancy',
+        '/families/${familyId.trim()}/pregnancy?utc_offset=${DateTime.now().timeZoneOffset.inMinutes}',
       );
       return PregnancyProfileModel.fromJson(
         response,
@@ -229,7 +230,7 @@ class BackendPregnancyDataRepository implements PregnancyDataRepository {
       _localExtrasByFamily[familyId.trim()] = request.localExtras!;
     }
     final response = await _apiClient.postJson(
-      '/families/${familyId.trim()}/pregnancy',
+      '/families/${familyId.trim()}/pregnancy?utc_offset=${DateTime.now().timeZoneOffset.inMinutes}',
       body: request.toJson(),
     );
     return PregnancyProfileModel.fromJson(
@@ -244,7 +245,7 @@ class BackendPregnancyDataRepository implements PregnancyDataRepository {
     PregnancyUpdateRequest request,
   ) async {
     final response = await _apiClient.patchJson(
-      '/families/${familyId.trim()}/pregnancy',
+      '/families/${familyId.trim()}/pregnancy?utc_offset=${DateTime.now().timeZoneOffset.inMinutes}',
       body: request.toJson(),
     );
     return PregnancyProfileModel.fromJson(
@@ -272,7 +273,7 @@ class InMemoryPregnancyDataRepository implements PregnancyDataRepository {
     PregnancyCreateRequest request,
   ) async {
     final now = DateTime.now().toUtc();
-    final days = now.difference(request.lastMenstrualPeriod).inDays.clamp(0, 300);
+    final days = PregnancyCalculations.calculate(lastMenstrualPeriod: request.lastMenstrualPeriod, expectedDueDate: request.expectedDueDate).gestationalDays;
     _profile = PregnancyProfileModel(
       familyId: familyId,
       lastMenstrualPeriod: request.lastMenstrualPeriod,
@@ -282,7 +283,7 @@ class InMemoryPregnancyDataRepository implements PregnancyDataRepository {
       updatedAt: now,
       progress: PregnancyProgressModel(
         gestationalDays: days,
-        pregnancyWeek: (days ~/ 7).clamp(0, 42),
+        pregnancyWeek: days ~/ 7,
         remainingDays: (280 - days).clamp(0, 280),
       ),
       localExtras: request.localExtras,
@@ -304,7 +305,7 @@ class InMemoryPregnancyDataRepository implements PregnancyDataRepository {
       );
     }
     final lmp = request.lastMenstrualPeriod ?? existing.lastMenstrualPeriod;
-    final days = DateTime.now().toUtc().difference(lmp).inDays.clamp(0, 300);
+    final days = PregnancyCalculations.calculate(lastMenstrualPeriod: lmp, expectedDueDate: request.expectedDueDate ?? existing.expectedDueDate).gestationalDays;
     _profile = PregnancyProfileModel(
       familyId: familyId,
       lastMenstrualPeriod: lmp,
@@ -314,7 +315,7 @@ class InMemoryPregnancyDataRepository implements PregnancyDataRepository {
       updatedAt: DateTime.now().toUtc(),
       progress: PregnancyProgressModel(
         gestationalDays: days,
-        pregnancyWeek: (days ~/ 7).clamp(0, 42),
+        pregnancyWeek: days ~/ 7,
         remainingDays: (280 - days).clamp(0, 280),
       ),
       localExtras: existing.localExtras,

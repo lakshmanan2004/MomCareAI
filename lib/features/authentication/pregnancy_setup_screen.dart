@@ -4,6 +4,7 @@ import 'auth_controller.dart';
 import 'auth_glass_widgets.dart';
 import 'auth_models.dart';
 import 'auth_strings.dart';
+import 'auth_navigation.dart';
 import 'pregnancy_setup_step2_screen.dart';
 import 'pregnancy_setup_step4_screen.dart';
 
@@ -48,6 +49,36 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
   AuthController get _controller =>
       widget.controller ?? AuthController.instance;
 
+  bool _skipping = false;
+
+  Future<void> _skipDates(AuthStrings strings) async {
+    if (_skipping) return;
+    setState(() => _skipping = true);
+    try {
+      if (_controller.isAuthenticated) {
+        await _controller.completePregnancySetup();
+      }
+      if (!mounted) return;
+      await navigateToAuthDestination(
+        context,
+        destination: AuthDestination.momDashboard,
+        role: AuthPortalRole.mom,
+        controller: _controller,
+        clearStack: true,
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _dateValidationError = strings.isTamil
+              ? 'மீண்டும் முயற்சிக்கவும்.'
+              : 'We couldn’t save this. Please try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _skipping = false);
+    }
+  }
+
   Future<void> _selectDateOption(
     PregnancyDateOption option,
     AuthStrings strings,
@@ -74,7 +105,9 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
     final firstDate = isLmp
         ? today.subtract(const Duration(days: 294))
         : today.subtract(const Duration(days: 30));
-    final lastDate = isLmp ? today : today.add(const Duration(days: 294));
+    final lastDate = isLmp
+        ? today
+        : DateTime(today.year, today.month, today.day + 280);
     final initialDate =
         _selectedDate != null &&
             !_selectedDate!.isBefore(firstDate) &&
@@ -254,6 +287,20 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
                   isSelected: _selectedDateOption == PregnancyDateOption.edd,
                   onTap: () =>
                       _selectDateOption(PregnancyDateOption.edd, strings),
+                ),
+                TextButton(
+                  onPressed: _skipping ? null : () => _skipDates(strings),
+                  child: Text(
+                    strings.isTamil
+                        ? 'தேதி தெரியவில்லை. பிறகு சேர்க்கிறேன்'
+                        : 'I’m not sure yet. Skip for now',
+                  ),
+                ),
+                Text(
+                  strings.isTamil
+                      ? 'இது 28 நாள் சுழற்சியை அடிப்படையாகக் கொண்ட கணிப்பு. மாதவிடாய் சீராக இல்லாவிட்டால் உங்கள் மருத்துவர் தேதியை மாற்றலாம்.'
+                      : 'We estimate from a 28-day cycle. Your doctor may adjust the date, especially if your periods are irregular.',
+                  style: TextStyle(color: palette.subtitleColor, height: 1.4),
                 ),
                 if (_selectedDateOption != null) ...[
                   const SizedBox(height: 12),

@@ -138,6 +138,7 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
         isSampleData: false,
         overview: MomPregnancyOverview(
           currentWeek: stats.currentWeek,
+          extraDays: stats.dayInWeek,
           totalWeeks: 40,
           trimesterLabel: stats.trimesterLabel,
           daysRemaining: stats.daysRemaining,
@@ -847,7 +848,9 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
                 ),
               ),
               Text(
-                '$percent% · ${overview.currentWeek}/${overview.totalWeeks} wks',
+                AppLocalizations.of(context).isTamil
+                    ? '$percent% · ${overview.currentWeek} வாரம் ${overview.extraDays} நாள்'
+                    : '$percent% · ${overview.currentWeek} weeks ${overview.extraDays} days',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,

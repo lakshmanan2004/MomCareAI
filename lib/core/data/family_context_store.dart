@@ -6,14 +6,6 @@ import '../network/authenticated_api_client.dart';
 import 'backend_models.dart';
 import 'backend_repositories.dart';
 
-class MissingFamilyException implements Exception {
-  const MissingFamilyException(this.message);
-  final String message;
-
-  @override
-  String toString() => message;
-}
-
 /// Shared state layer for authenticated user profile, family, pregnancy, and
 /// sharing permissions. Deduplicates concurrent loads and handles Dad 403
 /// sharing restrictions and missing family_id gracefully.
@@ -123,9 +115,21 @@ class FamilyContextStore extends ChangeNotifier {
       _hasLoaded = true;
     } on BackendApiException catch (e) {
       if (requestGeneration != _accountGeneration) return;
+      if (_userProfile?.role == 'dad') {
+        _pregnancyProfile = null;
+        _sharingPermissions = null;
+        _family = null;
+        _isPregnancySharedWithDad = false;
+      }
       _errorMessage = e.message;
     } catch (_) {
       if (requestGeneration != _accountGeneration) return;
+      if (_userProfile?.role == 'dad') {
+        _pregnancyProfile = null;
+        _sharingPermissions = null;
+        _family = null;
+        _isPregnancySharedWithDad = false;
+      }
       _errorMessage = 'Unable to load profile data right now.';
     } finally {
       if (requestGeneration == _accountGeneration) {
@@ -138,7 +142,9 @@ class FamilyContextStore extends ChangeNotifier {
   Future<UserProfileModel> updateUserProfile(
     UserProfileUpdateRequest request,
   ) async {
+    final generation = _accountGeneration;
     final updated = await _userRepository.updateProfile(request);
+    _checkAccount(generation);
     _userProfile = updated;
     notifyListeners();
     return updated;
@@ -148,45 +154,53 @@ class FamilyContextStore extends ChangeNotifier {
     String familyId,
     PregnancyUpdateRequest request,
   ) async {
+    final generation = _accountGeneration;
     final updated = await _pregnancyRepository.updatePregnancy(
       familyId,
       request,
     );
+    _checkAccount(generation);
     _pregnancyProfile = updated;
     notifyListeners();
     return updated;
   }
 
-  /// Ensures the authenticated Mom has a `family_id` (creating via
-  /// `POST /api/v1/families/` only when missing and `partnerEmail` is supplied),
-  /// then creates or updates the family's pregnancy profile.
+  void _checkAccount(int generation) {
+    if (generation != _accountGeneration) {
+      throw const BackendApiException(
+        kind: BackendApiErrorKind.unauthorized,
+        message: 'Please sign in again.',
+      );
+    }
+  }
+
   Future<PregnancyProfileModel> savePregnancyFromSetup(
     PregnancyCreateRequest request, {
     String? partnerEmail,
   }) async {
+    final generation = _accountGeneration;
     var profile = _userProfile ?? await _userRepository.fetchProfile();
+    _checkAccount(generation);
     _userProfile = profile;
 
     var familyId = profile?.familyId;
     if (familyId == null || familyId.trim().isEmpty) {
       final email = partnerEmail?.trim() ?? '';
-      if (email.isEmpty) {
-        throw const MissingFamilyException(
-          'A partner email is required to initialize a family before saving pregnancy data.',
-        );
-      }
       final createdFamily = await _familyRepository.createFamily(
         partnerEmail: email,
       );
+      _checkAccount(generation);
       _family = createdFamily;
       familyId = createdFamily.familyId;
       profile =
           await _userRepository.fetchProfile() ??
           profile?.copyWith(familyId: familyId);
+      _checkAccount(generation);
       _userProfile = profile;
     }
 
     final existing = await _pregnancyRepository.fetchPregnancy(familyId);
+    _checkAccount(generation);
     final saved = existing == null
         ? await _pregnancyRepository.createPregnancy(familyId, request)
         : await _pregnancyRepository.updatePregnancy(
@@ -198,6 +212,7 @@ class FamilyContextStore extends ChangeNotifier {
             ),
           );
 
+    _checkAccount(generation);
     _pregnancyProfile = saved;
     _hasLoaded = true;
     notifyListeners();
@@ -208,10 +223,12 @@ class FamilyContextStore extends ChangeNotifier {
     String familyId,
     SharingPermissionsModel permissions,
   ) async {
+    final generation = _accountGeneration;
     final updated = await _sharingRepository.updateSharing(
       familyId,
       permissions,
     );
+    _checkAccount(generation);
     _sharingPermissions = updated;
     notifyListeners();
     return updated;

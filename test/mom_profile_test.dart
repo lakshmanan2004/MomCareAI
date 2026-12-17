@@ -158,7 +158,7 @@ void main() {
     expect(due, lmp.add(const Duration(days: 280)));
 
     final info = MomPregnancyInfo(lmpDate: lmp, dueDate: due);
-    expect(info.currentWeek(referenceDate: DateTime(2026, 5, 21)), 21);
+    expect(info.currentWeek(referenceDate: DateTime(2026, 5, 21)), 20);
     expect(
       info.trimesterLabel(referenceDate: DateTime(2026, 5, 21)),
       '2nd Trimester',

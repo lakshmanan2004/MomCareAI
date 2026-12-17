@@ -1795,6 +1795,7 @@ class _EditPregnancyInfoSheet extends StatefulWidget {
 
 class _EditPregnancyInfoSheetState extends State<_EditPregnancyInfoSheet> {
   late DateTime? _lmp;
+  late bool _override;
   late DateTime? _dueDate;
 
   @override
@@ -1802,6 +1803,7 @@ class _EditPregnancyInfoSheetState extends State<_EditPregnancyInfoSheet> {
     super.initState();
     _lmp = widget.initialInfo.lmpDate;
     _dueDate = widget.initialInfo.dueDate;
+    _override = widget.initialInfo.isDoctorProvidedDueDate;
   }
 
   Future<DateTime?> _showIosDatePicker({
@@ -1878,12 +1880,12 @@ class _EditPregnancyInfoSheetState extends State<_EditPregnancyInfoSheet> {
     final picked = await _showIosDatePicker(
       initialDate: _lmp ?? now.subtract(const Duration(days: 90)),
       minimumDate: DateTime(now.year - 2, 1, 1),
-      maximumDate: DateTime(now.year + 1, 12, 31),
+      maximumDate: now,
     );
     if (picked != null) {
       setState(() {
         _lmp = picked;
-        _dueDate = MomPregnancyInfo.dueDateFromLmp(picked);
+        if (!_override) { _dueDate = MomPregnancyInfo.dueDateFromLmp(picked); }
       });
     }
   }
@@ -1893,12 +1895,12 @@ class _EditPregnancyInfoSheetState extends State<_EditPregnancyInfoSheet> {
     final picked = await _showIosDatePicker(
       initialDate: _dueDate ?? now.add(const Duration(days: 140)),
       minimumDate: DateTime(now.year - 1, 1, 1),
-      maximumDate: DateTime(now.year + 2, 12, 31),
+      maximumDate: MomPregnancyInfo.dueDateFromLmp(now),
     );
     if (picked != null) {
       setState(() {
         _dueDate = picked;
-        _lmp = MomPregnancyInfo.lmpFromDueDate(picked);
+        _override = true;
       });
     }
   }
@@ -1907,8 +1909,9 @@ class _EditPregnancyInfoSheetState extends State<_EditPregnancyInfoSheet> {
   Widget build(BuildContext context) {
     final palette = widget.palette;
     final preview = MomPregnancyInfo(lmpDate: _lmp, dueDate: _dueDate);
-    final week = preview.currentWeek();
-    final trimester = preview.trimesterLabel();
+    final valid = _dueDate != null && (_lmp == null || !_dueDate!.isBefore(DateTime(_lmp!.year, _lmp!.month, _lmp!.day)));
+    final week = valid ? preview.currentWeek() : null;
+    final trimester = valid ? preview.trimesterLabel() : null;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -1983,8 +1986,8 @@ class _EditPregnancyInfoSheetState extends State<_EditPregnancyInfoSheet> {
                   borderRadius: BorderRadius.circular(16),
                 ),
               ),
-              onPressed: () => Navigator.of(context).pop(
-                widget.initialInfo.copyWith(lmpDate: _lmp, dueDate: _dueDate),
+              onPressed: !valid ? null : () => Navigator.of(context).pop(
+                widget.initialInfo.copyWith(lmpDate: _lmp, dueDate: _dueDate, isDoctorProvidedDueDate: _override),
               ),
               child: const Text('Update Pregnancy Dates'),
             ),

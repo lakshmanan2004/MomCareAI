@@ -1,9 +1,11 @@
+from datetime import datetime, timedelta, timezone
 
 from unittest.mock import MagicMock, patch
 
 from app.repositories.family_repository import FamilyRepository
 
 
+@patch("app.repositories.family_repository.firestore.transactional", new=lambda fn: fn)
 @patch("app.repositories.family_repository.get_firestore_client")
 def test_create_family_initializes_ownership_fields(mock_firestore):
     db = MagicMock()
@@ -15,17 +17,15 @@ def test_create_family_initializes_ownership_fields(mock_firestore):
     invitation_ref = MagicMock()
     invitation_ref.id = "test-invitation-id"
 
-    db.collection.return_value.document.side_effect = [
-        family_ref,
-        invitation_ref,
-    ]
-
+    mom_ref = MagicMock()
+    mom_ref.get.return_value.to_dict.return_value = {"role": "mom"}
+    db.collection.return_value.document.side_effect = [family_ref, invitation_ref, mom_ref]
     result = FamilyRepository.create_family(
         mom_uid="test-mom-uid",
         partner_email="dad@example.com",
     )
 
-    family_data = db.batch.return_value.set.call_args_list[0].args[1]
+    family_data = db.transaction.return_value.create.call_args_list[1].args[1]
 
     assert family_data["mom_uid"] == "test-mom-uid"
     assert family_data["dad_uid"] is None
@@ -39,6 +39,7 @@ def test_create_family_initializes_ownership_fields(mock_firestore):
     assert result["dad_account_status"] == "not_linked"
 
 
+@patch("app.repositories.family_repository.firestore.transactional", new=lambda fn: fn)
 @patch("app.repositories.family_repository.get_firestore_client")
 def test_accept_invitation_initializes_dad_ownership_status(
     mock_firestore,
@@ -49,6 +50,9 @@ def test_accept_invitation_initializes_dad_ownership_status(
     invitation_doc = MagicMock()
     invitation_doc.exists = True
     invitation_doc.to_dict.return_value = {
+        "partner_email": "dad@example.com",
+        "created_by_uid": "test-mom-uid",
+        "expires_at": datetime.now(timezone.utc) + timedelta(days=1),
         "family_id": "test-family-id",
         "status": "pending",
     }
@@ -66,19 +70,22 @@ def test_accept_invitation_initializes_dad_ownership_status(
 
     family_ref = MagicMock()
     family_ref.get.return_value = family_doc
+    dad_ref = MagicMock()
+    dad_ref.get.return_value.to_dict.return_value = {"role": "dad"}
 
     db.collection.return_value.document.side_effect = [
         invitation_ref,
         family_ref,
+        dad_ref,
         MagicMock(),
     ]
 
     result = FamilyRepository.accept_invitation(
-        invitation_id="test-invitation-id",
+        invitation_id="test-invitation-id", email="dad@example.com",
         dad_uid="test-dad-uid",
     )
 
-    family_update = db.batch.return_value.update.call_args_list[0].args[1]
+    family_update = db.transaction.return_value.update.call_args_list[0].args[1]
 
     assert family_update["mom_uid"] == "test-mom-uid" if "mom_uid" in family_update else True
     assert family_update["dad_uid"] == "test-dad-uid"

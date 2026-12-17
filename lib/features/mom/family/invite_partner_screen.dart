@@ -5,7 +5,10 @@ import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
 import 'family_linking_models.dart';
 
-/// UI-only Invite Partner form screen.
+import '../../authentication/auth_controller.dart';
+import '../../../core/data/backend_repositories.dart';
+import '../../../core/data/family_context_store.dart';
+
 class InvitePartnerScreen extends StatefulWidget {
   const InvitePartnerScreen({super.key});
 
@@ -33,7 +36,9 @@ class _InvitePartnerScreenState extends State<InvitePartnerScreen> {
     super.dispose();
   }
 
-  void _sendInvitation(AppLocalizations l10n) {
+  bool _sending = false;
+  Future<void> _sendInvitation(AppLocalizations l10n) async {
+    if (_sending) return;
     FocusScope.of(context).unfocus();
     final formValid = _formKey.currentState?.validate() ?? false;
     final relValid = _relationship != null;
@@ -44,6 +49,34 @@ class _InvitePartnerScreenState extends State<InvitePartnerScreen> {
 
     if (!formValid || !relValid) return;
 
+    final auth = AuthController.instance;
+    final account = auth.currentUser;
+    if (account != null) {
+      setState(() => _sending = true);
+      try {
+        await BackendFamilyDataRepository().createFamily(
+          partnerEmail: _emailController.text,
+        );
+        if (!mounted || auth.currentUser != account) return;
+        await FamilyContextStore.shared.loadAll(forceRefresh: true);
+        if (!mounted || auth.currentUser != account) return;
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                l10n.isTamil
+                    ? 'அழைப்பை அனுப்ப முடியவில்லை. ஏற்கனவே அழைப்பு உள்ளதா எனப் பார்க்கவும்.'
+                    : 'Couldn’t send the invitation. Check for an existing invitation or try again.',
+              ),
+            ),
+          );
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _sending = false);
+      }
+    }
     setState(() {
       _invitationSent = true;
     });
@@ -222,8 +255,9 @@ class _InvitePartnerScreenState extends State<InvitePartnerScreen> {
                 borderRadius: BorderRadius.circular(16),
               ),
             ),
-            validator: (v) =>
-                (v == null || v.trim().isEmpty) ? l10n.partnerNameRequired : null,
+            validator: (v) => (v == null || v.trim().isEmpty)
+                ? l10n.partnerNameRequired
+                : null,
           ),
           const SizedBox(height: 14),
           TextFormField(

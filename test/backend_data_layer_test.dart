@@ -107,7 +107,7 @@ void main() {
       },
     );
 
-    test('PregnancyCreateRequest derives LMP from EDD and omits unsupported fields', () {
+    test('PregnancyCreateRequest preserves EDD alone and omits unsupported fields', () {
       final edd = DateTime(2027, 3, 1);
       final req = PregnancyCreateRequest.fromSetupDates(
         expectedDueDate: edd,
@@ -121,7 +121,7 @@ void main() {
       );
       final json = req.toJson();
       expect(json['expected_due_date'], '2027-03-01');
-      expect(json['last_menstrual_period'], '2026-05-25');
+      expect(json.containsKey('last_menstrual_period'), isFalse);
       expect(json['baby_nickname'], 'Little Star');
       expect(json.containsKey('pregnancy_type'), isFalse);
       expect(json.containsKey('notes'), isFalse);

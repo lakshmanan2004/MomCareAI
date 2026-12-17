@@ -1,5 +1,5 @@
 
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import HTTPException, status
 
@@ -18,47 +18,48 @@ class PregnancyService:
         return SharingService.verify_family_membership(family_id, uid)
 
     @staticmethod
-    def calculate_pregnancy_progress(last_menstrual_period: date):
-
-        if not isinstance(last_menstrual_period, date):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid last menstrual period date."
-            )
-
-        today = date.today()
-
-        if last_menstrual_period > today:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Last menstrual period cannot be in the future."
-            )
-
-        gestational_days = (today - last_menstrual_period).days
-
-        pregnancy_weeks, remaining_days = divmod(
-            gestational_days, 7
-        )
-
+    def calculate_pregnancy_progress(last_menstrual_period=None, expected_due_date=None, today=None):
+        today = today or datetime.now(timezone.utc).date()
+        if last_menstrual_period and last_menstrual_period > today:
+            raise HTTPException(400, "Last menstrual period cannot be in the future.")
+        if not expected_due_date and not last_menstrual_period:
+            raise HTTPException(400, "Please enter a date.")
+        due = expected_due_date or PregnancyService.calculate_expected_due_date(last_menstrual_period)
+        if (last_menstrual_period and due < last_menstrual_period) or (due - today).days > 280:
+            raise HTTPException(400, "Please check your estimated due date.")
+        days = 280 + (today - due).days
+        weeks, extra = divmod(days, 7)
         return {
-            "gestational_days": gestational_days,
-            "pregnancy_week": pregnancy_weeks,
-            "remaining_days": remaining_days,
+            "gestational_days": days, "pregnancy_week": weeks, "day_in_week": extra,
+            "remaining_days": max(0, 280 - days), "progress": min(1.0, days / 280),
+            "trimester": 1 if weeks < 14 else 2 if weeks < 28 else 3,
         }
-      
+
     @staticmethod
     def calculate_expected_due_date(last_menstrual_period: date) -> date:
+        try:
+            return last_menstrual_period + timedelta(days=280)
+        except OverflowError:
+            raise HTTPException(400, "Please check your period date.")
 
-        from datetime import timedelta
+    @staticmethod
+    def _dated(profile, offset):
+        def parse(value):
+            return date.fromisoformat(value) if isinstance(value, str) else value
 
-        return last_menstrual_period + timedelta(days=280)
+        today = datetime.now(timezone(timedelta(minutes=offset))).date()
+        today = parse(profile.get("actual_delivery_date")) or today
+        progress = PregnancyService.calculate_pregnancy_progress(
+            parse(profile.get("last_menstrual_period")), parse(profile.get("expected_due_date")), today
+        )
+        return {**profile, "pregnancy_progress": progress}
 
-    
     @staticmethod
     def create_profile(
         family_id: str,
         current_user: dict,
         request: PregnancyProfileCreate,
+        offset: int = 0,
     ):
 
         family = PregnancyService.verify_family(
@@ -83,20 +84,13 @@ class PregnancyService:
                 detail="Pregnancy profile already exists."
             )
 
-        if request.last_menstrual_period > date.today():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Last menstrual period cannot be in the future."
-            )
-
         profile_data = request.model_dump()
-
-        if profile_data.get("expected_due_date") is None:
-            profile_data["expected_due_date"] = (
-                PregnancyService.calculate_expected_due_date(
-                    request.last_menstrual_period
-                )
+        profile_data["due_date_override"] = request.expected_due_date is not None
+        if not request.expected_due_date:
+            profile_data["expected_due_date"] = PregnancyService.calculate_expected_due_date(
+                request.last_menstrual_period
             )
+        PregnancyService._dated(profile_data, offset)
 
         created_profile = PregnancyRepository.create_profile(
             family_id,
@@ -109,11 +103,11 @@ class PregnancyService:
                 detail="Pregnancy profile already exists."
             )
 
-        return created_profile
+        return PregnancyService._dated(created_profile, offset)
 
 
     @staticmethod
-    def get_profile(family_id: str, current_user: dict):
+    def get_profile(family_id: str, current_user: dict, offset: int = 0):
 
         # Dad access requires active family membership AND Mom's explicit permission
         # before any pregnancy profile data is retrieved.
@@ -142,26 +136,16 @@ class PregnancyService:
                 detail="Pregnancy profile not found."
             )
 
-        last_menstrual_period = date.fromisoformat(
-            profile["last_menstrual_period"]
-        )
-
-        progress = PregnancyService.calculate_pregnancy_progress(
-            last_menstrual_period
-        )
-
-        return {
-            **profile,
-            "pregnancy_progress": progress,
-        }
-
-
+        if current_user.get("role") == "dad":
+            profile = {k: v for k, v in profile.items() if k != "setup_details"}
+        return PregnancyService._dated(profile, offset)
 
     @staticmethod
     def update_profile(
         family_id: str,
         current_user: dict,
         request: PregnancyProfileUpdate,
+        offset: int = 0,
     ):
 
         family = PregnancyService.verify_family(
@@ -199,35 +183,30 @@ class PregnancyService:
                 detail="No changes provided."
             )
 
-        updated_lmp = update_data.get(
-            "last_menstrual_period",
-            existing["last_menstrual_period"],
-        )
+        if request.expected_due_date:
+            update_data["due_date_override"] = True
+        elif request.last_menstrual_period:
+            # Preserve clinician corrections. Legacy profiles lack a source flag.
+            old_lmp = existing.get("last_menstrual_period")
+            old_due = existing.get("expected_due_date")
+            inferred = bool(old_due) and (not old_lmp or
+                (date.fromisoformat(str(old_due)) - date.fromisoformat(str(old_lmp))).days != 280)
+            if not existing.get("due_date_override", inferred):
+                update_data["expected_due_date"] = PregnancyService.calculate_expected_due_date(
+                    request.last_menstrual_period
+                )
+        PregnancyService._dated({**existing, **update_data}, offset)
+        serialized = {k: v.isoformat() if isinstance(v, date) else v for k, v in update_data.items()}
+        saved = PregnancyRepository.update_profile(family_id, serialized)
+        if not saved:
+            raise HTTPException(409, "This pregnancy is already complete.")
+        return PregnancyService._dated(saved, offset)
 
-        updated_due_date = update_data.get(
-            "expected_due_date",
-            existing.get("expected_due_date"),
-        )
-
-        if isinstance(updated_lmp, str):
-            updated_lmp = date.fromisoformat(updated_lmp)
-
-        if isinstance(updated_due_date, str):
-            updated_due_date = date.fromisoformat(updated_due_date)
-
-        if updated_lmp > date.today():
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Last menstrual period cannot be in the future."
-            )
-
-        if updated_due_date and updated_due_date < updated_lmp:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Expected due date cannot be before the last menstrual period."
-            )
-
-        return PregnancyRepository.update_profile(
-            family_id,
-            update_data,
-        )
+    @staticmethod
+    def confirm_delivery(uid, request, offset):
+        today = datetime.now(timezone(timedelta(minutes=offset))).date()
+        if request.actual_delivery_date > today:
+            raise HTTPException(400, "Please select today or an earlier date.")
+        if not PregnancyRepository.confirm_delivery(uid, request.actual_delivery_date):
+            raise HTTPException(409, "Please check the delivery date and your existing records.")
+        return {"actual_delivery_date": request.actual_delivery_date, "stage": "postpartum"}

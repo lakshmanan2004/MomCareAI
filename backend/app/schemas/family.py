@@ -5,7 +5,7 @@ from pydantic import BaseModel, EmailStr, Field
 
 
 class FamilyCreate(BaseModel):
-    partner_email: EmailStr
+    partner_email: EmailStr | None = None
 
 
 class FamilyResponse(BaseModel):
@@ -20,4 +20,4 @@ class FamilyInvitationResponse(BaseModel):
     invitation_id: str
     family_id: str
     partner_email: EmailStr
-    status: Literal["pending", "accepted", "expired"]
+    status: Literal["pending", "accepted", "expired", "rejected"]

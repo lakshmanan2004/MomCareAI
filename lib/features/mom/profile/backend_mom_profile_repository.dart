@@ -36,7 +36,18 @@ class BackendMomProfileRepository implements MomProfileRepository {
     if (model == null) {
       throw const MomProfileEmptyException();
     }
-    final mapped = _mapModelToProfileData(model);
+    var mapped = _mapModelToProfileData(model);
+    if (model.familyId?.isNotEmpty == true) {
+      final store = familyContextStore ?? FamilyContextStore.shared;
+      await store.loadAll(forceRefresh: true);
+      final pregnancy = store.pregnancyProfile;
+      if (pregnancy != null && pregnancy.familyId == model.familyId) {
+        mapped = mapped.copyWith(pregnancyInfo: MomPregnancyInfo(
+          lmpDate: pregnancy.lastMenstrualPeriod, dueDate: pregnancy.expectedDueDate,
+          isDoctorProvidedDueDate: pregnancy.dueDateOverride,
+        ));
+      }
+    }
     _cachedData = mapped;
     return mapped;
   }
@@ -123,8 +134,12 @@ class BackendMomProfileRepository implements MomProfileRepository {
 
   @override
   Future<MomProfileData> updatePregnancyInfo(MomPregnancyInfo info) async {
-    // Pregnancy backend integration is scoped to Step 4.
     final current = _cachedData ?? await loadProfile();
+    final store = familyContextStore ?? FamilyContextStore.shared;
+    await store.savePregnancyFromSetup(PregnancyCreateRequest.fromSetupDates(
+      lmpDate: info.lmpDate,
+      expectedDueDate: info.isDoctorProvidedDueDate || info.lmpDate == null ? info.dueDate : null,
+    ));
     final updated = current.copyWith(pregnancyInfo: info, isSampleData: false);
     _cachedData = updated;
     return updated;

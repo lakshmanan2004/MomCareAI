@@ -122,6 +122,7 @@ class UserProfileCreate(_ProfileFieldsMixin):
 
 
 class UserProfileUpdate(_ProfileFieldsMixin):
+    pregnancy_setup_completed: bool = False
     model_config = ConfigDict(extra="forbid")
 
     display_name: str | None = Field(
@@ -141,6 +142,8 @@ class UserProfileUpdate(_ProfileFieldsMixin):
 
 
 class UserProfileResponse(BaseModel):
+    actual_delivery_date: date | None = None
+    pregnancy_setup_completed: bool = False
     uid: str
     email: str | None = None
     display_name: str

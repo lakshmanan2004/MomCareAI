@@ -360,3 +360,14 @@ def test_cross_user_access_is_rejected_and_isolated(client, monkeypatch):
     )
     assert res_get.status_code == 200
     assert res_get.json()["uid"] == "user-a"
+
+
+def test_unknown_dates_complete_setup_without_pregnancy_data(client, monkeypatch):
+    _mock_token(monkeypatch, "m", "mom@example.com")
+    store = _in_memory_user_repo(monkeypatch)
+    headers = {"Authorization": "Bearer synthetic"}
+    url = "/api/v1/users/profile"
+    assert client.post(url, json={"display_name": "Test Mom", "role": "mom"}, headers=headers).status_code == 200
+    assert client.patch(url, json={"pregnancy_setup_completed": True}, headers=headers).status_code == 200
+    assert client.get(url, headers=headers).json()["pregnancy_setup_completed"]
+    assert "last_menstrual_period" not in store["m"] and "expected_due_date" not in store["m"]

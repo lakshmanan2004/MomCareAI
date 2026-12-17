@@ -193,3 +193,20 @@ def test_dad_cannot_read_records_outside_active_family(client):
 
     other_dad = _headers("dad-2")
     assert api.get("/api/v1/health-records", headers=other_dad).status_code == 404
+
+
+def test_mom_toggle_immediately_controls_synthetic_dad_access(client, monkeypatch):
+    api, _, permissions = client
+    permissions["health_records"] = False
+    monkeypatch.setattr(SharingRepository, "update_permissions",
+                        lambda fid, data: permissions.update(data) or permissions)
+    record = _make_record()
+    url = "/api/v1/families/fam-1/sharing"
+    detail = "/api/v1/health-records/" + record["record_id"]
+    assert api.patch(url, headers=_headers("dad-1"), json={"health_records": True}).status_code == 403
+    assert api.get(detail, headers=_headers("dad-1")).status_code == 403
+    for allowed in (True, False):
+        response = api.patch(url, headers=_headers("mom-1"), json={"health_records": allowed})
+        assert response.status_code == 200
+        assert api.get(detail, headers=_headers("dad-1")).status_code == (200 if allowed else 403)
+        assert api.get(detail, headers=_headers("dad-2")).status_code != 200

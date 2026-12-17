@@ -38,7 +38,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Week 21'), findsOneWidget);
+    expect(find.textContaining('Week 20 · Day 0'), findsOneWidget);
     expect(find.text('Weight'), findsOneWidget);
     expect(find.text('Blood Pressure'), findsOneWidget);
     expect(find.text('Blood Sugar'), findsOneWidget);

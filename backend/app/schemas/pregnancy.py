@@ -1,9 +1,23 @@
+from typing import Literal
 from datetime import date, datetime
 from pydantic import BaseModel, Field, model_validator
 
 
+class PregnancySetupDetails(BaseModel):
+    pregnancy_type: Literal["singleton", "twins", "triplets", "notSure"] | None = None
+    pregnancy_confirmation: Literal["homeTest", "doctorOrScan", "notYetConfirmed"] | None = None
+    is_first_pregnancy: bool | None = None
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class DeliveryConfirmation(BaseModel):
+    actual_delivery_date: date
+    confirmed: Literal[True]
+
+
 class PregnancyProfileCreate(BaseModel):
-    last_menstrual_period: date
+    setup_details: PregnancySetupDetails | None = None
+    last_menstrual_period: date | None = None
     expected_due_date: date | None = None
     baby_nickname: str | None = Field(
         default=None,
@@ -12,8 +26,11 @@ class PregnancyProfileCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_dates(self):
+        if not self.expected_due_date and not self.last_menstrual_period:
+            raise ValueError("Provide a date or skip pregnancy setup.")
         if (
             self.expected_due_date
+            and self.last_menstrual_period
             and self.expected_due_date < self.last_menstrual_period
         ):
             raise ValueError(
@@ -24,6 +41,7 @@ class PregnancyProfileCreate(BaseModel):
 
 
 class PregnancyProfileUpdate(BaseModel):
+    setup_details: PregnancySetupDetails | None = None
     last_menstrual_period: date | None = None
     expected_due_date: date | None = None
     baby_nickname: str | None = Field(
@@ -36,11 +54,17 @@ class PregnancyProgressResponse(BaseModel):
     gestational_days: int
     pregnancy_week: int
     remaining_days: int
+    day_in_week: int
+    trimester: int
+    progress: float
 
 
 class PregnancyProfileResponse(BaseModel):
+    actual_delivery_date: date | None = None
     family_id: str
-    last_menstrual_period: date
+    due_date_override: bool = False
+    setup_details: PregnancySetupDetails | None = None
+    last_menstrual_period: date | None = None
     expected_due_date: date | None = None
     baby_nickname: str | None = None
     created_at: datetime

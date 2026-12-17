@@ -143,18 +143,25 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
 
   Future<void> _editDueDate(PregnancyProfileModel profile) async {
     final initial = profile.expectedDueDate ??
-        profile.lastMenstrualPeriod.add(const Duration(days: 280));
+        PregnancyCalculations.shift(profile.lastMenstrualPeriod!, 280);
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: DateTime.now().subtract(const Duration(days: 60)),
-      lastDate: DateTime.now().add(const Duration(days: 300)),
+      firstDate: PregnancyCalculations.shift(initial, -280),
+      lastDate: PregnancyCalculations.shift(DateTime.now(), 280),
     );
     if (picked == null || !mounted) return;
+    try {
     await _familyStore.updatePregnancy(
       profile.familyId,
       PregnancyUpdateRequest(expectedDueDate: picked),
     );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          AppLocalizations.of(context).isTamil ? 'தேதியைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.' : 'Check the date and try again.')));
+      }
+    }
   }
 
   String _vitalTitle(VitalKind kind, bool isTamil) {
@@ -563,17 +570,12 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
       dayInWeek = stats.dayInWeek;
       trimester = stats.trimesterLabel;
       dueDate = stats.expectedDueDate;
-    } else if (info != null) {
-      week = info.currentWeek();
-      trimester = info.trimesterLabel();
-      dueDate = info.dueDate;
-      if (dueDate != null) {
-        final effectiveLmp =
-            info.lmpDate ?? MomPregnancyInfo.lmpFromDueDate(dueDate);
-        final totalDays =
-            DateTime.now().difference(effectiveLmp).inDays.clamp(0, 280);
-        dayInWeek = totalDays % 7;
-      }
+    } else if (info != null && (info.lmpDate != null || info.dueDate != null)) {
+      final stats = PregnancyCalculations.calculate(lastMenstrualPeriod: info.lmpDate, expectedDueDate: info.dueDate);
+      week = stats.currentWeek;
+      dayInWeek = stats.dayInWeek;
+      trimester = stats.trimesterLabel;
+      dueDate = stats.expectedDueDate;
     }
 
     if (week == null || dueDate == null) {
@@ -605,7 +607,7 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
       );
     }
 
-    final progress = (week / 40).clamp(0.0, 1.0);
+    final progress = ((week * 7 + dayInWeek) / 280).clamp(0.0, 1.0);
 
     return MomGlassCard(
       palette: palette,
@@ -617,7 +619,7 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
             children: [
               Expanded(
                 child: Text(
-                  '${l10n.weekLabel} $week · Day $dayInWeek',
+                  l10n.isTamil ? '$week வாரம் · $dayInWeek நாள்' : 'Week $week · Day $dayInWeek',
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w700,

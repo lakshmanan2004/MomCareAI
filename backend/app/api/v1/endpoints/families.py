@@ -52,8 +52,22 @@ async def get_family(
     return family
 
 
+@router.get("/invitations/current")
+async def current_invitation(current_user: dict = Depends(require_role("mom", "dad"))):
+    if current_user["role"] == "mom":
+        return FamilyService.current_invitation(current_user["uid"])
+    verification = AuthService.get_verification_status(
+        uid=current_user["uid"], token_email_verified=current_user.get("email_verified", False)
+    )
+    email = verification.get("email") or current_user.get("email")
+    if not verification["email_verified"] or not email:
+        raise HTTPException(403, "Please verify your email first.")
+    return FamilyService.current_invitation(current_user["uid"], email)
+
+
 @router.post("/invitations/accept")
 async def accept_family_invitation(
+    invitation_id: str | None = None,
     current_user: dict = Depends(require_role("dad")),
 ):
     verification = AuthService.get_verification_status(
@@ -76,12 +90,13 @@ async def accept_family_invitation(
 
     return FamilyService.accept_invitation(
         dad_uid=current_user["uid"],
-        dad_email=dad_email,
+        dad_email=dad_email, invitation_id=invitation_id,
     )
 
 
 @router.post("/invitations/reject")
 async def reject_family_invitation(
+    invitation_id: str | None = None,
     current_user: dict = Depends(require_role("dad")),
 ):
     verification = AuthService.get_verification_status(
@@ -95,5 +110,13 @@ async def reject_family_invitation(
         )
     dad_email = verification.get("email") or current_user.get("email")
     return FamilyService.reject_invitation(
-        dad_uid=current_user["uid"], dad_email=dad_email
+        dad_uid=current_user["uid"], dad_email=dad_email, invitation_id=invitation_id
     )
+
+
+@router.post("/{family_id}/unlink")
+async def unlink_family(
+    family_id: str,
+    current_user: dict = Depends(require_role("mom", "dad")),
+):
+    return FamilyService.unlink(family_id, current_user["uid"])

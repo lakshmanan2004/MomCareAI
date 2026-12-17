@@ -8,16 +8,20 @@ class BackendProfileRecord {
     required this.email,
     required this.displayName,
     required this.role,
+    this.pregnancySetupCompleted = false,
   });
 
   final String uid;
   final String? email;
   final String displayName;
   final AuthPortalRole role;
+  final bool pregnancySetupCompleted;
 }
 
 /// FastAPI backend authentication and profile API contract.
 abstract class BackendAuthApi {
+  Future<void> completePregnancySetup({required String idToken});
+
   Future<Map<String, dynamic>> getAuthMe({required String idToken});
 
   Future<BackendProfileRecord?> getUserProfile({required String idToken});
@@ -49,6 +53,21 @@ abstract class BackendAuthApi {
 /// Local offline implementation for UI-flow verification without FastAPI.
 class LocalBackendAuthApi implements BackendAuthApi {
   BackendProfileRecord? _profile;
+
+  @override
+  Future<void> completePregnancySetup({required String idToken}) async {
+    final current = _profile;
+    if (current == null) throw StateError('Missing profile');
+    _profile = BackendProfileRecord(
+      uid: current.uid,
+      email: current.email,
+      displayName: current.displayName,
+      role: current.role,
+      pregnancySetupCompleted: true,
+    );
+  }
+
+
 
   @override
   Future<Map<String, dynamic>> getAuthMe({required String idToken}) async {
@@ -154,6 +173,20 @@ class FastApiBackendAuthApi implements BackendAuthApi {
   }
 
   @override
+  Future<void> completePregnancySetup({required String idToken}) async {
+    try {
+      await _httpClient.requestJson(
+        method: 'PATCH',
+        uri: _uri('/users/profile'),
+        headers: _authHeaders(idToken),
+        body: {'pregnancy_setup_completed': true},
+      );
+    } on ApiException catch (e) {
+      throw _mapBackendError(e);
+    }
+  }
+
+  @override
   Future<BackendProfileRecord?> getUserProfile({required String idToken}) async {
     try {
       final response = await _httpClient.requestJson(
@@ -162,6 +195,7 @@ class FastApiBackendAuthApi implements BackendAuthApi {
         headers: _authHeaders(idToken),
       );
       return BackendProfileRecord(
+        pregnancySetupCompleted: response['pregnancy_setup_completed'] == true,
         uid: response['uid'] as String? ?? '',
         email: response['email'] as String?,
         displayName: response['display_name'] as String? ?? '',

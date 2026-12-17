@@ -290,10 +290,20 @@ class PregnancyProgressModel {
   }
 }
 
+DateTime? _pregnancyDate(dynamic value) {
+  if (value == null) return null;
+  final parsed = _tryParseDate(value);
+  if (parsed == null || _formatIsoDate(parsed) != value) {
+    throw const FormatException('Please check your pregnancy dates.');
+  }
+  return parsed;
+}
+
 class PregnancyProfileModel {
   const PregnancyProfileModel({
     required this.familyId,
     required this.lastMenstrualPeriod,
+    this.dueDateOverride = false,
     this.expectedDueDate,
     this.babyNickname,
     required this.createdAt,
@@ -303,7 +313,8 @@ class PregnancyProfileModel {
   });
 
   final String familyId;
-  final DateTime lastMenstrualPeriod;
+  final bool dueDateOverride;
+  final DateTime? lastMenstrualPeriod;
   final DateTime? expectedDueDate;
   final String? babyNickname;
   final DateTime createdAt;
@@ -324,10 +335,11 @@ class PregnancyProfileModel {
         profileMap['pregnancy_progress'] as Map<String, dynamic>? ?? const {};
     final now = DateTime.now().toUtc();
     return PregnancyProfileModel(
+      dueDateOverride: profileMap['due_date_override'] == true,
       familyId: profileMap['family_id'] as String? ?? '',
       lastMenstrualPeriod:
-          _tryParseDate(profileMap['last_menstrual_period']) ?? now,
-      expectedDueDate: _tryParseDate(profileMap['expected_due_date']),
+          _pregnancyDate(profileMap['last_menstrual_period']),
+      expectedDueDate: _pregnancyDate(profileMap['expected_due_date']),
       babyNickname: profileMap['baby_nickname'] as String?,
       createdAt: _tryParseDate(profileMap['created_at']) ?? now,
       updatedAt: _tryParseDate(profileMap['updated_at']) ?? now,
@@ -361,14 +373,12 @@ class PregnancyCreateRequest {
     this.localExtras,
   });
 
-  final DateTime lastMenstrualPeriod;
+  final DateTime? lastMenstrualPeriod;
   final DateTime? expectedDueDate;
   final String? babyNickname;
   final PregnancySetupExtras? localExtras;
 
   /// Maps Flutter setup selections (LMP or EDD) to backend `PregnancyProfileCreate`.
-  /// When only `expectedDueDate` is provided, derives `lastMenstrualPeriod`
-  /// using the standard 280-day gestational offset so backend validation succeeds.
   factory PregnancyCreateRequest.fromSetupDates({
     DateTime? lmpDate,
     DateTime? expectedDueDate,
@@ -378,10 +388,8 @@ class PregnancyCreateRequest {
     if (lmpDate == null && expectedDueDate == null) {
       throw ArgumentError('Either lmpDate or expectedDueDate must be provided.');
     }
-    final resolvedLmp =
-        lmpDate ?? expectedDueDate!.subtract(const Duration(days: 280));
     return PregnancyCreateRequest(
-      lastMenstrualPeriod: resolvedLmp,
+      lastMenstrualPeriod: lmpDate,
       expectedDueDate: expectedDueDate,
       babyNickname: babyNickname,
       localExtras: localExtras,
@@ -391,7 +399,7 @@ class PregnancyCreateRequest {
   Map<String, dynamic> toJson() {
     final trimmedNick = babyNickname?.trim();
     return <String, dynamic>{
-      'last_menstrual_period': _formatIsoDate(lastMenstrualPeriod),
+      if (lastMenstrualPeriod != null) 'last_menstrual_period': _formatIsoDate(lastMenstrualPeriod!),
       if (expectedDueDate != null)
         'expected_due_date': _formatIsoDate(expectedDueDate!),
       if (trimmedNick != null && trimmedNick.isNotEmpty)

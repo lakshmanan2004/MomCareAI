@@ -1207,7 +1207,7 @@ class _DadHomeScreenState extends State<DadHomeScreen>
     DadDashboardPalette palette,
     CalculatedPregnancyStats stats,
   ) {
-    final progress = (stats.currentWeek / 40).clamp(0.0, 1.0);
+    final progress = stats.progress;
     final percent = (progress * 100).round();
     final edd = stats.expectedDueDate;
     final dueLabel =
@@ -1281,7 +1281,9 @@ class _DadHomeScreenState extends State<DadHomeScreen>
           ),
           const SizedBox(height: 6),
           Text(
-            '$percent% · ${stats.currentWeek}/40 wks',
+            Localizations.localeOf(context).languageCode == 'ta'
+                ? '$percent% · ${stats.currentWeek} வாரம் ${stats.dayInWeek} நாள்'
+                : '$percent% · ${stats.currentWeek} weeks ${stats.dayInWeek} days',
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w600,

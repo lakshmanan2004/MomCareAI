@@ -2,6 +2,58 @@
 
 Last updated: 2026-12-17
 
+## Phase 2 implementation checkpoint (2026-12-17)
+
+**Ongoing.** Phase 1 retained. The mandatory Phase 2–9 acceptance checklist at the end applies to all 30 modules. The inventory combines historical audit evidence with this checkpoint. Modules without new evidence retain their prior status.
+
+- Under /api/v1, POST /families/ accepts a solo Mom or a partner email. GET /families/invitations/current scopes the invitation to its sender or verified recipient. POST /families/invitations/accept and /reject support the displayed invitation ID. POST /families/{family_id}/unlink disconnects active members of Mom-owned families and removes family sharing grants. A transferred owner cannot be detached through this operation.
+- Firestore families, users, family_invitations and family_sharing use transactional family changes. An active solo family supports Mom’s records before Dad joins. Invitations expire after seven days. Lookup excludes expired invitations and replacement marks expired documents. In-app lookup is implemented. Email or push delivery is unverified.
+- GET and PATCH /users/profile expose pregnancy_setup_completed. Skipping setup records only completion. POST, GET and PATCH /families/{family_id}/pregnancy support nullable LMP, date-only storage, due_date_override, local UTC offset in minutes and refreshed progress. A supplied due date sets the dating basis, without certifying a clinician entered it. Legacy corrections are inferred when dates differ from the standard interval. No automatic postpartum transition was added.
+- Flutter authentication, profile editing, family permissions, tracker and both home progress views use these changes. A Mom can change individual sharing permissions. Dad sees read-only switches. Account generation checks protect family-store writes. Dashboards still need Phase 3 endpoint integration. Profile photos and additional setup notes are not fully synchronized. Delivery confirmation and actual birth history remain pending.
+- Automated evidence includes 141 backend tests passing with DEBUG=false, Flutter analysis clean, 176 Flutter tests passing before the final dashboard progress adjustment and 38 affected tests passing afterward. Synthetic tests cover permission changes, cross-family denial, read-only access, attachments, account completion, invitation races at response time, date corrections, calendar boundaries and overdue progress. Mock repositories do not establish live Firestore durability or contention behavior.
+- ADB works via the installed Android SDK platform-tools path and detected a device. No device session, Firebase data, Supabase files or permissions were changed for verification. Phase 10A Step 6 still needs designated isolated test accounts and a Mom-approved synthetic record for a live consent and revocation journey. No production readiness or clinical validation is claimed. Full language, accessibility, device and offline testing remains open.
+
+### Changed source and test files
+
+- backend/tests/test_phase2_dates_and_family.py
+- lib/features/mom/family/connected_family_view.dart
+- test/pregnancy_dates_test.dart
+- backend/app/api/v1/endpoints/families.py
+- backend/app/api/v1/endpoints/pregnancy.py
+- backend/app/repositories/family_repository.py
+- backend/app/schemas/family.py
+- backend/app/schemas/pregnancy.py
+- backend/app/schemas/user.py
+- backend/app/services/family_service.py
+- backend/app/services/pregnancy_service.py
+- backend/tests/test_email_verification_and_families.py
+- backend/tests/test_family_ownership.py
+- backend/tests/test_health_record_sharing.py
+- backend/tests/test_user_profiles.py
+- lib/core/data/backend_models.dart
+- lib/core/data/backend_repositories.dart
+- lib/core/data/family_context_store.dart
+- lib/core/data/pregnancy_calculations.dart
+- lib/features/authentication/auth_repository.dart
+- lib/features/authentication/backend_auth_api.dart
+- lib/features/authentication/pregnancy_setup_screen.dart
+- lib/features/authentication/pregnancy_setup_step4_screen.dart
+- lib/features/dad/home/dad_home_screen.dart
+- lib/features/dad/profile/dad_family_sharing_screen.dart
+- lib/features/mom/family/family_linking_screen.dart
+- lib/features/mom/family/family_sharing_screen.dart
+- lib/features/mom/family/invite_partner_screen.dart
+- lib/features/mom/health/pregnancy_tracker_screen.dart
+- lib/features/mom/home/mom_dashboard_data.dart
+- lib/features/mom/home/mom_home_screen.dart
+- lib/features/mom/profile/backend_mom_profile_repository.dart
+- lib/features/mom/profile/mom_profile_models.dart
+- lib/features/mom/profile/mom_profile_view.dart
+- test/auth_flow_test.dart
+- test/backend_data_layer_test.dart
+- test/health_tracking_features_test.dart
+- test/mom_profile_test.dart
+
 ## 30-module audit snapshot (2026-12-17)
 
 This table is a code and automated-test audit. “PARTIALLY WORKING” means the UI exists and some behavior is covered, while live integration, persistence, or complete workflow evidence is missing. It does not imply a live end-to-end pass. No production data was changed for this audit.
@@ -16,19 +68,19 @@ This table is a code and automated-test audit. “PARTIALLY WORKING” means the
 | 6 | Email verification | Firebase/backend status routes | Implemented | Firebase Auth | Mocked coverage | Token protected | Live expiry/email delivery not verified | N/A | PARTIALLY WORKING |
 | 7 | Role selection | Implemented | Profile API | Firestore profile | Widget tests | Backend profile authorization | Full role change constraints not demonstrated | N/A | PARTIALLY WORKING |
 | 8 | Mom profile setup | Backend repository | Profile CRUD | Firestore | Backend integration mocks | Authenticated API | Live profile CRUD not repeated | Account scoped | PARTIALLY WORKING |
-| 9 | Pregnancy information setup | Backend repository | Pregnancy CRUD | Firestore | Widget and mock integration tests | Family scoped | Date-boundary clinical validation/live persistence incomplete | N/A | PARTIALLY WORKING |
+| 9 | Pregnancy information setup | Period, due date or skip | Pregnancy CRUD and completion flag | Firestore | Calendar and login regressions | Mom writes, Dad permission required | Live persistence and clinical review pending | No inferred period or mandatory partner | PARTIALLY WORKING |
 | 10 | Dad profile setup | Backend/API path | Profile API | Firestore | Widget/backend mocks | Authenticated API | Live profile CRUD not repeated | N/A | PARTIALLY WORKING |
-| 11 | Family linking / invitation | Implemented; simulation controls remain | Create/accept family endpoints | Firestore | Mock tests | Ownership checks present | Reject/expire/duplicate lifecycle and live linking incomplete | N/A | PARTIALLY WORKING |
+| 11 | Family linking / invitation | Authenticated invite, respond and disconnect | Family and invitation API | Firestore transactions | Synthetic API and repository tests | Verified Dad email, owner and membership checks | Live concurrency, invitation delivery and device flows pending | Added solo family, duplicate and expiry checks, stale response guard and unlink | PARTIALLY WORKING |
 | 12 | Mom dashboard | Sample preview fallback | Dashboard endpoint exists | Firestore data available | Widget tests | Endpoint auth | Dashboard reads sample fallback; not fully live-bound | N/A | PARTIALLY WORKING |
 | 13 | Dad dashboard | Sample data source | Dashboard endpoint exists | Firestore data available | Widget tests | Endpoint auth | Dashboard still displays local sample data | N/A | PARTIALLY WORKING |
 | 14 | Baby development | Educational/local content | None identified | N/A | Widget tests | N/A | Stage content marked placeholder; clinical review needed | N/A | PARTIALLY WORKING |
-| 15 | Pregnancy tracker | Vitals backend wired | Vitals CRUD | Firestore | Mock tests; prior live Mom persistence | Owner scoped | Stage/progression live validation not repeated | Account isolation remediation | PARTIALLY WORKING |
+| 15 | Pregnancy tracker | Vitals backend wired | Vitals CRUD | Firestore | Mock tests; prior live Mom persistence | Owner scoped | Stage/progression live validation not repeated | Shared calendar calculation and date correction | PARTIALLY WORKING |
 | 16 | Health records | Backend CRUD + attachments | CRUD/list/detail/upload/download/delete | Firestore + Supabase | Mock tests; prior live attachment and isolation checks | Ownership and sharing authorization tested | Live current session not repeated | Account response fencing and Dad read-only authorization | PARTIALLY WORKING |
 | 17 | Nutrition & wellness | Static recommendations/sample ideas | None identified | Local/static | Widget tests | N/A | Not individualized or clinically validated | N/A | PARTIALLY WORKING |
 | 18 | Appointments | UI present | No appointment routes identified | Local/store | Widget tests | N/A | No durable backend integration identified | N/A | NOT IMPLEMENTED |
 | 19 | Reminders | UI present | No reminder routes identified | Local/store | Widget tests | N/A | Scheduled/push delivery not identified | N/A | NOT IMPLEMENTED |
 | 20 | AI assistant | Backend Mom/Dad clients | Gemini chat/history routes | Firestore conversation history | Mock tests | Server key, permission-checked context, rate limit | Live Gemini configuration/provider behavior not checked | Context trust fixes present | PARTIALLY WORKING |
-| 21 | Family sharing | Permission UI + API client | Sharing get/patch | Firestore | Mock tests | Permission-checked backend | Live consent-enabled sharing not verified | Dad health read access enforced server-side | PARTIALLY WORKING |
+| 21 | Family sharing | Permission UI + API client | Sharing get/patch | Firestore | Mock tests | Permission-checked backend | Live consent-enabled sharing not verified | Read-only Dad controls and synthetic Mom toggle regression | PARTIALLY WORKING |
 | 22 | Dad tasks | Local task UI | No task endpoints identified | Local/sample | Widget tests | N/A | Cross-role task persistence and notifications missing | N/A | NOT IMPLEMENTED |
 | 23 | Memories & checklist | Local stores/sample | No endpoints identified | Local/in-memory | Widget tests | Account cleanup registered | Durable sync and multi-device behavior missing | Account cleanup | PARTIALLY WORKING |
 | 24 | Delivery preparation | Local store | No endpoints identified | Local/in-memory | Widget tests | Account cleanup registered | Durable sync/multi-device behavior missing | Account cleanup | PARTIALLY WORKING |
@@ -67,7 +119,7 @@ This table is a code and automated-test audit. “PARTIALLY WORKING” means the
 - Deletion requires the existing checkbox and typed `DELETE`, and Firebase `auth_time` must be within five minutes. Stale authentication prompts for the account password, obtains a fresh Firebase ID token, verifies the UID matches the active session, then retries.
 - User-owned health records, attachments, vitals, conversations, preferences, and profile are cleaned up. Family ownership follows transfer/archive/deactivation policy; pregnancy/family records are retained when shared. Cleanup is ordered before Firebase Auth deletion, failures remain retryable, and `/users/account/deletion/retry` supports recovery if the profile has already been removed.
 - Missing profiles with a completed/failed deletion request cannot recreate accounts through the onboarding profile endpoint. Protected APIs reject missing or deletion-pending profiles. Logout still clears all registered account stores, and privacy preference loads/updates are generation-fenced against account switches.
-- Phase 2 is now the active milestone. Family invitations receive a seven-day expiry and expired invitations are lazily marked; verified Dad accounts can reject their matching pending invitation. Safe unlinking, transactional duplicate/expiry coverage, duplicate invitation handling, and live Mom/Dad verification remain open.
+- Phase 2 is active. See the implementation checkpoint below for current evidence. The earlier audit and Phase 1 test totals are historical.
 
 This is a working engineering status, not a production-readiness declaration. Status values below use **COMPLETED**, **ONGOING**, and **PENDING** as defined in the handover. Mocked tests, automated tests, and live service/device checks are tracked separately.
 
@@ -142,3 +194,14 @@ This is a working engineering status, not a production-readiness declaration. St
 - Keep Gemini, Firebase Admin, and Supabase service-role credentials on the server and out of Git.
 - Do not treat mocked tests, a successful build, or a prior upload test as current live verification.
 - Do not proceed with Phase 10A Step 6 before the four live Step 5 checks pass.
+
+## Mandatory acceptance criteria for Phases 2 through 9 (2026-12-17)
+
+Preserve Phase 1 and refine existing flows. Apply these checks to every change across all 30 modules. Keep Firebase Spark and Supabase Free, consent, privacy, server authorization and account isolation intact.
+
+- [ ] Phase 2 family and profiles, Phase 3 dashboards and Phase 4 persisted modules must share one dating contract. Accept first day of last menstrual period (LMP), estimated due date alone, or neither. Allow skipping without synthetic dates. For a standard 28-day cycle add 280 calendar days (40 weeks) to LMP. Explain uncertainty for irregular cycles and allow a doctor-confirmed estimate to override. Explain that clinicians may adjust estimates.
+- [ ] Automatically derive completed weeks and additional days, trimester, progress and estimated days remaining consistently in Flutter and backend. Use friendly weeks and days. Test leap years, local midnight, time zones, daylight saving, invalid dates, unknown dates, irregular cycles, corrections, trimester boundaries and overdue dates.
+- [ ] Phases 5 through 7 must propagate corrections to dependent views, reminders and authorized AI context. Keep actual delivery separate from estimates. Require explicit delivery confirmation before postpartum, even when overdue. Preserve history and flag content for clinical review.
+- [ ] In every phase and Phase 8 localization, personalize Mom and Dad journeys in all supported languages. Use calm everyday language without jargon, alarm or medical certainty. Reuse profile data, minimize required inputs, calculate derived values, reveal advanced options on demand and give each screen a clear primary action. Avoid clutter, excess cards, long forms and complicated navigation.
+- [ ] Preserve the caring companion design with readable type, accessible contrast, comfortable touch targets and consistent spacing. Check friendly loading, empty, offline and error states, retain input on recoverable errors and confirm sensitive or irreversible actions.
+- [ ] Phase 9 final functional and usability gate is pending. Record pass, failure or justified non-applicability for each check above per module in the 30-row inventory, by role and language. Repeat date regressions on both platforms, permission revocation, account switching, device journeys and persistence checks. Separate automated evidence from live results.

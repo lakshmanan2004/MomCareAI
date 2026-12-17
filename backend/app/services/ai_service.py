@@ -65,6 +65,8 @@ class AIService:
                 return None, None
             raise
 
+        if profile.get("actual_delivery_date"):
+            return None, None
         progress = profile.get("pregnancy_progress") or {}
         week = progress.get("pregnancy_week")
         if not isinstance(week, int) or week < 1 or week > 45:

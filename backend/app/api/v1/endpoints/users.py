@@ -1,9 +1,11 @@
 
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from app.core.security import get_authenticated_token, get_current_user, get_deletion_user, require_role
+from app.schemas.pregnancy import DeliveryConfirmation
+from app.services.pregnancy_service import PregnancyService
+from app.core.security import require_role, get_authenticated_token, get_current_user, get_deletion_user, require_role
 from app.schemas.user import (
     UserProfileCreate,
     UserProfileResponse,
@@ -157,3 +159,12 @@ async def dad_dashboard(
         "message": "Welcome to Dad Dashboard",
         "user": current_user,
     }
+
+
+@router.post("/delivery")
+async def confirm_delivery(
+    request: DeliveryConfirmation,
+    utc_offset: int = Query(0, ge=-720, le=840),
+    current_user: dict = Depends(require_role("mom")),
+):
+    return PregnancyService.confirm_delivery(current_user["uid"], request, utc_offset)

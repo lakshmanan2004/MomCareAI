@@ -5,6 +5,7 @@ enum MomDashboardLoadStatus { loading, ready, empty, error }
 class MomPregnancyOverview {
   const MomPregnancyOverview({
     required this.currentWeek,
+    this.extraDays = 0,
     required this.totalWeeks,
     required this.trimesterLabel,
     required this.daysRemaining,
@@ -14,6 +15,7 @@ class MomPregnancyOverview {
   });
 
   final int currentWeek;
+  final int extraDays;
   final int totalWeeks;
   final String trimesterLabel;
   final int daysRemaining;
@@ -21,7 +23,7 @@ class MomPregnancyOverview {
   final bool isSampleData;
   final DateTime? expectedDueDate;
 
-  double get progress => (currentWeek / totalWeeks).clamp(0.0, 1.0);
+  double get progress => ((currentWeek * 7 + extraDays) / (totalWeeks * 7)).clamp(0.0, 1.0);
 }
 
 class MomQuickFeature {

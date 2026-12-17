@@ -158,8 +158,6 @@ class _PregnancySetupStep4ScreenState extends State<PregnancySetupStep4Screen> {
             req,
             partnerEmail: widget.partnerEmail,
           );
-        } on MissingFamilyException {
-          // FamilyCreate currently requires partner_email; user can link partner later.
         } on BackendApiException catch (e) {
           if (!mounted) return;
           setState(() => _validationError = e.message);
@@ -183,6 +181,12 @@ class _PregnancySetupStep4ScreenState extends State<PregnancySetupStep4Screen> {
         controller: _controller,
         clearStack: true,
       );
+    } catch (_) {
+      if (mounted) {
+        setState(() => _validationError = strings.isTamil
+            ? 'மீண்டும் முயற்சிக்கவும்.'
+            : 'We couldn’t finish setup. Your entries are still here. Please try again.');
+      }
     } finally {
       if (mounted) {
         setState(() => _isCompleting = false);

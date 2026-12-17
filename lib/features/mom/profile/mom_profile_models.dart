@@ -1,3 +1,5 @@
+import '../../../core/data/pregnancy_calculations.dart';
+
 enum MomProfileLoadStatus { loading, ready, empty, error }
 
 enum MomAppLanguage { english, tamil }
@@ -92,23 +94,18 @@ class MomPregnancyInfo {
 
   /// Calculates estimated due date from LMP (+280 days / 40 weeks).
   static DateTime dueDateFromLmp(DateTime lmp) {
-    return lmp.add(const Duration(days: 280));
+    return PregnancyCalculations.shift(lmp, 280);
   }
 
   /// Calculates LMP from estimated due date (-280 days).
   static DateTime lmpFromDueDate(DateTime dueDate) {
-    return dueDate.subtract(const Duration(days: 280));
+    return PregnancyCalculations.shift(dueDate, -280);
   }
 
-  /// Current gestational week (1..42) derived from LMP or due date.
   int? currentWeek({DateTime? referenceDate}) {
-    final now = referenceDate ?? DateTime.now();
-    final effectiveLmp =
-        lmpDate ?? (dueDate != null ? lmpFromDueDate(dueDate!) : null);
-    if (effectiveLmp == null) return null;
-    final days = now.difference(effectiveLmp).inDays;
-    if (days < 0) return 1;
-    return ((days ~/ 7) + 1).clamp(1, 42);
+    if (lmpDate == null && dueDate == null) return null;
+    return PregnancyCalculations.calculate(lastMenstrualPeriod: lmpDate,
+      expectedDueDate: dueDate, referenceDate: referenceDate).currentWeek;
   }
 
   String? trimesterLabel({DateTime? referenceDate}) {

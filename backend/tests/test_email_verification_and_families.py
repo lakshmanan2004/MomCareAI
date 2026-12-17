@@ -103,7 +103,7 @@ def test_verified_dad_can_accept_matching_invitation(client, monkeypatch):
     monkeypatch.setattr(
         FamilyRepository,
         "accept_invitation",
-        lambda invitation_id, dad_uid: {
+        lambda invitation_id, dad_uid, email: {
             "family_id": "fam-1",
             "dad_uid": dad_uid,
             "status": "active",
@@ -377,3 +377,32 @@ def test_verification_refresh_detects_stale_vs_fresh_token(client, monkeypatch):
     assert fresh_resp.json()["email_verified"] is True
     assert fresh_resp.json()["token_email_verified"] is True
     assert fresh_resp.json()["token_refreshed"] is True
+
+
+def test_current_invitation_is_scoped_and_stale_actions_fail(client, monkeypatch):
+    _mock_auth_context(monkeypatch, uid="d", email="dad@example.com", role="dad",
+                       token_verified=True, admin_verified=True)
+    def pending(email):
+        assert email == "dad@example.com"
+        return {"invitation_id": "new", "created_by_uid": "m", "family_id": "private"}
+    monkeypatch.setattr(FamilyRepository, "get_pending_invitation_by_email", pending)
+    headers = {"Authorization": "Bearer synthetic"}
+    url = "/api/v1/families/invitations/"
+    result = client.get(url + "current", headers=headers)
+    assert result.status_code == 200
+    assert result.json() == {"invitation_id": "new", "sender": None}
+    for action in ("accept", "reject"):
+        assert client.post(url + action + "?invitation_id=old", headers=headers).status_code == 404
+
+
+def test_solo_family_does_not_invite(client, monkeypatch):
+    _mock_auth_context(monkeypatch, uid="m", email="mom@example.com", role="mom",
+                       token_verified=True, admin_verified=True)
+    monkeypatch.setattr(FamilyRepository, "get_family_by_mom_uid", lambda uid: None)
+    def solo(mom_uid, partner_email, existing_id):
+        assert mom_uid == "m" and not partner_email and not existing_id
+        return {"family_id": "solo", "status": "active"}
+    monkeypatch.setattr(FamilyRepository, "create_family", solo)
+    response = client.post("/api/v1/families/", json={}, headers={"Authorization": "Bearer synthetic"})
+    assert response.status_code == 200
+    assert "invitation" not in response.json()

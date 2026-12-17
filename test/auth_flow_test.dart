@@ -155,6 +155,20 @@ class MockFirebaseAuthGateway implements FirebaseAuthGateway {
 }
 
 class MockBackendAuthApi implements BackendAuthApi {
+  @override
+  Future<void> completePregnancySetup({required String idToken}) async {
+    final current = profile;
+    if (current == null) throw StateError('Missing profile');
+    profile = BackendProfileRecord(
+      uid: current.uid,
+      email: current.email,
+      displayName: current.displayName,
+      role: current.role,
+      pregnancySetupCompleted: true,
+    );
+  }
+
+
   BackendProfileRecord? profile;
   int sendVerificationCalls = 0;
   String deliveryMethod = 'smtp';
@@ -397,6 +411,13 @@ void main() {
 
         final afterPregnancy = await controller.completePregnancySetup();
         expect(afterPregnancy, AuthDestination.momDashboard);
+        final nextLogin = await controller.login(
+          email: 'mom@example.com',
+          password: 'ValidPassword1',
+          selectedRole: AuthPortalRole.mom,
+          rememberMe: true,
+        );
+        expect(nextLogin, AuthDestination.momDashboard);
       },
     );
 

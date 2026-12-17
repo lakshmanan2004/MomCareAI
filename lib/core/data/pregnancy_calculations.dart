@@ -10,9 +10,10 @@ class CalculatedPregnancyStats {
     required this.babySizeComparison,
   });
 
-  final DateTime lastMenstrualPeriod;
+  final DateTime? lastMenstrualPeriod;
   final DateTime expectedDueDate;
   final int gestationalDays;
+  double get progress => (gestationalDays / 280).clamp(0.0, 1.0);
   final int currentWeek;
   final int dayInWeek;
   final int daysRemaining;
@@ -24,28 +25,34 @@ class CalculatedPregnancyStats {
 class PregnancyCalculations {
   PregnancyCalculations._();
 
-  static DateTime _toLocalDateOnly(DateTime dt) {
-    final local = dt.isUtc ? dt.toLocal() : dt;
-    return DateTime(local.year, local.month, local.day);
-  }
+  // Treat picker and ISO date components as civil dates, never instants.
+  static DateTime shift(DateTime value, int days) =>
+      DateTime(value.year, value.month, value.day + days);
+
+  static DateTime _calendar(DateTime d) => DateTime.utc(d.year, d.month, d.day);
 
   static CalculatedPregnancyStats calculate({
-    required DateTime lastMenstrualPeriod,
+    DateTime? lastMenstrualPeriod,
     DateTime? expectedDueDate,
     DateTime? referenceDate,
   }) {
-    final lmp = _toLocalDateOnly(lastMenstrualPeriod);
-    final edd = _toLocalDateOnly(
-      expectedDueDate ?? lmp.add(const Duration(days: 280)),
-    );
-    final today = _toLocalDateOnly(referenceDate ?? DateTime.now());
-
-    final rawDays = today.difference(lmp).inDays;
-    final gestationalDays = rawDays < 0 ? 0 : rawDays;
-    final currentWeek = (gestationalDays ~/ 7).clamp(0, 42);
+    if (lastMenstrualPeriod == null && expectedDueDate == null) {
+      throw ArgumentError('Please choose a date.');
+    }
+    final edd = expectedDueDate ?? shift(lastMenstrualPeriod!, 280);
+    final lmp = lastMenstrualPeriod;
+    final today = _calendar(referenceDate ?? DateTime.now());
+    final rawRemaining = _calendar(edd).difference(today).inDays;
+    if (rawRemaining > 280 ||
+        (lmp != null &&
+            (_calendar(lmp).isAfter(today) ||
+                _calendar(lmp).isAfter(_calendar(edd))))) {
+      throw ArgumentError('Please check your dates.');
+    }
+    final gestationalDays = 280 - rawRemaining;
+    final currentWeek = gestationalDays ~/ 7;
     final dayInWeek = gestationalDays % 7;
 
-    final rawRemaining = edd.difference(today).inDays;
     final daysRemaining = rawRemaining < 0 ? 0 : rawRemaining;
 
     final String trimesterLabel;

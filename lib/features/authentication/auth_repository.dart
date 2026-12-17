@@ -53,6 +53,7 @@ class AuthRepository {
         displayName:
             profile?.displayName ?? tokens.displayName ?? saved.displayName,
         profileCompleted: profile != null || saved.profileCompleted,
+        pregnancySetupCompleted: saved.pregnancySetupCompleted || profile?.pregnancySetupCompleted == true,
       );
       await _tokenStorage.saveSession(updatedSession);
 
@@ -110,7 +111,7 @@ class AuthRepository {
       displayName: profile?.displayName ?? tokens.displayName,
       profileCompleted: profile != null,
       pregnancySetupCompleted:
-          profile != null && resolvedRole == AuthPortalRole.dad,
+          profile != null && (resolvedRole == AuthPortalRole.dad || profile.pregnancySetupCompleted),
     );
     await _tokenStorage.saveSession(session);
 
@@ -327,7 +328,17 @@ class AuthRepository {
 
   Future<AuthUser> markPregnancySetupCompleted() async {
     final session = await _requireActiveSession();
-    final updatedSession = session.copyWith(pregnancySetupCompleted: true);
+    final token = await getValidIdToken();
+    final before = await _requireActiveSession();
+    if (before.uid != session.uid || before.idToken != token) {
+      throw StateError('Account changed');
+    }
+    await _backendApi.completePregnancySetup(idToken: token);
+    final active = await _requireActiveSession();
+    if (active.uid != session.uid || active.idToken != token) {
+      throw StateError('Account changed');
+    }
+    final updatedSession = active.copyWith(pregnancySetupCompleted: true);
     await _tokenStorage.saveSession(updatedSession);
 
     return AuthUser(

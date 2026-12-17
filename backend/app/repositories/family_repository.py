@@ -49,213 +49,159 @@ class FamilyRepository:
         return None
 
     @staticmethod
-    def create_family(mom_uid: str, partner_email: str):
+    def create_family(mom_uid: str, partner_email: str, existing_id=None):
         db = get_firestore_client()
+        family_ref = db.collection("families").document(existing_id)
+        invitations = db.collection("family_invitations")
+        invite = invitations.document()
+        mom = db.collection("users").document(mom_uid)
+        email = partner_email.lower().strip()
 
-        family_ref = db.collection(
-            FamilyRepository.FAMILY_COLLECTION
-        ).document()
+        @firestore.transactional
+        def create(tx):
+            profile = mom.get(transaction=tx).to_dict() or {}
+            if profile.get("role") != "mom" or profile.get("family_id") not in (None, existing_id):
+                return None
+            now = datetime.now(timezone.utc)
+            family = {
+                "mom_uid": mom_uid, "owner_uid": mom_uid, "dad_uid": None,
+                "mom_account_status": "active", "dad_account_status": "not_linked",
+                "ownership_transferred_at": None, "status": "active", "created_at": now,
+            }
+            if existing_id:
+                family = family_ref.get(transaction=tx).to_dict() or {}
+                if (family.get("mom_uid") != mom_uid or family.get("owner_uid", mom_uid) != mom_uid
+                        or family.get("mom_account_status", "active") != "active"
+                        or family.get("status") not in ("active", "pending")):
+                    return None
+                if email and family.get("dad_uid"):
+                    return None
+            expired = {}
+            if email:
+                for field, value in (("family_id", family_ref.id), ("partner_email", email)):
+                    query = invitations.where(field, "==", value).where("status", "==", "pending")
+                    for doc in query.stream(transaction=tx):
+                        if not FamilyRepository._expired(doc.to_dict(), now):
+                            return None
+                        expired[doc.id] = doc.reference
+                for ref in expired.values():
+                    tx.update(ref, {"status": "expired", "expired_at": now})
+                tx.create(invite, {
+                    "family_id": family_ref.id, "partner_email": email,
+                    "status": "pending", "created_at": now,
+                    "expires_at": now + timedelta(days=7), "created_by_uid": mom_uid,
+                })
+            # Mom can use her own profile independently of Dad's invitation.
+            if existing_id:
+                tx.update(family_ref, {"status": "active"})
+            else:
+                tx.create(family_ref, family)
+            tx.update(mom, {"family_id": family_ref.id, "updated_at": now})
+            return {**family, "family_id": family_ref.id, "status": "active",
+                    "invitation_id": invite.id if email else None}
 
-        invitation_ref = db.collection(
-            FamilyRepository.INVITATION_COLLECTION
-        ).document()
+        return create(db.transaction())
 
-        now = datetime.now(timezone.utc)
-
-        
-        family_data = {
-            "mom_uid": mom_uid,
-            "dad_uid": None,
-            "owner_uid": mom_uid,
-            "mom_account_status": "active",
-            "dad_account_status": "not_linked",
-            "ownership_transferred_at": None,
-            "status": "pending",
-            "created_at": now,
-        }
-
-
-        invitation_data = {
-            "family_id": family_ref.id,
-            "partner_email": partner_email.lower().strip(),
-            "status": "pending",
-            "created_at": now,
-            "expires_at": now + timedelta(days=7),
-            "created_by_uid": mom_uid,
-        }
-
-        batch = db.batch()
-        batch.set(family_ref, family_data)
-        batch.set(invitation_ref, invitation_data)
-        batch.commit()
-
-        
-        return {
-            "family_id": family_ref.id,
-            "invitation_id": invitation_ref.id,
-            "mom_uid": mom_uid,
-            "dad_uid": None,
-            "owner_uid": mom_uid,
-            "mom_account_status": "active",
-            "dad_account_status": "not_linked",
-            "ownership_transferred_at": None,
-            "status": "pending",
-            "created_at": now,
-        }
-
+    @staticmethod
+    def _expired(data, now):
+        expiry = data.get("expires_at")
+        if not expiry and data.get("created_at"):
+            expiry = data["created_at"] + timedelta(days=7)
+        return not expiry or expiry <= now
 
     @staticmethod
     def get_pending_invitation_by_email(email: str):
+        return FamilyRepository._pending("partner_email", email.lower().strip())
+
+    @staticmethod
+    def get_pending_invitation_by_mom(uid):
+        return FamilyRepository._pending("created_by_uid", uid)
+
+    @staticmethod
+    def _pending(field, value):
         db = get_firestore_client()
-
-        invitations = (
-            db.collection(FamilyRepository.INVITATION_COLLECTION)
-            .where("partner_email", "==", email.lower().strip())
-            .where("status", "==", "pending")
-            .limit(1)
-            .stream()
-        )
-
-        for invitation in invitations:
-            data = invitation.to_dict()
-            expires_at = data.get("expires_at")
-            if expires_at and expires_at <= datetime.now(timezone.utc):
-                invitation.reference.update({
-                    "status": "expired",
-                    "expired_at": datetime.now(timezone.utc),
-                })
-                continue
-            return {
-                "invitation_id": invitation.id,
-                **data,
-            }
-
+        query = (db.collection("family_invitations")
+                 .where(field, "==", value)
+                 .where("status", "==", "pending"))
+        for doc in query.stream():
+            data = doc.to_dict()
+            if not FamilyRepository._expired(data, datetime.now(timezone.utc)):
+                return {**data, "invitation_id": doc.id}
         return None
 
     @staticmethod
-    def reject_pending_invitation(email: str, dad_uid: str):
-        db = get_firestore_client()
+    def reject_pending_invitation(email: str, dad_uid: str, invitation_id=None):
         invitation = FamilyRepository.get_pending_invitation_by_email(email)
-        if not invitation:
-            return None
-        invitation_ref = db.collection(
-            FamilyRepository.INVITATION_COLLECTION
-        ).document(invitation["invitation_id"])
-        latest = invitation_ref.get()
-        if not latest.exists:
-            return None
-        data = latest.to_dict()
-        if data.get("status") != "pending" or data.get("partner_email", "").lower() != email.lower():
-            return None
-        now = datetime.now(timezone.utc)
-        invitation_ref.update({
-            "status": "rejected",
-            "rejected_by": dad_uid,
-            "rejected_at": now,
-        })
-        return {"invitation_id": invitation["invitation_id"], "status": "rejected"}
-
+        if invitation and (not invitation_id or invitation_id == invitation["invitation_id"]):
+            return FamilyRepository._respond(invitation["invitation_id"], dad_uid, email, False)
 
     @staticmethod
-    def accept_invitation(invitation_id: str, dad_uid: str):
+    def accept_invitation(invitation_id: str, dad_uid: str, email: str):
+        return FamilyRepository._respond(invitation_id, dad_uid, email, True)
+
+    @staticmethod
+    def _respond(invitation_id, dad_uid, email, accept):
         db = get_firestore_client()
+        invite = db.collection("family_invitations").document(invitation_id)
 
-        invitation_ref = (
-            db.collection(FamilyRepository.INVITATION_COLLECTION)
-            .document(invitation_id)
-        )
+        @firestore.transactional
+        def respond(tx):
+            data = invite.get(transaction=tx).to_dict() or {}
+            if data.get("status") != "pending" or data.get("partner_email") != email.lower().strip():
+                return None
+            now = datetime.now(timezone.utc)
+            if FamilyRepository._expired(data, now):
+                tx.update(invite, {"status": "expired", "expired_at": now})
+                return None
+            if not accept:
+                tx.update(invite, {"status": "rejected", "rejected_by": dad_uid, "rejected_at": now})
+                return {"invitation_id": invitation_id, "status": "rejected"}
+            fid = data["family_id"]
+            ref = db.collection("families").document(fid)
+            family = ref.get(transaction=tx).to_dict() or {}
+            dad = db.collection("users").document(dad_uid)
+            profile = dad.get(transaction=tx).to_dict() or {}
+            mom = family.get("mom_uid")
+            if (not mom or mom != data.get("created_by_uid") or family.get("dad_uid")
+                    or family.get("owner_uid", mom) != mom or family.get("status") not in ("active", "pending")
+                    or family.get("mom_account_status", "active") != "active"
+                    or profile.get("role") != "dad" or profile.get("family_id")):
+                return None
+            changes = {"dad_uid": dad_uid, "owner_uid": mom, "mom_account_status": "active",
+                       "dad_account_status": "active", "ownership_transferred_at": None,
+                       "status": "active", "updated_at": now}
+            tx.update(ref, changes)
+            tx.update(invite, {"status": "accepted", "accepted_by": dad_uid, "accepted_at": now})
+            tx.update(dad, {"family_id": fid, "updated_at": now})
+            tx.update(db.collection("users").document(mom), {"family_id": fid})
+            return {"family_id": fid, "mom_uid": mom, **changes}
 
-        invitation_doc = invitation_ref.get()
+        return respond(db.transaction())
 
-        if not invitation_doc.exists:
-            return None
+    @staticmethod
+    def unlink(family_id, uid):
+        db = get_firestore_client()
+        ref = db.collection("families").document(family_id)
 
-        invitation = invitation_doc.to_dict()
+        @firestore.transactional
+        def detach(tx):
+            family = ref.get(transaction=tx).to_dict() or {}
+            mom, dad = family.get("mom_uid"), family.get("dad_uid")
+            if (not mom or not dad or uid not in (mom, dad) or family.get("status") != "active"
+                    or family.get("owner_uid", mom) != mom
+                    or family.get("mom_account_status", "active") != "active"
+                    or family.get("dad_account_status", "active") != "active"):
+                return False
+            user = db.collection("users").document(dad)
+            if (user.get(transaction=tx).to_dict() or {}).get("family_id") != family_id:
+                return False
+            now = datetime.now(timezone.utc)
+            tx.update(ref, {"dad_uid": None, "dad_account_status": "not_linked", "updated_at": now})
+            tx.update(user, {"family_id": None, "updated_at": now})
+            tx.delete(db.collection("family_sharing").document(family_id))
+            return True
 
-        if invitation.get("status") != "pending":
-            return None
-
-        family_id = invitation.get("family_id")
-
-        family_ref = (
-            db.collection(FamilyRepository.FAMILY_COLLECTION)
-            .document(family_id)
-        )
-
-        family_doc = family_ref.get()
-
-        if not family_doc.exists:
-            return None
-
-        family = family_doc.to_dict()
-
-        if family.get("dad_uid") is not None:
-            return None
-
-        if family.get("status") != "pending":
-            return None
-
-        if family.get("mom_account_status", "active") != "active":
-            return None
-
-        now = datetime.now(timezone.utc)
-
-        batch = db.batch()
-
-        
-        batch.update(
-            family_ref,
-            {
-                "dad_uid": dad_uid,
-                "owner_uid": family.get("owner_uid", family.get("mom_uid")),
-                "mom_account_status": family.get(
-                    "mom_account_status", "active"
-                ),
-                "dad_account_status": "active",
-                "ownership_transferred_at": family.get(
-                    "ownership_transferred_at"
-                ),
-                "status": "active",
-                "updated_at": now,
-            },
-        )
-
-
-        batch.update(
-            invitation_ref,
-            {
-                "status": "accepted",
-                "accepted_by": dad_uid,
-                "accepted_at": now,
-            },
-        )
-
-        dad_ref = db.collection("users").document(dad_uid)
-
-        batch.update(
-            dad_ref,
-            {
-                "family_id": family_id,
-                "updated_at": now,
-            },
-        )
-
-        batch.commit()
-
-        return {
-            "family_id": family_id,
-            "mom_uid": family.get("mom_uid"),
-            "dad_uid": dad_uid,
-            "owner_uid": family.get("owner_uid", family.get("mom_uid")),
-            "mom_account_status": family.get(
-            "mom_account_status", "active"
-            ),
-            "dad_account_status": "active",
-            "ownership_transferred_at": family.get(
-                "ownership_transferred_at"
-            ),
-            "status": "active"
-          }
+        return detach(db.transaction())
 
     @staticmethod
     def get_family(family_id: str):

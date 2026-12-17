@@ -1,5 +1,5 @@
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from google.cloud import firestore
 
@@ -57,7 +57,9 @@ class PregnancyRepository:
         def create_if_not_exists(transaction):
             snapshot = profile_ref.get(transaction=transaction)
 
-            if snapshot.exists:
+            family = db.collection("families").document(family_id).get(transaction=transaction).to_dict()
+            owner = db.collection("users").document(family["mom_uid"]).get(transaction=transaction).to_dict()
+            if not owner or owner.get("actual_delivery_date") or snapshot.exists:
                 return False
 
             transaction.create(profile_ref, firestore_data)
@@ -85,6 +87,49 @@ class PregnancyRepository:
             .document(family_id)
         )
 
-        profile_ref.update(update_data)
+        @firestore.transactional
+        def save(tx):
+            existing = profile_ref.get(transaction=tx).to_dict()
+            if not existing or existing.get("actual_delivery_date"):
+                return False
+            tx.update(profile_ref, update_data)
+            return True
+
+        if not save(db.transaction()):
+            return None
 
         return PregnancyRepository.get_profile(family_id)
+
+
+    @staticmethod
+    def confirm_delivery(uid, delivered):
+        db = get_firestore_client()
+        user = db.collection("users").document(uid)
+
+        @firestore.transactional
+        def confirm(tx):
+            profile = user.get(transaction=tx).to_dict() or {}
+            if profile.get("role") != "mom" or profile.get("deletion_status", "active") != "active":
+                return False
+            if profile.get("actual_delivery_date"):
+                return profile["actual_delivery_date"] == delivered.isoformat()
+            fid = profile.get("family_id")
+            changes = {"actual_delivery_date": delivered.isoformat(), "updated_at": datetime.now(timezone.utc)}
+            if fid:
+                family = db.collection("families").document(fid).get(transaction=tx).to_dict() or {}
+                if (family.get("mom_uid") != uid or family.get("owner_uid", uid) != uid
+                        or family.get("mom_account_status", "active") != "active"):
+                    return False
+                ref = db.collection(PregnancyRepository.COLLECTION).document(fid)
+                pregnancy = ref.get(transaction=tx).to_dict()
+                if pregnancy:
+                    lmp = pregnancy.get("last_menstrual_period")
+                    due = pregnancy.get("expected_due_date")
+                    if ((lmp and delivered < date.fromisoformat(lmp))
+                            or (due and (date.fromisoformat(due) - delivered).days > 280)):
+                        return False
+                    tx.update(ref, changes)
+            tx.update(user, {**changes, "pregnancy_setup_completed": True})
+            return True
+
+        return confirm(db.transaction())

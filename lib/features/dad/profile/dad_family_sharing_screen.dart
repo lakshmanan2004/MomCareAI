@@ -1,3 +1,5 @@
+import '../../authentication/auth_controller.dart';
+import '../../mom/family/connected_family_view.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -103,6 +105,9 @@ class _DadFamilySharingScreenState extends State<DadFamilySharingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (AuthController.instance.isAuthenticated) {
+      return const ConnectedFamilyView(dad: true);
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = DadDashboardPalette.fromBrightness(isDark);
 

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.core.security import require_role
 from app.schemas.pregnancy import (
@@ -19,6 +19,7 @@ router = APIRouter(
 async def create_pregnancy_profile(
     family_id: str,
     request: PregnancyProfileCreate,
+    utc_offset: int = Query(0, ge=-720, le=840),
     current_user: dict = Depends(require_role("mom")),
 ):
     return {
@@ -28,6 +29,7 @@ async def create_pregnancy_profile(
             family_id,
             current_user,
             request,
+            offset=utc_offset,
         ),
     }
 
@@ -38,6 +40,7 @@ async def create_pregnancy_profile(
 )
 async def get_pregnancy_profile(
     family_id: str,
+    utc_offset: int = Query(0, ge=-720, le=840),
     current_user: dict = Depends(
         require_role("mom", "dad")
     ),
@@ -47,6 +50,7 @@ async def get_pregnancy_profile(
         "profile": PregnancyService.get_profile(
             family_id,
             current_user,
+            offset=utc_offset,
         ),
     }
 
@@ -55,6 +59,7 @@ async def get_pregnancy_profile(
 async def update_pregnancy_profile(
     family_id: str,
     request: PregnancyProfileUpdate,
+    utc_offset: int = Query(0, ge=-720, le=840),
     current_user: dict = Depends(require_role("mom")),
 ):
     return {
@@ -64,5 +69,6 @@ async def update_pregnancy_profile(
             family_id,
             current_user,
             request,
+            offset=utc_offset,
         ),
     }
