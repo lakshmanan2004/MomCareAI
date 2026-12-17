@@ -1,3 +1,7 @@
+import 'care_sync.dart';
+import '../../features/mom/health/appointment_repository.dart';
+import '../../features/mom/health/health_tracking_store.dart';
+
 import 'package:flutter/foundation.dart';
 
 import '../security/account_session_cleanup.dart';
@@ -15,6 +19,7 @@ class FamilyContextStore extends ChangeNotifier {
     FamilyDataRepository? familyRepository,
     PregnancyDataRepository? pregnancyRepository,
     SharingDataRepository? sharingRepository,
+    this.dashboardApi,
   }) : _userRepository = userRepository ?? BackendUserProfileDataRepository(),
        _familyRepository = familyRepository ?? BackendFamilyDataRepository(),
        _pregnancyRepository =
@@ -24,7 +29,7 @@ class FamilyContextStore extends ChangeNotifier {
   static final FamilyContextStore shared = _createShared();
 
   static FamilyContextStore _createShared() {
-    final store = FamilyContextStore();
+    final store = FamilyContextStore(dashboardApi: AuthenticatedApiClient());
     AccountSessionCleanup.register(store, store.reset);
     return store;
   }
@@ -33,6 +38,67 @@ class FamilyContextStore extends ChangeNotifier {
   final FamilyDataRepository _familyRepository;
   final PregnancyDataRepository _pregnancyRepository;
   final SharingDataRepository _sharingRepository;
+
+  final AuthenticatedApiClient? dashboardApi;
+  List<Map<String, dynamic>> _tasks = const [];
+  List<Map<String, dynamic>> get tasks => _tasks;
+  List<Map<String, dynamic>> _notifications = const [];
+  List<Map<String, dynamic>> get notifications => _notifications;
+  Map<String, dynamic> _preferences = const {};
+  Map<String, dynamic> get notificationPreferences => _preferences;
+  AppointmentItem? _sharedVisit;
+  AppointmentItem? get sharedVisit => _sharedVisit;
+  List<Map<String, dynamic>> _recentVitals = const [];
+  List<Map<String, dynamic>> get recentVitals => _recentVitals;
+
+  Future<void> _loadSummary(UserProfileModel profile, int generation) async {
+    final appointments = AppointmentRepository.shared;
+    final health = LocalHealthTrackingStore.instance;
+    final revision = appointments.startRead();
+    final healthGeneration = health.accountGeneration;
+    final data = await dashboardApi!.getJson(
+      '/users/${profile.role}/dashboard',
+      queryParameters: {
+        'utc_offset': DateTime.now().timeZoneOffset.inMinutes.toString(),
+      },
+    );
+    _checkAccount(generation);
+    if (data['uid'] != profile.uid || data['role'] != profile.role) {
+      throw StateError('Account changed');
+    }
+    _tasks = (data['tasks'] as List).cast<Map<String, dynamic>>();
+    _notifications = (data['notifications'] as List)
+        .cast<Map<String, dynamic>>();
+    _preferences = data['preferences'] as Map<String, dynamic>;
+    final mom = profile.role == 'mom';
+    final pregnancy = data['pregnancy'];
+    _isPregnancySharedWithDad =
+        mom || _sharingPermissions?.pregnancyProfile == true;
+    _pregnancyProfile = !_isPregnancySharedWithDad || pregnancy == null
+        ? null
+        : PregnancyProfileModel.fromJson(pregnancy as Map<String, dynamic>);
+    _recentVitals = mom
+        ? (data['latest_vitals'] as List).cast<Map<String, dynamic>>()
+        : const [];
+    if (mom) {
+      await CareSync.instance.load(
+        profile.uid,
+        profile.actualDeliveryDate,
+        _pregnancyProfile?.expectedDueDate,
+      );
+      _checkAccount(generation);
+      appointments.apply(
+        revision,
+        healthGeneration,
+        data['appointments'] as List,
+      );
+    } else if (_sharingPermissions?.appointments == true &&
+        data['next_appointment'] != null) {
+      _sharedVisit = AppointmentItem.fromJson(
+        data['next_appointment'] as Map<String, dynamic>,
+      );
+    }
+  }
 
   bool _isLoading = false;
   bool _hasLoaded = false;
@@ -56,6 +122,26 @@ class FamilyContextStore extends ChangeNotifier {
   bool get hasFamily =>
       _userProfile?.familyId != null && _userProfile!.familyId!.isNotEmpty;
 
+  Future<void> confirmDelivery(DateTime day) async {
+    final generation = _accountGeneration;
+    final profile = _userProfile;
+    if (profile?.role != 'mom') throw StateError('Mom account required');
+    await AuthenticatedApiClient().postJson(
+      '/users/delivery?utc_offset=${DateTime.now().timeZoneOffset.inMinutes}',
+      body: {
+        'actual_delivery_date': day.toIso8601String().split('T').first,
+        'confirmed': true,
+      },
+    );
+    _checkAccount(generation);
+    reset();
+    await loadAll(forceRefresh: true);
+    if (_userProfile?.uid != profile!.uid ||
+        _userProfile?.actualDeliveryDate == null) {
+      throw StateError('Please refresh your profile.');
+    }
+  }
+
   Future<void> loadAll({bool forceRefresh = false}) {
     if (_inFlightLoad != null) {
       return _inFlightLoad!;
@@ -71,6 +157,11 @@ class FamilyContextStore extends ChangeNotifier {
   }
 
   Future<void> _performLoad(int requestGeneration) async {
+    _sharedVisit = null;
+    _tasks = const [];
+    _notifications = const [];
+    _preferences = const {};
+    _recentVitals = const [];
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -86,6 +177,10 @@ class FamilyContextStore extends ChangeNotifier {
         _pregnancyProfile = null;
         _sharingPermissions = null;
         _isPregnancySharedWithDad = profile?.role != 'dad';
+        if (dashboardApi != null && profile != null) {
+          await _loadSummary(profile, requestGeneration);
+          if (requestGeneration != _accountGeneration) return;
+        }
         _hasLoaded = true;
         return;
       }
@@ -96,11 +191,22 @@ class FamilyContextStore extends ChangeNotifier {
       final permissions = await _sharingRepository.fetchSharing(familyId);
       if (requestGeneration != _accountGeneration) return;
       _sharingPermissions = permissions;
+      if (dashboardApi != null && profile != null) {
+        if (profile.role == 'dad' && !permissions.healthRecords) {
+          notifyListeners();
+        }
+        await _loadSummary(profile, requestGeneration);
+        if (requestGeneration != _accountGeneration) return;
+        _hasLoaded = true;
+        return;
+      }
 
       try {
         final pregnancy = await _pregnancyRepository.fetchPregnancy(familyId);
         if (requestGeneration != _accountGeneration) return;
-        _pregnancyProfile = pregnancy;
+        _pregnancyProfile = pregnancy?.actualDeliveryDate == null
+            ? pregnancy
+            : null;
         _isPregnancySharedWithDad = true;
       } on BackendApiException catch (e) {
         if (requestGeneration != _accountGeneration) return;
@@ -206,6 +312,7 @@ class FamilyContextStore extends ChangeNotifier {
         : await _pregnancyRepository.updatePregnancy(
             familyId,
             PregnancyUpdateRequest(
+              localExtras: request.localExtras,
               lastMenstrualPeriod: request.lastMenstrualPeriod,
               expectedDueDate: request.expectedDueDate,
               babyNickname: request.babyNickname,
@@ -236,6 +343,11 @@ class FamilyContextStore extends ChangeNotifier {
 
   void reset() {
     _accountGeneration++;
+    _sharedVisit = null;
+    _tasks = const [];
+    _notifications = const [];
+    _preferences = const {};
+    _recentVitals = const [];
     _isLoading = false;
     _hasLoaded = false;
     _errorMessage = null;

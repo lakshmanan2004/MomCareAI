@@ -1,3 +1,6 @@
+import '../../mom/health/private_pdf.dart';
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/data/family_context_store.dart';
@@ -24,8 +27,48 @@ class DadSharedHealthRecordsView extends StatefulWidget {
       _DadSharedHealthRecordsViewState();
 }
 
-class _DadSharedHealthRecordsViewState
-    extends State<DadSharedHealthRecordsView> {
+class _DadSharedHealthRecordsViewState extends State<DadSharedHealthRecordsView>
+    with WidgetsBindingObserver {
+  int _accessGeneration = 0;
+  DialogRoute<void>? _preview;
+  Timer? _refresh;
+  bool _background = false;
+
+  void _clearSensitiveState() {
+    _accessGeneration++;
+    _recordsFuture = null;
+    _loadedKey = null;
+    final preview = _preview;
+    _preview = null;
+    if (preview != null && preview.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (preview.isActive) preview.navigator?.removeRoute(preview);
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      _background = true;
+      setState(_clearSensitiveState);
+    } else {
+      _resume();
+    }
+  }
+
+  Future<void> _resume() async {
+    final store = widget.familyContextStore;
+    await store.loadAll(forceRefresh: true);
+    if (!mounted ||
+        store != widget.familyContextStore ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    _background = false;
+    _onStoreChanged();
+  }
+
   late final HealthRecordRepository _repository =
       widget.repository ?? BackendHealthRecordRepository();
   Future<List<MedicalRecordItem>>? _recordsFuture;
@@ -33,7 +76,9 @@ class _DadSharedHealthRecordsViewState
 
   bool get _canRead {
     final store = widget.familyContextStore;
-    return store.hasLoaded &&
+    return !_background &&
+        store.errorMessage == null &&
+        store.hasLoaded &&
         store.userProfile?.role == 'dad' &&
         store.hasFamily &&
         store.sharingPermissions?.healthRecords == true;
@@ -47,6 +92,16 @@ class _DadSharedHealthRecordsViewState
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (widget.repository == null) {
+      _refresh = Timer.periodic(const Duration(seconds: 30), (_) {
+        if (!_background &&
+            mounted &&
+            (ModalRoute.of(context)?.isCurrent == true || _preview != null)) {
+          widget.familyContextStore.loadAll(forceRefresh: true);
+        }
+      });
+    }
     widget.familyContextStore.addListener(_onStoreChanged);
     _syncRecordsFuture();
   }
@@ -57,8 +112,7 @@ class _DadSharedHealthRecordsViewState
     if (oldWidget.familyContextStore != widget.familyContextStore) {
       oldWidget.familyContextStore.removeListener(_onStoreChanged);
       widget.familyContextStore.addListener(_onStoreChanged);
-      _loadedKey = null;
-      _recordsFuture = null;
+      _clearSensitiveState();
     }
     _syncRecordsFuture();
   }
@@ -66,6 +120,9 @@ class _DadSharedHealthRecordsViewState
   @override
   void dispose() {
     widget.familyContextStore.removeListener(_onStoreChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    _refresh?.cancel();
+    _clearSensitiveState();
     super.dispose();
   }
 
@@ -77,11 +134,11 @@ class _DadSharedHealthRecordsViewState
 
   void _syncRecordsFuture() {
     if (!_canRead) {
-      _recordsFuture = null;
-      _loadedKey = null;
+      _clearSensitiveState();
       return;
     }
     final key = _accountKey;
+    if (_loadedKey != null && _loadedKey != key) _clearSensitiveState();
     if (_loadedKey != key || _recordsFuture == null) {
       _loadedKey = key;
       _recordsFuture = _repository.fetchRecords();
@@ -95,7 +152,7 @@ class _DadSharedHealthRecordsViewState
     );
     final store = widget.familyContextStore;
 
-    if (store.isLoading && !store.hasLoaded) {
+    if (_background || (store.isLoading && !store.hasLoaded)) {
       return const Center(child: CircularProgressIndicator());
     }
     if (store.errorMessage != null) {
@@ -216,18 +273,25 @@ class _DadSharedHealthRecordsViewState
     MedicalRecordItem record,
     RecordAttachment attachment,
   ) async {
+    if (!_canRead || _preview != null) return;
+    final generation = ++_accessGeneration;
+    final key = _accountKey;
     try {
       final bytes = await _repository.downloadAttachment(record.id);
-      if (!context.mounted) return;
-      await showDialog<void>(
+      if (!context.mounted ||
+          !_canRead ||
+          key != _accountKey ||
+          generation != _accessGeneration) {
+        bytes.fillRange(0, bytes.length, 0);
+        return;
+      }
+      final dialog = DialogRoute<void>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(attachment.fileName),
           content: attachment.isImage
               ? Image.memory(bytes, fit: BoxFit.contain)
-              : Text(
-                  'Securely retrieved ${bytes.length} bytes for this shared file.',
-                ),
+              : PrivatePdf(bytes),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
@@ -236,8 +300,18 @@ class _DadSharedHealthRecordsViewState
           ],
         ),
       );
+      _preview = dialog;
+      try {
+        await Navigator.of(context, rootNavigator: true).push(dialog);
+        await dialog.completed;
+      } finally {
+        if (_preview == dialog) _preview = null;
+        if (attachment.isImage) await MemoryImage(bytes).evict();
+        bytes.fillRange(0, bytes.length, 0);
+      }
     } catch (_) {
-      if (!context.mounted) return;
+      if (!context.mounted || generation != _accessGeneration) return;
+      widget.familyContextStore.loadAll(forceRefresh: true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('The shared attachment could not be opened.'),

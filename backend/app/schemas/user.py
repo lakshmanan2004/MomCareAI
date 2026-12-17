@@ -142,6 +142,7 @@ class UserProfileUpdate(_ProfileFieldsMixin):
 
 
 class UserProfileResponse(BaseModel):
+    has_profile_photo: bool = False
     actual_delivery_date: date | None = None
     pregnancy_setup_completed: bool = False
     uid: str

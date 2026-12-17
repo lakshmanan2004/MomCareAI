@@ -1,4 +1,7 @@
-import 'dart:io';
+import 'dart:ui' as ui;
+
+import '../../../core/network/authenticated_api_client.dart';
+import '../../authentication/auth_controller.dart';
 
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,8 +16,7 @@ String memoryCategoryLabel(MemoryCategory category, bool isTamil) {
   return switch (category) {
     MemoryCategory.pregnancyMilestone =>
       isTamil ? 'கர்ப்பகால மைல்கல்' : 'Pregnancy Milestone',
-    MemoryCategory.babyMovement =>
-      isTamil ? 'குழந்தை அசைவு' : 'Baby Movement',
+    MemoryCategory.babyMovement => isTamil ? 'குழந்தை அசைவு' : 'Baby Movement',
     MemoryCategory.doctorVisit =>
       isTamil ? 'மருத்துவர் சந்திப்பு' : 'Doctor Visit',
     MemoryCategory.specialMoment =>
@@ -75,16 +77,13 @@ class _PregnancyMemoriesScreenState extends State<PregnancyMemoriesScreen> {
       if (query.isEmpty) return true;
       return m.title.toLowerCase().contains(query) ||
           m.description.toLowerCase().contains(query);
-    }).toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
+    }).toList()..sort((a, b) => b.date.compareTo(a.date));
     return list;
   }
 
   void _openAddMemory() {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => const AddEditMemoryScreen(),
-      ),
+      MaterialPageRoute<void>(builder: (_) => const AddEditMemoryScreen()),
     );
   }
 
@@ -196,7 +195,7 @@ class _PregnancyMemoriesScreenState extends State<PregnancyMemoriesScreen> {
                                     const SizedBox(height: 2),
                                     Text(
                                       all.isEmpty
-                                          ? 'Capture special moments locally in this session'
+                                          ? 'Add a photo or write about a special moment'
                                           : 'Latest: ${all.first.title} (${formatRecordDate(all.first.date)})',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -224,11 +223,15 @@ class _PregnancyMemoriesScreenState extends State<PregnancyMemoriesScreen> {
                             isDense: true,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(18),
-                              borderSide: BorderSide(color: palette.glassBorder),
+                              borderSide: BorderSide(
+                                color: palette.glassBorder,
+                              ),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(18),
-                              borderSide: BorderSide(color: palette.glassBorder),
+                              borderSide: BorderSide(
+                                color: palette.glassBorder,
+                              ),
                             ),
                           ),
                         ),
@@ -245,8 +248,9 @@ class _PregnancyMemoriesScreenState extends State<PregnancyMemoriesScreen> {
                                   selected: _selectedCategory == null,
                                   onSelected: (_) =>
                                       setState(() => _selectedCategory = null),
-                                  selectedColor: palette.accentColor
-                                      .withValues(alpha: 0.18),
+                                  selectedColor: palette.accentColor.withValues(
+                                    alpha: 0.18,
+                                  ),
                                 ),
                               ),
                               ...MemoryCategory.values.map((cat) {
@@ -259,8 +263,9 @@ class _PregnancyMemoriesScreenState extends State<PregnancyMemoriesScreen> {
                                     ),
                                     selected: selected,
                                     onSelected: (_) => setState(
-                                      () => _selectedCategory =
-                                          selected ? null : cat,
+                                      () => _selectedCategory = selected
+                                          ? null
+                                          : cat,
                                     ),
                                     selectedColor: palette.accentColor
                                         .withValues(alpha: 0.18),
@@ -360,15 +365,15 @@ class _PregnancyMemoriesScreenState extends State<PregnancyMemoriesScreen> {
                                               Container(
                                                 padding:
                                                     const EdgeInsets.symmetric(
-                                                  horizontal: 8,
-                                                  vertical: 3,
-                                                ),
+                                                      horizontal: 8,
+                                                      vertical: 3,
+                                                    ),
                                                 decoration: BoxDecoration(
                                                   color: palette.badgeFill,
                                                   borderRadius:
                                                       BorderRadius.circular(
-                                                    999,
-                                                  ),
+                                                        999,
+                                                      ),
                                                 ),
                                                 child: Text(
                                                   memoryCategoryLabel(
@@ -402,7 +407,8 @@ class _PregnancyMemoriesScreenState extends State<PregnancyMemoriesScreen> {
                                             ),
                                           ),
                                           if (memory
-                                              .description.isNotEmpty) ...[
+                                              .description
+                                              .isNotEmpty) ...[
                                             const SizedBox(height: 4),
                                             Text(
                                               memory.description,
@@ -426,10 +432,10 @@ class _PregnancyMemoriesScreenState extends State<PregnancyMemoriesScreen> {
                                                     const SizedBox(width: 8),
                                                 itemBuilder: (context, idx) =>
                                                     _MemoryPhotoThumbnail(
-                                                  photo: memory.photos[idx],
-                                                  palette: palette,
-                                                  size: 64,
-                                                ),
+                                                      photo: memory.photos[idx],
+                                                      palette: palette,
+                                                      size: 64,
+                                                    ),
                                               ),
                                             ),
                                           ],
@@ -456,10 +462,7 @@ class _PregnancyMemoriesScreenState extends State<PregnancyMemoriesScreen> {
 
 /// Form screen to create or edit a Pregnancy Memory with device gallery photos.
 class AddEditMemoryScreen extends StatefulWidget {
-  const AddEditMemoryScreen({
-    super.key,
-    this.existingMemory,
-  });
+  const AddEditMemoryScreen({super.key, this.existingMemory});
 
   final PregnancyMemoryItem? existingMemory;
 
@@ -485,8 +488,9 @@ class _AddEditMemoryScreenState extends State<AddEditMemoryScreen> {
     super.initState();
     final existing = widget.existingMemory;
     _titleController = TextEditingController(text: existing?.title ?? '');
-    _descriptionController =
-        TextEditingController(text: existing?.description ?? '');
+    _descriptionController = TextEditingController(
+      text: existing?.description ?? '',
+    );
     _selectedDate = existing?.date ?? DateTime.now();
     _selectedCategory = existing?.category ?? MemoryCategory.pregnancyMilestone;
     _photos = List<MemoryPhoto>.from(existing?.photos ?? const []);
@@ -512,45 +516,86 @@ class _AddEditMemoryScreenState extends State<AddEditMemoryScreen> {
   }
 
   Future<void> _pickGalleryPhotos({int? replaceIndex}) async {
+    final account = AuthController.instance.currentUser;
+    final tamil = Localizations.localeOf(context).languageCode == 'ta';
     setState(() => _photoError = null);
     try {
+      final files = <XFile>[];
       if (replaceIndex != null) {
-        final single = await _picker.pickImage(
+        final file = await _picker.pickImage(
           source: ImageSource.gallery,
-          maxWidth: 1600,
-          imageQuality: 85,
+          maxWidth: 512,
+          maxHeight: 512,
         );
-        if (single == null) return;
-        setState(() {
-          _photos[replaceIndex] = MemoryPhoto(
-            id: 'photo_${DateTime.now().microsecondsSinceEpoch}',
-            fileName: single.name,
-            localPath: single.path,
-          );
-        });
+        if (file != null) files.add(file);
+      } else {
+        files.addAll(
+          await _picker.pickMultiImage(maxWidth: 512, maxHeight: 512),
+        );
+      }
+      if (!mounted ||
+          files.isEmpty ||
+          account != AuthController.instance.currentUser) {
         return;
       }
-
-      final multi = await _picker.pickMultiImage(
-        maxWidth: 1600,
-        imageQuality: 85,
-      );
-      if (multi.isEmpty) return;
+      final count =
+          _photos.length + files.length - (replaceIndex == null ? 0 : 1);
+      final total = _store.memories
+          .where((m) => m.id != widget.existingMemory?.id)
+          .fold<int>(count, (n, m) => n + m.photos.length);
+      if (count > 5 || total > 40) {
+        setState(
+          () => _photoError = tamil
+              ? 'ஒரு நினைவுக்கு 5 படங்கள் வரை, மொத்தம் 40 படங்கள் வரை சேர்க்கலாம்.'
+              : 'Keep up to 5 photos per memory and 40 in total.',
+        );
+        return;
+      }
+      final additions = <MemoryPhoto>[];
+      for (final file in files) {
+        final codec = await ui.instantiateImageCodec(
+          await file.readAsBytes(),
+          targetWidth: 512,
+          allowUpscaling: false,
+        );
+        try {
+          final image = (await codec.getNextFrame()).image;
+          try {
+            if (image.height > 512 || image.width > 512) {
+              throw StateError('Size');
+            }
+            final data = await image.toByteData(format: ui.ImageByteFormat.png);
+            if (data == null) throw StateError('Photo');
+            additions.add(
+              MemoryPhoto(
+                id: 'photo_${DateTime.now().microsecondsSinceEpoch}_${additions.length}',
+                fileName: 'memory.png',
+                bytes: data.buffer.asUint8List(),
+              ),
+            );
+          } finally {
+            image.dispose();
+          }
+        } finally {
+          codec.dispose();
+        }
+      }
+      if (!mounted || account != AuthController.instance.currentUser) return;
       setState(() {
-        for (final file in multi) {
-          _photos.add(
-            MemoryPhoto(
-              id: 'photo_${DateTime.now().microsecondsSinceEpoch}_${_photos.length}',
-              fileName: file.name,
-              localPath: file.path,
-            ),
-          );
+        if (replaceIndex == null) {
+          _photos.addAll(additions);
+        } else {
+          _photos[replaceIndex] = additions.single;
         }
       });
     } catch (_) {
-      setState(() {
-        _photoError = 'Unable to open device photo gallery.';
-      });
+      if (mounted) {
+        setState(
+          () => _photoError = tamil
+              ? 'வேறு படத்தைத் தேர்ந்தெடுக்கவும்.'
+              : 'Couldn’t open that photo. Try another one.',
+        );
+      }
     }
   }
 
@@ -806,10 +851,7 @@ class _AddEditMemoryScreenState extends State<AddEditMemoryScreen> {
 
 /// Memory details screen with full photo gallery, Edit, and Delete with confirmation.
 class MemoryDetailsScreen extends StatelessWidget {
-  const MemoryDetailsScreen({
-    super.key,
-    required this.memoryId,
-  });
+  const MemoryDetailsScreen({super.key, required this.memoryId});
 
   final String memoryId;
 
@@ -830,7 +872,7 @@ class MemoryDetailsScreen extends StatelessWidget {
           ),
         ),
         content: Text(
-          'Remove "${memory.title}" from this session\'s memories?',
+          'Remove "${memory.title}" and its photos from your memories?',
           style: TextStyle(color: palette.subtitleColor),
         ),
         actions: [
@@ -1023,49 +1065,95 @@ class MemoryDetailsScreen extends StatelessWidget {
   }
 }
 
-class _MemoryPhotoThumbnail extends StatelessWidget {
+class _MemoryPhotoThumbnail extends StatefulWidget {
   const _MemoryPhotoThumbnail({
     required this.photo,
     required this.palette,
     required this.size,
   });
-
   final MemoryPhoto photo;
   final MomDashboardPalette palette;
   final double size;
+  @override
+  State<_MemoryPhotoThumbnail> createState() => _MemoryPhotoState();
+}
+
+class _MemoryPhotoState extends State<_MemoryPhotoThumbnail> {
+  MemoryImage? image;
+  bool loading = false;
+  int revision = 0;
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_MemoryPhotoThumbnail old) {
+    super.didUpdateWidget(old);
+    if (old.photo.id != widget.photo.id) _load();
+  }
+
+  Future<void> _load() async {
+    final current = ++revision;
+    final account = AuthController.instance.currentUser;
+    image?.evict();
+    image = null;
+    if (widget.photo.bytes != null) {
+      image = MemoryImage(widget.photo.bytes!);
+      loading = false;
+      return;
+    }
+    if (account == null) return;
+    loading = true;
+    try {
+      final data = await AuthenticatedApiClient().getBytes(
+        '/care/memories/photos/${widget.photo.id}',
+      );
+      if (mounted &&
+          revision == current &&
+          account == AuthController.instance.currentUser) {
+        image = MemoryImage(data);
+      }
+    } catch (_) {
+      // Offer a retry while keeping the journal entry visible.
+    } finally {
+      if (mounted && current == revision) setState(() => loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    revision++;
+    image?.evict();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (photo.bytes != null) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: Image.memory(
-          photo.bytes!,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-        ),
-      );
-    }
-    if (photo.localPath != null && File(photo.localPath!).existsSync()) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: Image.file(
-          File(photo.localPath!),
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-        ),
-      );
-    }
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: palette.badgeFill,
-        borderRadius: BorderRadius.circular(14),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: SizedBox.square(
+        dimension: widget.size,
+        child: image != null
+            ? Image(image: image!, fit: BoxFit.cover)
+            : Center(
+                child: loading
+                    ? const CircularProgressIndicator()
+                    : IconButton(
+                        tooltip: MaterialLocalizations.of(context)
+                            .refreshIndicatorSemanticLabel,
+                        onPressed: () {
+                          _load();
+                          setState(() {});
+                        },
+                        icon: Icon(
+                          Icons.refresh,
+                          color: widget.palette.accentColor,
+                        ),
+                      ),
+              ),
       ),
-      child: Icon(Icons.image_outlined, color: palette.accentColor),
     );
   }
 }

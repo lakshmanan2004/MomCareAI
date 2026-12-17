@@ -167,7 +167,7 @@ class FamilyRepository:
                     or family.get("mom_account_status", "active") != "active"
                     or profile.get("role") != "dad" or profile.get("family_id")):
                 return None
-            changes = {"dad_uid": dad_uid, "owner_uid": mom, "mom_account_status": "active",
+            changes = {"link_id": invitation_id, "dad_uid": dad_uid, "owner_uid": mom, "mom_account_status": "active",
                        "dad_account_status": "active", "ownership_transferred_at": None,
                        "status": "active", "updated_at": now}
             tx.update(ref, changes)
@@ -196,7 +196,7 @@ class FamilyRepository:
             if (user.get(transaction=tx).to_dict() or {}).get("family_id") != family_id:
                 return False
             now = datetime.now(timezone.utc)
-            tx.update(ref, {"dad_uid": None, "dad_account_status": "not_linked", "updated_at": now})
+            tx.update(ref, {"link_id": None, "dad_uid": None, "dad_account_status": "not_linked", "updated_at": now})
             tx.update(user, {"family_id": None, "updated_at": now})
             tx.delete(db.collection("family_sharing").document(family_id))
             return True

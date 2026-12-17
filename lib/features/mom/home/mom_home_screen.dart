@@ -1,3 +1,4 @@
+import '../notifications/family_activity_screen.dart';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -12,6 +13,7 @@ import '../../../core/data/pregnancy_calculations.dart';
 import '../../authentication/auth_controller.dart';
 import '../../authentication/pregnancy_setup_screen.dart';
 import '../../postpartum/postpartum_dashboard_screen.dart';
+import '../../postpartum/postpartum_store.dart';
 import '../ai_assistant/mom_assistant_models.dart';
 import '../ai_assistant/mom_assistant_view.dart';
 import '../baby/baby_development_view.dart';
@@ -55,7 +57,7 @@ class MomHomeScreen extends StatefulWidget {
   State<MomHomeScreen> createState() => _MomHomeScreenState();
 }
 
-class _MomHomeScreenState extends State<MomHomeScreen> {
+class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserver {
   List<LiquidGlassNavItem> _localizedNavItems(AppLocalizations l10n) => [
         LiquidGlassNavItem(label: l10n.navHome, icon: Icons.home_rounded),
         LiquidGlassNavItem(label: l10n.navBaby, icon: Icons.crib_rounded),
@@ -85,6 +87,7 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _pageController = PageController()..addListener(_onPageScroll);
     _waterGlasses = 0;
     _checklist = const [];
@@ -95,7 +98,15 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _useBackendStore) {
+      _familyStore.loadAll(forceRefresh: true);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_useBackendStore) {
       _familyStore.removeListener(_onFamilyStoreChanged);
     }
@@ -147,33 +158,11 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
           expectedDueDate: stats.expectedDueDate,
         ),
         quickFeatures: MomDashboardDataSource.defaultQuickFeatures,
-        dailyTip:
-            'Take a short 15-minute gentle walk after meals and stay hydrated to support healthy circulation.',
-        waterGlasses: _waterGlasses,
+        dailyTip: '',
+        waterGlasses: 0,
         waterGoal: 8,
-        checklist: _checklist.isNotEmpty
-            ? _checklist
-            : const [
-                MomWellnessChecklistItem(
-                  id: 'prenatal',
-                  title: 'Prenatal vitamins',
-                  isDone: false,
-                ),
-                MomWellnessChecklistItem(
-                  id: 'stretch',
-                  title: '10-min gentle stretch',
-                  isDone: false,
-                ),
-                MomWellnessChecklistItem(
-                  id: 'rest',
-                  title: 'Afternoon rest & breathing',
-                  isDone: false,
-                ),
-              ],
+        checklist: const [],
       );
-      if (_checklist.isEmpty) {
-        _checklist = List<MomWellnessChecklistItem>.from(_data!.checklist);
-      }
       _status = MomDashboardLoadStatus.ready;
     });
   }
@@ -189,6 +178,7 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
   }
 
   Future<void> _selectDestination(int index) async {
+    if (index == 0 && _useBackendStore) _familyStore.loadAll(forceRefresh: true);
     if (index == _selectedTabIndex) return;
     setState(() {
       _selectedTabIndex = index;
@@ -403,7 +393,8 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
                             return MomPortalHeader(
                               palette: palette,
                               unreadNotificationCount:
-                                  LocalNotificationsStore.instance.unreadCount,
+                                  _useBackendStore ? _familyStore.notifications.where((n) => n['read'] != true).length
+                                      : LocalNotificationsStore.instance.unreadCount,
                               onNotificationsTap: _openNotificationsCenter,
                               onProfileTap: () => _selectDestination(4),
                               onThemeToggleTap: () =>
@@ -560,10 +551,27 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
                   ],
                 ),
               ),
+              if (AuthController.instance.isAuthenticated && _familyStore.family?.dadUid != null)
+                ListTile(title: Text(AppLocalizations.of(context).isTamil ? 'குடும்பப் பணிகள்' : 'Family tasks'),
+                  subtitle: _familyStore.tasks.isEmpty ? null : Text('${_familyStore.tasks.where((t) => t['completed'] == true).length}/${_familyStore.tasks.length}'),
+                  leading: const Icon(Icons.checklist), onTap: () => Navigator.push(context,MaterialPageRoute<void>(
+                    builder: (_) => const FamilyActivityScreen(page: ActivityPage.tasks)))),
+              if (_useBackendStore && _familyStore.recentVitals.isNotEmpty)
+                _latestReading(palette, _familyStore.recentVitals.first),
+              if (_useBackendStore && (_data == null || _familyStore.userProfile?.actualDeliveryDate != null))
+                TextButton.icon(icon: const Icon(Icons.event), onPressed: () => Navigator.push(context,
+                  MaterialPageRoute<void>(builder: (_) => const AppointmentsDashboardScreen())),
+                  label: Text(AppLocalizations.of(context).isTamil ? 'சந்திப்புகள்' : 'Appointments')),
               if (_status == MomDashboardLoadStatus.loading)
                 _buildLoadingState(palette)
               else if (_status == MomDashboardLoadStatus.error)
                 _buildErrorState(palette)
+              else if (_useBackendStore && _familyStore.userProfile?.actualDeliveryDate != null)
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.child_care_rounded),
+                  onPressed: _openPostpartum,
+                  label: Text(AppLocalizations.of(context).postpartumDashboardTitle),
+                )
               else if (_status == MomDashboardLoadStatus.empty || _data == null)
                 _buildEmptyState(palette)
               else ...[
@@ -619,7 +627,9 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
                                     ),
                                   ),
                                   Text(
-                                    '${nextAppt.doctorName} · ${nextAppt.hospitalName}',
+                                    nextAppt.reminderAt?.isBefore(DateTime.now()) == true
+                                      ? '${AppLocalizations.of(context).isTamil ? "நினைவூட்டல்" : "Reminder"} · ${nextAppt.doctorName}'
+                                      : '${nextAppt.doctorName} · ${nextAppt.hospitalName}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -996,6 +1006,7 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (!_useBackendStore) ...[
         // Daily pregnancy care tip.
         MomGlassCard(
           palette: palette,
@@ -1242,6 +1253,48 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
           ),
         ),
         const SizedBox(height: 12),
+        ],
+        if (_useBackendStore) ...[
+          MomGlassCard(
+            palette:palette,
+            borderRadius:22,
+            padding:const EdgeInsets.symmetric(vertical:4),
+            child:Column(children:[
+              AnimatedBuilder(
+                animation:LocalHealthTrackingStore.instance,
+                builder:(context,_){
+                  final health=LocalHealthTrackingStore.instance;
+                  final labels=AppLocalizations.of(context);
+                  return ListTile(
+                    leading:Icon(Icons.water_drop_outlined,color:palette.accentColor),
+                    title:Text(labels.waterIntakeLabel),
+                    subtitle:Text('${health.todayWaterTotalGlasses} / ${health.waterTargetGlasses} ${labels.glassesLabel}'),
+                    trailing:IconButton(
+                      tooltip:labels.isTamil?'ஒரு டம்ளர் சேர்க்கவும்':'Add one glass',
+                      onPressed:()=>health.addWaterEntry(),
+                      icon:const Icon(Icons.add_circle_outline),
+                    ),
+                    onTap:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const NutritionDashboardScreen())),
+                  );
+                },
+              ),
+              AnimatedBuilder(
+                animation:LocalMemoriesChecklistStore.instance,
+                builder:(context,_){
+                  final store=LocalMemoriesChecklistStore.instance;
+                  return ListTile(
+                    leading:Icon(Icons.checklist,color:palette.accentColor),
+                    title:Text(AppLocalizations.of(context).isTamil?'கர்ப்பகாலப் பட்டியல்':'Pregnancy checklist'),
+                    subtitle:Text('${store.completedTaskCount} / ${store.tasks.length}'),
+                    trailing:const Icon(Icons.chevron_right),
+                    onTap:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const PregnancyChecklistScreen())),
+                  );
+                },
+              ),
+            ]),
+          ),
+          const SizedBox(height:12),
+        ],
         // Pregnancy Memories shortcut card.
         AnimatedBuilder(
           animation: LocalMemoriesChecklistStore.instance,
@@ -1284,7 +1337,7 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
                           ),
                         ),
                         Text(
-                          '$count saved in this session',
+                          _useBackendStore ? (AppLocalizations.of(context).isTamil?'$count நினைவுகள்':'Memories · $count') : '$count saved in this session',
                           style: TextStyle(
                             fontSize: 12.5,
                             color: palette.subtitleColor,
@@ -1358,11 +1411,7 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
                 palette: palette,
                 borderRadius: 20,
                 padding: const EdgeInsets.all(14),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const PostpartumDashboardScreen(),
-                  ),
-                ),
+                onTap: _openPostpartum,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1491,6 +1540,77 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
     );
   }
 
+  Widget _latestReading(MomDashboardPalette palette, Map<String,dynamic> row) {
+    final tamil = AppLocalizations.of(context).isTamil;
+    final value = row['numeric_value'] ?? (row['systolic'] != null ? "${row['systolic']}/${row['diastolic']}" : '');
+    final kind = switch(row['vital_type']) {
+      'weight' => tamil ? 'எடை' : 'Weight',
+      'blood_pressure' => tamil ? 'ரத்த அழுத்தம்' : 'Blood pressure',
+      'blood_sugar' => tamil ? 'ரத்த சர்க்கரை' : 'Blood sugar',
+      'temperature' => tamil ? 'வெப்பநிலை' : 'Temperature',
+      'heart_rate' => tamil ? 'இதயத் துடிப்பு' : 'Heart rate',
+      _ => tamil ? 'பதிவு' : 'Reading',
+    };
+    final day = DateTime.parse(row['recorded_at'] as String).toLocal();
+    return ListTile(
+      leading: Icon(Icons.favorite_outline, color: palette.accentColor),
+      title: Text("$kind  $value ${row['unit'] ?? ''}"),
+      subtitle: Text(formatRecordDate(day)),
+    );
+  }
+
+  Future<void> _openPostpartum() async {
+    final store = _familyStore;
+    if (_useBackendStore) {
+      final account = store.userProfile?.uid;
+      final tamil = AppLocalizations.of(context).isTamil;
+      if (account == null) return;
+      var delivered = store.userProfile?.actualDeliveryDate;
+      if (delivered == null) {
+        final today = DateTime.now();
+        final picked = await showDatePicker(
+          context: context,
+          helpText: tamil ? 'குழந்தை பிறந்த தேதி' : 'When was your baby born?',
+          firstDate: store.pregnancyProfile?.lastMenstrualPeriod ?? DateTime(1900),
+          lastDate: today,
+          initialDate: today,
+        );
+        if (!mounted || picked == null || account != store.userProfile?.uid) return;
+        final date = '${picked.day}/${picked.month}/${picked.year}';
+        final confirmed = await showDialog<bool>(
+          context: context, builder: (ctx) => AlertDialog(
+            title: Text(tamil ? '$date அன்று குழந்தை பிறந்ததா?' : 'Was your baby born on $date?'),
+            content: Text(tamil ? 'கர்ப்பப் பதிவுகள் பாதுகாக்கப்படும். பிறப்புக்குப் பிந்தைய பராமரிப்பு தொடங்கும்.'
+              : 'We’ll keep your pregnancy history and switch to postpartum care.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tamil ? 'ரத்து' : 'Cancel')),
+              TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tamil ? 'பிறப்பை உறுதி செய்' : 'Confirm birth')),
+            ],
+          ),
+        );
+        if (!mounted || confirmed != true || account != store.userProfile?.uid) return;
+        try {
+          await store.confirmDelivery(picked);
+        } catch (_) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tamil
+              ? 'தேதியைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.'
+              : 'We couldn’t confirm the birth. Check the date and try again.')));
+          }
+          return;
+        }
+        if (!mounted || account != store.userProfile?.uid) return;
+        delivered = store.userProfile?.actualDeliveryDate;
+      }
+      if (delivered == null) return;
+      LocalPostpartumStore.instance.setDeliveryDate(delivered);
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => const PostpartumDashboardScreen(),
+    ));
+  }
+
   Widget _buildEmptyState(MomDashboardPalette palette) {
     return MomGlassCard(
       palette: palette,
@@ -1530,6 +1650,9 @@ class _MomHomeScreenState extends State<MomHomeScreen> {
               ),
             ),
           ),
+          if (_useBackendStore)
+            TextButton(onPressed: _openPostpartum, child: Text(
+              AppLocalizations.of(context).isTamil ? 'குழந்தை பிறந்துவிட்டது' : 'My baby has arrived')),
         ],
       ),
     );

@@ -1,3 +1,4 @@
+import '../../authentication/private_profile_photo.dart';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -329,7 +330,7 @@ class _DadProfileViewState extends State<DadProfileView> {
                       clipBehavior: Clip.none,
                       children: [
                         GestureDetector(
-                          onTap: () => _openPhotoOptions(palette),
+                          onTap: AuthController.instance.isAuthenticated ? null : () => _openPhotoOptions(palette),
                           child: Container(
                             width: 84,
                             height: 84,
@@ -342,7 +343,10 @@ class _DadProfileViewState extends State<DadProfileView> {
                               ),
                             ),
                             child: ClipOval(
-                              child: _state.photoPath != null
+                              child: AuthController.instance.isAuthenticated
+                                  ? PrivateProfilePhoto(hasPhoto: _familyStore.userProfile?.hasProfilePhoto == true,
+                                      fallback: Icon(Icons.person_rounded, size: 42, color: palette.accentColor))
+                                  : _state.photoPath != null
                                   ? Image.file(
                                       File(_state.photoPath!),
                                       fit: BoxFit.cover,
@@ -360,7 +364,7 @@ class _DadProfileViewState extends State<DadProfileView> {
                             ),
                           ),
                         ),
-                        Positioned(
+                        if (!AuthController.instance.isAuthenticated) Positioned(
                           right: -2,
                           bottom: -2,
                           child: Material(
@@ -368,7 +372,7 @@ class _DadProfileViewState extends State<DadProfileView> {
                             shape: const CircleBorder(),
                             child: InkWell(
                               customBorder: const CircleBorder(),
-                              onTap: () => _openPhotoOptions(palette),
+                              onTap: AuthController.instance.isAuthenticated ? null : () => _openPhotoOptions(palette),
                               child: const SizedBox(
                                 width: 28,
                                 height: 28,

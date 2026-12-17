@@ -47,13 +47,21 @@ class StorageService:
         return url, key, bucket
 
     @staticmethod
+    def avatar_path(uid: str) -> str:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", uid):
+            raise ValueError("Invalid account.")
+        return f"profile_photos/{uid}/avatar.png"
+
+    @staticmethod
     def validate_storage_path(storage_path: str) -> str:
         cleaned = (storage_path or "").strip()
         if (
             not cleaned
             or ".." in cleaned
             or cleaned.startswith("/")
-            or not _STORAGE_PATH_PATTERN.match(cleaned)
+            or not (_STORAGE_PATH_PATTERN.fullmatch(cleaned)
+                    or re.fullmatch(r"memories/[A-Za-z0-9_-]{1,128}/[0-9a-f]{32}[.]png", cleaned)
+                    or re.fullmatch(r"profile_photos/[A-Za-z0-9_-]{1,128}/avatar[.]png", cleaned))
         ):
             raise ValueError("Invalid storage path.")
         return cleaned
@@ -83,7 +91,7 @@ class StorageService:
         headers = {
             **StorageService._auth_headers(service_key),
             "Content-Type": content_type,
-            "x-upsert": "false",
+            "x-upsert": "true" if validated_path.startswith("profile_photos/") else "false",
         }
 
         try:

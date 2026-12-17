@@ -434,7 +434,7 @@ class _ExerciseDetailsScreenState extends State<ExerciseDetailsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '${widget.guide.name} ($_durationMinutes min) saved locally.',
+          '${widget.guide.name} ($_durationMinutes min) added.',
         ),
       ),
     );

@@ -1,3 +1,6 @@
+import '../../../core/data/family_context_store.dart';
+import '../profile/mom_profile_view.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
@@ -36,8 +39,9 @@ class _DeliveryPreparationScreenState extends State<DeliveryPreparationScreen> {
     final plan = _store.birthPlan;
     _hospitalController = TextEditingController(text: plan.preferredHospital);
     _doctorController = TextEditingController(text: plan.doctorName);
-    _birthContactController =
-        TextEditingController(text: plan.emergencyContactDetails);
+    _birthContactController = TextEditingController(
+      text: plan.emergencyContactDetails,
+    );
     _preferencesController = TextEditingController(text: plan.birthPreferences);
     _birthNotesController = TextEditingController(text: plan.additionalNotes);
   }
@@ -53,6 +57,20 @@ class _DeliveryPreparationScreenState extends State<DeliveryPreparationScreen> {
   }
 
   Future<void> _pickDueDate() async {
+    final family = FamilyContextStore.shared;
+    if (family.userProfile != null) {
+      final uid = family.userProfile!.uid;
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              const Scaffold(body: SafeArea(child: MomProfileView())),
+        ),
+      );
+      if (mounted && family.userProfile?.uid == uid) {
+        _store.setEstimatedDueDate(family.pregnancyProfile?.expectedDueDate);
+      }
+      return;
+    }
     final now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
@@ -65,7 +83,9 @@ class _DeliveryPreparationScreenState extends State<DeliveryPreparationScreen> {
     }
   }
 
-  Future<void> _openChecklistItemDialog({DeliveryChecklistItem? existing}) async {
+  Future<void> _openChecklistItemDialog({
+    DeliveryChecklistItem? existing,
+  }) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = MomDashboardPalette.fromBrightness(isDark);
     final titleCtrl = TextEditingController(text: existing?.title ?? '');
@@ -178,9 +198,7 @@ class _DeliveryPreparationScreenState extends State<DeliveryPreparationScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: palette.scaffoldBackground,
         title: Text(
-          existing != null
-              ? 'Edit Emergency Contact'
-              : 'Add Emergency Contact',
+          existing != null ? 'Edit Emergency Contact' : 'Add Emergency Contact',
           style: TextStyle(
             color: palette.titleColor,
             fontWeight: FontWeight.w700,
@@ -270,7 +288,7 @@ class _DeliveryPreparationScreenState extends State<DeliveryPreparationScreen> {
     );
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Birth plan preferences saved locally for this session.'),
+        content: Text('Birth plan updated.'),
       ),
     );
   }
@@ -380,7 +398,16 @@ class _DeliveryPreparationScreenState extends State<DeliveryPreparationScreen> {
                                   TextButton(
                                     onPressed: _pickDueDate,
                                     child: Text(
-                                      edd != null ? 'Change EDD' : 'Set EDD',
+                                      FamilyContextStore.shared.userProfile !=
+                                              null
+                                          ? (Localizations.localeOf(context)
+                                                        .languageCode ==
+                                                    'ta'
+                                                ? 'சுயவிவரம்'
+                                                : 'Edit in profile')
+                                          : edd != null
+                                          ? 'Change EDD'
+                                          : 'Set EDD',
                                       style: TextStyle(
                                         color: palette.accentColor,
                                         fontWeight: FontWeight.w600,
@@ -419,9 +446,11 @@ class _DeliveryPreparationScreenState extends State<DeliveryPreparationScreen> {
                                     _ChecklistFilter.completed => 'Completed',
                                   }),
                                   selected: _filter == f,
-                                  onSelected: (_) => setState(() => _filter = f),
-                                  selectedColor: palette.accentColor
-                                      .withValues(alpha: 0.18),
+                                  onSelected: (_) =>
+                                      setState(() => _filter = f),
+                                  selectedColor: palette.accentColor.withValues(
+                                    alpha: 0.18,
+                                  ),
                                 ),
                               ),
                           ],
@@ -557,7 +586,10 @@ class _DeliveryPreparationScreenState extends State<DeliveryPreparationScreen> {
                                   TextButton.icon(
                                     onPressed: () =>
                                         _openEmergencyContactDialog(),
-                                    icon: const Icon(Icons.add_rounded, size: 17),
+                                    icon: const Icon(
+                                      Icons.add_rounded,
+                                      size: 17,
+                                    ),
                                     label: Text(l10n.addContactLabel),
                                   ),
                                 ],
@@ -594,8 +626,8 @@ class _DeliveryPreparationScreenState extends State<DeliveryPreparationScreen> {
                                         IconButton(
                                           onPressed: () =>
                                               _openEmergencyContactDialog(
-                                            existing: c,
-                                          ),
+                                                existing: c,
+                                              ),
                                           icon: Icon(
                                             Icons.edit_outlined,
                                             size: 18,
@@ -603,10 +635,8 @@ class _DeliveryPreparationScreenState extends State<DeliveryPreparationScreen> {
                                           ),
                                         ),
                                         IconButton(
-                                          onPressed: () =>
-                                              _store.deleteEmergencyContact(
-                                            c.id,
-                                          ),
+                                          onPressed: () => _store
+                                              .deleteEmergencyContact(c.id),
                                           icon: const Icon(
                                             Icons.delete_outline_rounded,
                                             size: 18,
@@ -637,8 +667,9 @@ class _DeliveryPreparationScreenState extends State<DeliveryPreparationScreen> {
     required String title,
     required DeliveryChecklistSection section,
   }) {
-    final allInSection =
-        _store.items.where((i) => i.section == section).toList();
+    final allInSection = _store.items
+        .where((i) => i.section == section)
+        .toList();
     final doneCount = allInSection.where((i) => i.isCompleted).length;
     final filtered = allInSection.where((i) {
       return switch (_filter) {

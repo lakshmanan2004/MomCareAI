@@ -125,8 +125,13 @@ void main() {
 
     expect(repository.downloadCalls, 1);
     expect(
-      find.text('Securely retrieved 14 bytes for this shared file.'),
+      find.text('This document can’t be previewed here.'),
       findsOneWidget,
     );
+    await store.updateSharing('family-1', const SharingPermissionsModel());
+    await tester.pumpAndSettle();
+    expect(find.text('Open scan.pdf'), findsNothing);
+    expect(find.text('scan.pdf'), findsNothing);
+    expect(find.text('Shared scan'), findsNothing);
   });
 }

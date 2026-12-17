@@ -83,6 +83,49 @@ class AppointmentItem {
   final AppointmentStatus status;
   final AppointmentReminderOption reminder;
 
+  factory AppointmentItem.fromJson(Map<String, dynamic> row) => AppointmentItem(
+    id: row['id'] as String,
+    doctorName: row['doctor_name'] as String,
+    hospitalName: row['hospital_name'] as String,
+    specialization: row['specialization'] as String? ?? '',
+    dateTime: DateTime.parse(row['date_time'] as String).toLocal(),
+    type: AppointmentType.values.byName(row['type'] as String),
+    status: AppointmentStatus.values.byName(row['status'] as String),
+    location: row['location'] as String? ?? '',
+    notes: row['notes'] as String? ?? '',
+    reminder: AppointmentReminderOption.values.byName(
+      row['reminder'] as String? ?? 'none',
+    ),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'doctor_name': doctorName,
+    'hospital_name': hospitalName,
+    'specialization': specialization,
+    'type': type.name,
+    'status': status.name,
+    'date_time': dateTime.toUtc().toIso8601String(),
+    'location': location,
+    'notes': notes,
+    'reminder': reminder.name,
+  };
+
+  DateTime? get reminderAt {
+    if (status != AppointmentStatus.upcoming ||
+        reminder == AppointmentReminderOption.none) {
+      return null;
+    }
+    final minutes = switch (reminder) {
+      AppointmentReminderOption.minutes15 => 15,
+      AppointmentReminderOption.minutes30 => 30,
+      AppointmentReminderOption.hour1 => 60,
+      AppointmentReminderOption.day1 => 1440,
+      _ => 0,
+    };
+    return dateTime.subtract(Duration(minutes: minutes));
+  }
+
   AppointmentItem copyWith({
     String? doctorName,
     String? hospitalName,
@@ -142,6 +185,24 @@ class MealEntry {
       isCompleted: isCompleted ?? this.isCompleted,
     );
   }
+
+  Map<String, dynamic> toCareJson() => {
+    'id': id,
+    'slot': slot.name,
+    'title': title,
+    'mealTime': mealTime.toUtc().toIso8601String(),
+    'notes': notes,
+    'isCompleted': isCompleted,
+  };
+
+  factory MealEntry.fromCareJson(Map<String, dynamic> row) => MealEntry(
+    id: row['id'] as String,
+    slot: MealSlot.values.byName(row['slot'] as String),
+    title: row['title'] as String,
+    mealTime: DateTime.parse(row['mealTime'] as String).toLocal(),
+    notes: row['notes'] as String,
+    isCompleted: row['isCompleted'] as bool,
+  );
 }
 
 class WaterIntakeEntry {
@@ -154,6 +215,19 @@ class WaterIntakeEntry {
   final String id;
   final int glasses;
   final DateTime recordedAt;
+
+  Map<String, dynamic> toCareJson() => {
+    'id': id,
+    'glasses': glasses,
+    'recordedAt': recordedAt.toUtc().toIso8601String(),
+  };
+
+  factory WaterIntakeEntry.fromCareJson(Map<String, dynamic> row) =>
+      WaterIntakeEntry(
+        id: row['id'] as String,
+        glasses: row['glasses'] as int,
+        recordedAt: DateTime.parse(row['recordedAt'] as String).toLocal(),
+      );
 }
 
 class ExerciseSessionEntry {
@@ -172,6 +246,25 @@ class ExerciseSessionEntry {
   final int durationMinutes;
   final DateTime completedAt;
   final String notes;
+
+  Map<String, dynamic> toCareJson() => {
+    'id': id,
+    'category': category.name,
+    'activityName': activityName,
+    'durationMinutes': durationMinutes,
+    'completedAt': completedAt.toUtc().toIso8601String(),
+    'notes': notes,
+  };
+
+  factory ExerciseSessionEntry.fromCareJson(Map<String, dynamic> row) =>
+      ExerciseSessionEntry(
+        id: row['id'] as String,
+        category: ExerciseCategory.values.byName(row['category'] as String),
+        activityName: row['activityName'] as String,
+        durationMinutes: row['durationMinutes'] as int,
+        completedAt: DateTime.parse(row['completedAt'] as String).toLocal(),
+        notes: row['notes'] as String,
+      );
 }
 
 class RecordAttachment {
@@ -348,6 +441,25 @@ class MoodJournalEntry {
       notes: notes ?? this.notes,
     );
   }
+
+  Map<String, dynamic> toCareJson() => {
+    'id': id,
+    'moodId': moodId,
+    'emoji': emoji,
+    'label': label,
+    'recordedAt': recordedAt.toUtc().toIso8601String(),
+    'notes': notes,
+  };
+
+  factory MoodJournalEntry.fromCareJson(Map<String, dynamic> row) =>
+      MoodJournalEntry(
+        id: row['id'] as String,
+        moodId: row['moodId'] as String,
+        emoji: row['emoji'] as String,
+        label: row['label'] as String,
+        recordedAt: DateTime.parse(row['recordedAt'] as String).toLocal(),
+        notes: row['notes'] as String,
+      );
 }
 
 class KickSessionRecord {
@@ -366,6 +478,25 @@ class KickSessionRecord {
   int get kickCount => kickTimestamps.length;
 
   Duration get duration => endedAt.difference(startedAt);
+
+  Map<String, dynamic> toCareJson() => {
+    'id': id,
+    'startedAt': startedAt.toUtc().toIso8601String(),
+    'endedAt': endedAt.toUtc().toIso8601String(),
+    'kickTimestamps': kickTimestamps
+        .map((e) => e.toUtc().toIso8601String())
+        .toList(),
+  };
+
+  factory KickSessionRecord.fromCareJson(Map<String, dynamic> row) =>
+      KickSessionRecord(
+        id: row['id'] as String,
+        startedAt: DateTime.parse(row['startedAt'] as String).toLocal(),
+        endedAt: DateTime.parse(row['endedAt'] as String).toLocal(),
+        kickTimestamps: (row['kickTimestamps'] as List)
+            .map((e) => DateTime.parse(e as String).toLocal())
+            .toList(),
+      );
 }
 
 class DoctorQuestionItem {
@@ -397,6 +528,23 @@ class DoctorQuestionItem {
       isAnswered: isAnswered ?? this.isAnswered,
     );
   }
+
+  Map<String, dynamic> toCareJson() => {
+    'id': id,
+    'question': question,
+    'createdAt': createdAt.toUtc().toIso8601String(),
+    'doctorAnswer': doctorAnswer,
+    'isAnswered': isAnswered,
+  };
+
+  factory DoctorQuestionItem.fromCareJson(Map<String, dynamic> row) =>
+      DoctorQuestionItem(
+        id: row['id'] as String,
+        question: row['question'] as String,
+        createdAt: DateTime.parse(row['createdAt'] as String).toLocal(),
+        doctorAnswer: row['doctorAnswer'] as String,
+        isAnswered: row['isAnswered'] as bool,
+      );
 }
 
 /// Session-scoped local store for Pregnancy Vitals, Mood Journal, and Kick
@@ -682,6 +830,13 @@ class LocalHealthTrackingStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void replaceAppointments(List<AppointmentItem> values) {
+    _appointments
+      ..clear()
+      ..addAll(values);
+    notifyListeners();
+  }
+
   void addAppointment(AppointmentItem item) {
     _appointments.insert(0, item);
     notifyListeners();
@@ -760,6 +915,68 @@ class LocalHealthTrackingStore extends ChangeNotifier {
   /// This is intentionally separate from backend persistence: the backend is
   /// the source of truth and a failed reload must never expose this store's
   /// previous user's data.
+  Map<String, dynamic> careSnapshot() => {
+    'mealEntries': _mealEntries.map((e) => e.toCareJson()).toList(),
+    'waterEntries': _waterEntries.map((e) => e.toCareJson()).toList(),
+    'exerciseSessions': _exerciseSessions.map((e) => e.toCareJson()).toList(),
+    'moodEntries': _moodEntries.map((e) => e.toCareJson()).toList(),
+    'kickSessions': _kickSessions.map((e) => e.toCareJson()).toList(),
+    'doctorQuestions': _doctorQuestions.map((e) => e.toCareJson()).toList(),
+    'waterTarget': _waterTargetGlasses,
+    'defaultReminder': _defaultAppointmentReminder.name,
+  };
+
+  void restoreCare(Map<String, dynamic> data) {
+    _mealEntries
+      ..clear()
+      ..addAll(
+        (data['mealEntries'] as List).map(
+          (row) => MealEntry.fromCareJson(row as Map<String, dynamic>),
+        ),
+      );
+    _waterEntries
+      ..clear()
+      ..addAll(
+        (data['waterEntries'] as List).map(
+          (row) => WaterIntakeEntry.fromCareJson(row as Map<String, dynamic>),
+        ),
+      );
+    _exerciseSessions
+      ..clear()
+      ..addAll(
+        (data['exerciseSessions'] as List).map(
+          (row) =>
+              ExerciseSessionEntry.fromCareJson(row as Map<String, dynamic>),
+        ),
+      );
+    _moodEntries
+      ..clear()
+      ..addAll(
+        (data['moodEntries'] as List).map(
+          (row) => MoodJournalEntry.fromCareJson(row as Map<String, dynamic>),
+        ),
+      );
+    _kickSessions
+      ..clear()
+      ..addAll(
+        (data['kickSessions'] as List).map(
+          (row) => KickSessionRecord.fromCareJson(row as Map<String, dynamic>),
+        ),
+      );
+    _doctorQuestions
+      ..clear()
+      ..addAll(
+        (data['doctorQuestions'] as List).map(
+          (row) => DoctorQuestionItem.fromCareJson(row as Map<String, dynamic>),
+        ),
+      );
+    _waterTargetGlasses = data['waterTarget'] as int;
+    _defaultAppointmentReminder = AppointmentReminderOption.values.byName(
+      data['defaultReminder'] as String,
+    );
+    notifyListeners();
+  }
+
   void clearForAccountChange() {
     // Invalidate any health request that started under the previous account.
     // A screen must compare its captured generation before applying a result.

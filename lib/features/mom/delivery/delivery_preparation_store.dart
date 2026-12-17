@@ -32,6 +32,23 @@ class DeliveryChecklistItem {
       isSampleData: isSampleData,
     );
   }
+
+  Map<String, dynamic> toCareJson() => {
+    'id': id,
+    'title': title,
+    'section': section.name,
+    'isCompleted': isCompleted,
+  };
+
+  factory DeliveryChecklistItem.fromCareJson(Map<String, dynamic> row) =>
+      DeliveryChecklistItem(
+        id: row['id'] as String,
+        title: row['title'] as String,
+        section: DeliveryChecklistSection.values.byName(
+          row['section'] as String,
+        ),
+        isCompleted: row['isCompleted'] as bool,
+      );
 }
 
 class BirthPlanData {
@@ -65,6 +82,22 @@ class BirthPlanData {
       additionalNotes: additionalNotes ?? this.additionalNotes,
     );
   }
+
+  Map<String, dynamic> toCareJson() => {
+    'preferredHospital': preferredHospital,
+    'doctorName': doctorName,
+    'emergencyContactDetails': emergencyContactDetails,
+    'birthPreferences': birthPreferences,
+    'additionalNotes': additionalNotes,
+  };
+
+  factory BirthPlanData.fromCareJson(Map<String, dynamic> row) => BirthPlanData(
+    preferredHospital: row['preferredHospital'] as String,
+    doctorName: row['doctorName'] as String,
+    emergencyContactDetails: row['emergencyContactDetails'] as String,
+    birthPreferences: row['birthPreferences'] as String,
+    additionalNotes: row['additionalNotes'] as String,
+  );
 }
 
 class DeliveryEmergencyContact {
@@ -92,6 +125,21 @@ class DeliveryEmergencyContact {
       phoneNumber: phoneNumber ?? this.phoneNumber,
     );
   }
+
+  Map<String, dynamic> toCareJson() => {
+    'id': id,
+    'name': name,
+    'relationship': relationship,
+    'phoneNumber': phoneNumber,
+  };
+
+  factory DeliveryEmergencyContact.fromCareJson(Map<String, dynamic> row) =>
+      DeliveryEmergencyContact(
+        id: row['id'] as String,
+        name: row['name'] as String,
+        relationship: row['relationship'] as String,
+        phoneNumber: row['phoneNumber'] as String,
+      );
 }
 
 List<DeliveryChecklistItem> _defaultDeliveryChecklist() => const [
@@ -270,6 +318,36 @@ class LocalDeliveryPreparationStore extends ChangeNotifier {
 
   void resetForTest() {
     clearForAccountChange();
+  }
+
+  Map<String, dynamic> careSnapshot() => {
+    'items': _items.map((e) => e.toCareJson()).toList(),
+    'contacts': _contacts.map((e) => e.toCareJson()).toList(),
+    'birthPlan': _birthPlan.toCareJson(),
+  };
+
+  void restoreCare(Map<String, dynamic> data) {
+    _items
+      ..clear()
+      ..addAll(
+        (data['items'] as List).map(
+          (row) =>
+              DeliveryChecklistItem.fromCareJson(row as Map<String, dynamic>),
+        ),
+      );
+    _contacts
+      ..clear()
+      ..addAll(
+        (data['contacts'] as List).map(
+          (row) => DeliveryEmergencyContact.fromCareJson(
+            row as Map<String, dynamic>,
+          ),
+        ),
+      );
+    _birthPlan = BirthPlanData.fromCareJson(
+      data['birthPlan'] as Map<String, dynamic>,
+    );
+    notifyListeners();
   }
 
   void clearForAccountChange() {

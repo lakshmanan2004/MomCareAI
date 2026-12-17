@@ -70,25 +70,7 @@ class DadDashboardData {
 class DadDashboardDataSource {
   DadDashboardDataSource._();
 
-  static const DadDashboardData sample = DadDashboardData(
-    currentWeek: 24,
-    totalWeeks: 40,
-    trimesterLabel: '2nd Trimester',
-    expectedDueDateLabel: 'Sample Due Date · Week 40',
-    daysRemaining: 112,
-    babySizeComparison: 'About the size of an ear of corn',
-    babyHighlights: [
-      'Baby is responding more to familiar voices and gentle sounds.',
-      'Sleep and active cycles are becoming more noticeable.',
-    ],
-    momMoodStatus: 'Calm & rested',
-    momWellnessSummary:
-        'Shared wellness preview is active. Encourage hydration and a comfortable evening rest.',
-    momRecentUpdate: 'Shared an update: Evening walk & hydration logged.',
-    appointmentTitle: 'Routine Prenatal Checkup',
-    appointmentDateLabel: 'Sample Schedule',
-    appointmentTimeLabel: '10:30 AM',
-    quickActions: [
+  static const quickActions = <DadQuickAction>[
       DadQuickAction(
         id: 'baby',
         title: 'Baby Development',
@@ -113,7 +95,27 @@ class DadDashboardDataSource {
         subtitle: 'Partner permissions',
         icon: Icons.people_alt_rounded,
       ),
+    ];
+
+  static const DadDashboardData sample = DadDashboardData(
+    currentWeek: 24,
+    totalWeeks: 40,
+    trimesterLabel: '2nd Trimester',
+    expectedDueDateLabel: 'Sample Due Date · Week 40',
+    daysRemaining: 112,
+    babySizeComparison: 'About the size of an ear of corn',
+    babyHighlights: [
+      'Baby is responding more to familiar voices and gentle sounds.',
+      'Sleep and active cycles are becoming more noticeable.',
     ],
+    momMoodStatus: 'Calm & rested',
+    momWellnessSummary:
+        'Shared wellness preview is active. Encourage hydration and a comfortable evening rest.',
+    momRecentUpdate: 'Shared an update: Evening walk & hydration logged.',
+    appointmentTitle: 'Routine Prenatal Checkup',
+    appointmentDateLabel: 'Sample Schedule',
+    appointmentTimeLabel: '10:30 AM',
+    quickActions: quickActions,
     recentActivities: [
       DadActivityItem(
         title: 'Week 24 milestone unlocked',

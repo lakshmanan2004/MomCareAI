@@ -1,6 +1,7 @@
 
 from datetime import datetime, timezone
 
+from app.repositories.appointment_repository import AppointmentRepository
 from app.services.firebase import get_firestore_client
 from google.api_core.exceptions import AlreadyExists
 
@@ -54,6 +55,12 @@ class UserRepository:
         if not document.get().exists:
             return False
 
+        from app.services import memory_media
+        for item in document.collection("memory_files").stream():
+            memory_media.remove(document, item.id)
+        AppointmentRepository.clear(uid)
+        for item in document.collection("care").stream():
+            item.reference.delete()
         document.delete()
         return True
 

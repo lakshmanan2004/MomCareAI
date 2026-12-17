@@ -305,6 +305,8 @@ class UserService:
             UserService._cleanup_user_health_data(uid)
             UserService._cleanup_user_conversations(uid)
             if existing_user:
+                if existing_user.get("has_profile_photo"):
+                    StorageService.delete_attachment(StorageService.avatar_path(uid))
                 UserRepository.delete_user(uid)
         except Exception:
             remaining_profile = UserRepository.get_user(uid)

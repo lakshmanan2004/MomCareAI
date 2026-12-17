@@ -1,3 +1,4 @@
+import 'private_profile_photo.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/data/backend_models.dart';
@@ -145,7 +146,7 @@ class _PregnancySetupStep4ScreenState extends State<PregnancySetupStep4Screen> {
           localExtras: PregnancySetupExtras(
             pregnancyType: widget.step1Data.expectingType.name,
             pregnancyConfirmation: widget.step2Data.confirmation?.name,
-            isFirstPregnancy: widget.step2Data.firstPregnancy == null
+            isFirstPregnancy: widget.step2Data.firstPregnancy == null || widget.step2Data.firstPregnancy == FirstPregnancyAnswer.preferNotToSay
                 ? null
                 : widget.step2Data.firstPregnancy == FirstPregnancyAnswer.yes,
             notes: widget.step2Data.additionalNotes.trim().isEmpty
@@ -163,6 +164,8 @@ class _PregnancySetupStep4ScreenState extends State<PregnancySetupStep4Screen> {
           setState(() => _validationError = e.message);
           return;
         }
+        final photo = widget.step3Data.photo;
+        if (photo != null) await savePrivatePhoto(photo.bytes);
         await _controller.completePregnancySetup();
       }
       if (!mounted) return;

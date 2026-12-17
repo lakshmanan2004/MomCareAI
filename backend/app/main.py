@@ -6,6 +6,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.services.firebase import initialize_firebase
+from app.api.v1.endpoints.care import router as care_router
+from app.api.v1.endpoints.family_activity import router as activity_router
+from app.api.v1.endpoints.appointments import router as appointments_router
 from app.api.v1.endpoints.ai import router as ai_router
 from app.api.v1.endpoints.auth import router as auth_router
 from app.api.v1.endpoints.users import router as users_router
@@ -38,6 +41,9 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
+app.include_router(care_router, prefix=settings.API_V1_PREFIX)
+app.include_router(activity_router, prefix=settings.API_V1_PREFIX)
+app.include_router(appointments_router, prefix=settings.API_V1_PREFIX)
 app.include_router(
     auth_router,
     prefix=settings.API_V1_PREFIX,

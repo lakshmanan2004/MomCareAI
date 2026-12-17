@@ -371,3 +371,25 @@ def test_unknown_dates_complete_setup_without_pregnancy_data(client, monkeypatch
     assert client.patch(url, json={"pregnancy_setup_completed": True}, headers=headers).status_code == 200
     assert client.get(url, headers=headers).json()["pregnancy_setup_completed"]
     assert "last_menstrual_period" not in store["m"] and "expected_due_date" not in store["m"]
+
+
+def test_delivery_requires_a_real_confirmation_and_mom(client, monkeypatch):
+    from app.repositories.pregnancy_repository import PregnancyRepository
+    _mock_token(monkeypatch, "m", "mom@example.com")
+    store = _in_memory_user_repo(monkeypatch)
+    headers = {"Authorization": "Bearer synthetic"}
+    client.post("/api/v1/users/profile", json={"display_name": "Test Mom", "role": "mom"}, headers=headers)
+    updated = []
+    monkeypatch.setattr(PregnancyRepository, "confirm_delivery",
+                        lambda uid, day: updated.append((uid, day)) or True)
+    def confirm(day, flag=True):
+        return client.post("/api/v1/users/delivery", headers=headers,
+                           json={"actual_delivery_date": str(day), "confirmed": flag})
+    past = date.today() - timedelta(days=2)
+    assert confirm(past, False).status_code == 422
+    assert confirm(date.today() + timedelta(days=2)).status_code == 400
+    assert not updated
+    assert confirm(past).json()["stage"] == "postpartum"
+    store["m"]["role"] = "dad"
+    assert confirm(past).status_code == 403
+    assert updated == [("m", past)]

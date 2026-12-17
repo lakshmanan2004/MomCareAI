@@ -57,26 +57,27 @@ class _BabyCareScreenState extends State<BabyCareScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final now = DateTime.now();
-                  final picked = await showDatePicker(
-                    context: ctx,
-                    initialDate: birthDate ?? now,
-                    firstDate: now.subtract(const Duration(days: 730)),
-                    lastDate: now,
-                  );
-                  if (picked != null) {
-                    setDialogState(() => birthDate = picked);
-                  }
-                },
-                icon: const Icon(Icons.cake_outlined, size: 17),
-                label: Text(
-                  birthDate != null
-                      ? 'DOB: ${formatRecordDate(birthDate!)}'
-                      : 'Select Date of Birth',
+              if (_store.deliveryDate == null)
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final now = DateTime.now();
+                    final picked = await showDatePicker(
+                      context: ctx,
+                      initialDate: birthDate ?? now,
+                      firstDate: now.subtract(const Duration(days: 730)),
+                      lastDate: now,
+                    );
+                    if (picked != null) {
+                      setDialogState(() => birthDate = picked);
+                    }
+                  },
+                  icon: const Icon(Icons.cake_outlined, size: 17),
+                  label: Text(
+                    birthDate != null
+                        ? 'DOB: ${formatRecordDate(birthDate!)}'
+                        : 'Select Date of Birth',
+                  ),
                 ),
-              ),
             ],
           ),
           actions: [
@@ -100,7 +101,7 @@ class _BabyCareScreenState extends State<BabyCareScreen> {
     if (saved == true) {
       _store.setBabyInfo(
         name: nameCtrl.text.trim(),
-        birthDate: birthDate,
+        birthDate: _store.deliveryDate ?? birthDate,
       );
     }
   }
@@ -425,8 +426,9 @@ class _BabyCareScreenState extends State<BabyCareScreen> {
                                       ),
                                       decoration: BoxDecoration(
                                         color: palette.badgeFill,
-                                        borderRadius:
-                                            BorderRadius.circular(999),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
                                       ),
                                       child: Text(
                                         '${babyCareTypeLabel(t)}: ${todayRecords.where((r) => r.type == t).length}',

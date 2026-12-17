@@ -2,7 +2,31 @@
 
 Last updated: 2026-12-17
 
-## Phase 2 implementation checkpoint (2026-12-17)
+## Family tasks, notifications and private records
+
+- Implemented Firestore family assignments scoped to the current link, task completion and a role-specific in-app inbox with read, dismiss and preference controls. Appointment changes replace or cancel reminders. No OS notification delivery claim.
+- Live synthetic checks passed for appointment persistence after fresh authentication, retry deduplication, private note redaction, dashboard separation, cancellation, invitation and task events, read state, task completion and preferences.
+- Added Mom-only versioned Firestore sections for wellness, delivery planning, memories and postpartum care. These use separate revisions, bounded payloads and account deletion cleanup. Flutter restores owner data after login and queues edits by revision. Account cleanup fences pending requests. Flutter analysis and 179 tests passed before adding memory media. The conflict screen now requires confirmation before replacing the affected section. Memory photos are private PNG copies with a 512-pixel limit, up to five per memory and 40 per account. Storage inventory supports account cleanup. Interrupted transfers may leave registered objects until deletion.
+- Automated backend suite passed 147 tests. Live Firebase checks passed for the postpartum delivery gate, Dad denial, exact retry, stale-write conflict and preserved server value. The harness reported cleanup of all three synthetic accounts. A subsequent live run passed wellness and birth plan restoration, private Supabase memory photo retries, authenticated retrieval, Dad denial and removal. Three test accounts cleaned up. Backend suite now passes 148 tests.
+
+## Phase 3 dashboard and Phase 4 scheduling checkpoint
+
+- Phase 2 full Flutter suite passed 176 tests. Flutter analysis passed. Step 6 evidence below supersedes the older audit. Phase 3 and dependent appointment work are in progress.
+- GET /users/mom/dashboard and /users/dad/dashboard now return role-scoped pregnancy, appointment and reminder data. Mom receives recent vital measurements. Login can request just authorization. Shared visits omit private notes and Dad cannot modify them.
+- GET and POST /appointments, PATCH and DELETE /appointments/{id}, GET /reminders use user-owned Firestore appointment subcollections and a UTC reminder timestamp on each visit. Saving the same ID and content is idempotent. Rescheduling replaces its reminder and cancellation clears the timestamp. Account deletion clears the subcollection. Flutter uses appointment_repository.dart, health_tracking_store.dart and appointments_screen.dart with generation fencing. Foreground reminders only. OS scheduling and push remain pending.
+- Backend tests passed 144 checks including role separation and cancellation. Additional live and Flutter evidence follows. Tasks, notification history, remaining modules and a full usability pass remain open.
+
+## Phase 2 live milestone and Phase 3 handoff (2026-12-17)
+
+Target all 30 functional modules by December 28. Reserve December 29–31 for device journeys, regressions and release candidate review. Do not waive consent, clinical review or release gates for the schedule.
+
+- Implementation for modules 8–11, 15–16 and 21 now includes private setup details, account-scoped profile photos, explicit birth confirmation, family linking and revocation. Supabase stores a small normalized avatar through authenticated GET, POST and DELETE /users/profile/photo. POST /users/delivery requires Mom confirmation, preserves dates, freezes history and allows a missing pregnancy profile. On-device shared attachment previews close on account or permission change. The client clears previews in the background and refreshes on resume. Foreground polling is every 30 seconds while viewing records, so an already open remote view may lag server enforcement.
+- Automated verification passed 143 backend tests and 18 focused Flutter tests at this checkpoint. The focused run covers an open attachment during revocation. Full verification tracked below.
+- Live verification used temporary synthetic Firebase Auth users, real Firestore, real Supabase and local FastAPI via backend/tests/phase2_live.py. Passed solo unknown-date completion, LMP + 280, overdue and corrected estimate, fresh sign-ins, profile city updates, photo upload/replacement/removal, duplicate denial, rejection, forced expiry, acceptance, unlink by either parent, relink without inherited consent, read-only health list/detail/file, cross-account denial, immediate server revocation and explicit delivery with history retained. Each run reported cleanup. No production user records were used.
+- A separate Android debug package ran tool/phase2_device.dart using Flutter repositories through a temporary read-only USB test bridge with host-authenticated synthetic sessions. Mom and Dad loaded matching dates. Private notes were hidden from Dad. PDF download succeeded before revocation, received HTTP 403 afterward and store reset cleared sensitive data. Full screen-by-screen device authentication, visual PDF inspection and two independent physical devices remain unverified. Phase 10A Step 6 service checks passed. No billing or deployment settings changed.
+- New or changed paths include backend/app/api/v1/endpoints/users.py, pregnancy and user repositories, schemas and services, AI context, storage_service.py, backend/tests/phase2_live.py, Android debug build configuration, Flutter authentication/private_profile_photo.dart, Mom and Dad profile and home screens, shared record view, family context and postpartum screens. Earlier evidence below is historical.
+
+## Earlier Phase 2 implementation checkpoint (2026-12-17)
 
 **Ongoing.** Phase 1 retained. The mandatory Phase 2–9 acceptance checklist at the end applies to all 30 modules. The inventory combines historical audit evidence with this checkpoint. Modules without new evidence retain their prior status.
 
@@ -77,8 +101,8 @@ This table is a code and automated-test audit. “PARTIALLY WORKING” means the
 | 15 | Pregnancy tracker | Vitals backend wired | Vitals CRUD | Firestore | Mock tests; prior live Mom persistence | Owner scoped | Stage/progression live validation not repeated | Shared calendar calculation and date correction | PARTIALLY WORKING |
 | 16 | Health records | Backend CRUD + attachments | CRUD/list/detail/upload/download/delete | Firestore + Supabase | Mock tests; prior live attachment and isolation checks | Ownership and sharing authorization tested | Live current session not repeated | Account response fencing and Dad read-only authorization | PARTIALLY WORKING |
 | 17 | Nutrition & wellness | Static recommendations/sample ideas | None identified | Local/static | Widget tests | N/A | Not individualized or clinically validated | N/A | PARTIALLY WORKING |
-| 18 | Appointments | UI present | No appointment routes identified | Local/store | Widget tests | N/A | No durable backend integration identified | N/A | NOT IMPLEMENTED |
-| 19 | Reminders | UI present | No reminder routes identified | Local/store | Widget tests | N/A | Scheduled/push delivery not identified | N/A | NOT IMPLEMENTED |
+| 18 | Appointments | Authenticated forms and calendar | CRUD + dashboard | Firestore | API and widget coverage | Mom owns, shared Dad reads | Full device journey pending | Server-backed changes | PARTIALLY WORKING |
+| 19 | Reminders | Visit reminders | Derived schedule and list | Firestore visit timestamp | API tests | Owner only | Background alerts and standalone reminders pending | Reschedule and cancel | PARTIALLY WORKING |
 | 20 | AI assistant | Backend Mom/Dad clients | Gemini chat/history routes | Firestore conversation history | Mock tests | Server key, permission-checked context, rate limit | Live Gemini configuration/provider behavior not checked | Context trust fixes present | PARTIALLY WORKING |
 | 21 | Family sharing | Permission UI + API client | Sharing get/patch | Firestore | Mock tests | Permission-checked backend | Live consent-enabled sharing not verified | Read-only Dad controls and synthetic Mom toggle regression | PARTIALLY WORKING |
 | 22 | Dad tasks | Local task UI | No task endpoints identified | Local/sample | Widget tests | N/A | Cross-role task persistence and notifications missing | N/A | NOT IMPLEMENTED |

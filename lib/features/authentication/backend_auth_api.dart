@@ -316,7 +316,7 @@ class FastApiBackendAuthApi implements BackendAuthApi {
     try {
       await _httpClient.requestJson(
         method: 'GET',
-        uri: _uri(path),
+        uri: _uri('$path?authorize_only=true'),
         headers: _authHeaders(idToken),
       );
     } on ApiException catch (e) {

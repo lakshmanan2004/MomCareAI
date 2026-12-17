@@ -10,7 +10,7 @@ abstract class UserProfileDataRepository {
 
 class BackendUserProfileDataRepository implements UserProfileDataRepository {
   BackendUserProfileDataRepository({AuthenticatedApiClient? apiClient})
-      : _apiClient = apiClient ?? AuthenticatedApiClient();
+    : _apiClient = apiClient ?? AuthenticatedApiClient();
 
   final AuthenticatedApiClient _apiClient;
 
@@ -52,7 +52,7 @@ class BackendUserProfileDataRepository implements UserProfileDataRepository {
 
 class InMemoryUserProfileDataRepository implements UserProfileDataRepository {
   InMemoryUserProfileDataRepository({UserProfileModel? initialProfile})
-      : _profile = initialProfile;
+    : _profile = initialProfile;
 
   UserProfileModel? _profile;
 
@@ -128,7 +128,7 @@ abstract class FamilyDataRepository {
 
 class BackendFamilyDataRepository implements FamilyDataRepository {
   BackendFamilyDataRepository({AuthenticatedApiClient? apiClient})
-      : _apiClient = apiClient ?? AuthenticatedApiClient();
+    : _apiClient = apiClient ?? AuthenticatedApiClient();
 
   final AuthenticatedApiClient _apiClient;
 
@@ -136,7 +136,10 @@ class BackendFamilyDataRepository implements FamilyDataRepository {
   Future<FamilyModel> createFamily({required String partnerEmail}) async {
     final response = await _apiClient.postJson(
       '/families/',
-      body: {if (partnerEmail.trim().isNotEmpty) 'partner_email': partnerEmail.trim()},
+      body: {
+        if (partnerEmail.trim().isNotEmpty)
+          'partner_email': partnerEmail.trim(),
+      },
     );
     final familyJson = response['family'] is Map<String, dynamic>
         ? response['family'] as Map<String, dynamic>
@@ -161,7 +164,7 @@ class BackendFamilyDataRepository implements FamilyDataRepository {
 
 class InMemoryFamilyDataRepository implements FamilyDataRepository {
   InMemoryFamilyDataRepository({FamilyModel? initialFamily})
-      : _family = initialFamily;
+    : _family = initialFamily;
 
   FamilyModel? _family;
 
@@ -197,10 +200,9 @@ abstract class PregnancyDataRepository {
 
 class BackendPregnancyDataRepository implements PregnancyDataRepository {
   BackendPregnancyDataRepository({AuthenticatedApiClient? apiClient})
-      : _apiClient = apiClient ?? AuthenticatedApiClient();
+    : _apiClient = apiClient ?? AuthenticatedApiClient();
 
   final AuthenticatedApiClient _apiClient;
-  final Map<String, PregnancySetupExtras> _localExtrasByFamily = {};
 
   @override
   Future<PregnancyProfileModel?> fetchPregnancy(String familyId) async {
@@ -209,10 +211,7 @@ class BackendPregnancyDataRepository implements PregnancyDataRepository {
       final response = await _apiClient.getJson(
         '/families/${familyId.trim()}/pregnancy?utc_offset=${DateTime.now().timeZoneOffset.inMinutes}',
       );
-      return PregnancyProfileModel.fromJson(
-        response,
-        localExtras: _localExtrasByFamily[familyId.trim()],
-      );
+      return PregnancyProfileModel.fromJson(response);
     } on BackendApiException catch (e) {
       if (e.kind == BackendApiErrorKind.notFound) {
         return null;
@@ -226,17 +225,11 @@ class BackendPregnancyDataRepository implements PregnancyDataRepository {
     String familyId,
     PregnancyCreateRequest request,
   ) async {
-    if (request.localExtras != null) {
-      _localExtrasByFamily[familyId.trim()] = request.localExtras!;
-    }
     final response = await _apiClient.postJson(
       '/families/${familyId.trim()}/pregnancy?utc_offset=${DateTime.now().timeZoneOffset.inMinutes}',
       body: request.toJson(),
     );
-    return PregnancyProfileModel.fromJson(
-      response,
-      localExtras: _localExtrasByFamily[familyId.trim()],
-    );
+    return PregnancyProfileModel.fromJson(response);
   }
 
   @override
@@ -248,16 +241,13 @@ class BackendPregnancyDataRepository implements PregnancyDataRepository {
       '/families/${familyId.trim()}/pregnancy?utc_offset=${DateTime.now().timeZoneOffset.inMinutes}',
       body: request.toJson(),
     );
-    return PregnancyProfileModel.fromJson(
-      response,
-      localExtras: _localExtrasByFamily[familyId.trim()],
-    );
+    return PregnancyProfileModel.fromJson(response);
   }
 }
 
 class InMemoryPregnancyDataRepository implements PregnancyDataRepository {
   InMemoryPregnancyDataRepository({PregnancyProfileModel? initialProfile})
-      : _profile = initialProfile;
+    : _profile = initialProfile;
 
   PregnancyProfileModel? _profile;
 
@@ -273,7 +263,10 @@ class InMemoryPregnancyDataRepository implements PregnancyDataRepository {
     PregnancyCreateRequest request,
   ) async {
     final now = DateTime.now().toUtc();
-    final days = PregnancyCalculations.calculate(lastMenstrualPeriod: request.lastMenstrualPeriod, expectedDueDate: request.expectedDueDate).gestationalDays;
+    final days = PregnancyCalculations.calculate(
+      lastMenstrualPeriod: request.lastMenstrualPeriod,
+      expectedDueDate: request.expectedDueDate,
+    ).gestationalDays;
     _profile = PregnancyProfileModel(
       familyId: familyId,
       lastMenstrualPeriod: request.lastMenstrualPeriod,
@@ -305,7 +298,10 @@ class InMemoryPregnancyDataRepository implements PregnancyDataRepository {
       );
     }
     final lmp = request.lastMenstrualPeriod ?? existing.lastMenstrualPeriod;
-    final days = PregnancyCalculations.calculate(lastMenstrualPeriod: lmp, expectedDueDate: request.expectedDueDate ?? existing.expectedDueDate).gestationalDays;
+    final days = PregnancyCalculations.calculate(
+      lastMenstrualPeriod: lmp,
+      expectedDueDate: request.expectedDueDate ?? existing.expectedDueDate,
+    ).gestationalDays;
     _profile = PregnancyProfileModel(
       familyId: familyId,
       lastMenstrualPeriod: lmp,
@@ -334,7 +330,7 @@ abstract class SharingDataRepository {
 
 class BackendSharingDataRepository implements SharingDataRepository {
   BackendSharingDataRepository({AuthenticatedApiClient? apiClient})
-      : _apiClient = apiClient ?? AuthenticatedApiClient();
+    : _apiClient = apiClient ?? AuthenticatedApiClient();
 
   final AuthenticatedApiClient _apiClient;
 
@@ -360,9 +356,8 @@ class BackendSharingDataRepository implements SharingDataRepository {
 }
 
 class InMemorySharingDataRepository implements SharingDataRepository {
-  InMemorySharingDataRepository({
-    SharingPermissionsModel? initialPermissions,
-  }) : _permissions = initialPermissions ?? const SharingPermissionsModel();
+  InMemorySharingDataRepository({SharingPermissionsModel? initialPermissions})
+    : _permissions = initialPermissions ?? const SharingPermissionsModel();
 
   SharingPermissionsModel _permissions;
 

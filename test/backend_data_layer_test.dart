@@ -107,13 +107,13 @@ void main() {
       },
     );
 
-    test('PregnancyCreateRequest preserves EDD alone and omits unsupported fields', () {
+    test('PregnancyCreateRequest keeps EDD alone and nests private details', () {
       final edd = DateTime(2027, 3, 1);
       final req = PregnancyCreateRequest.fromSetupDates(
         expectedDueDate: edd,
         babyNickname: 'Little Star',
         localExtras: const PregnancySetupExtras(
-          pregnancyType: 'Singleton',
+          pregnancyType: 'singleton',
           pregnancyConfirmation: 'Doctor / Scan',
           isFirstPregnancy: true,
           notes: 'Feeling great',
@@ -125,7 +125,7 @@ void main() {
       expect(json['baby_nickname'], 'Little Star');
       expect(json.containsKey('pregnancy_type'), isFalse);
       expect(json.containsKey('notes'), isFalse);
-      expect(req.localExtras?.pregnancyType, 'Singleton');
+      expect(req.localExtras?.pregnancyType, 'singleton');
     });
 
     test('SharingPermissionsModel serializes and deserializes all 7 flags', () {
@@ -185,7 +185,7 @@ void main() {
       expect(httpClient.calls.length, 2);
     });
 
-    test('BackendPregnancyDataRepository preserves localExtras across create and fetch', () async {
+    test('BackendPregnancyDataRepository loads setup details from the server', () async {
       final httpClient = _FakeHttpClient();
       httpClient.handler = (call) async {
         return {
@@ -195,6 +195,7 @@ void main() {
             'last_menstrual_period': '2026-06-01',
             'expected_due_date': '2027-03-08',
             'baby_nickname': 'Peanut',
+            'setup_details': {'pregnancy_type': 'twins'},
             'created_at': '2026-12-16T00:00:00Z',
             'updated_at': '2026-12-16T00:00:00Z',
             'pregnancy_progress': {
@@ -219,14 +220,14 @@ void main() {
           lmpDate: DateTime(2026, 6, 1),
           expectedDueDate: DateTime(2027, 3, 8),
           babyNickname: 'Peanut',
-          localExtras: const PregnancySetupExtras(pregnancyType: 'Twins'),
+          localExtras: const PregnancySetupExtras(pregnancyType: 'twins'),
         ),
       );
       expect(created.progress.pregnancyWeek, 28);
-      expect(created.localExtras?.pregnancyType, 'Twins');
+      expect(created.localExtras?.pregnancyType, 'twins');
 
       final fetched = await repo.fetchPregnancy('fam-1');
-      expect(fetched?.localExtras?.pregnancyType, 'Twins');
+      expect(fetched?.localExtras?.pregnancyType, 'twins');
     });
   });
 

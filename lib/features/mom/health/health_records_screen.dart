@@ -1,3 +1,4 @@
+import 'private_pdf.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -1543,6 +1544,16 @@ class _AttachmentPreviewBox extends StatefulWidget {
 }
 
 class _AttachmentPreviewBoxState extends State<_AttachmentPreviewBox> {
+  @override
+  void dispose() {
+    final bytes=_downloadedBytes;
+    if(bytes!=null){
+      if(widget.attachment.isImage) MemoryImage(bytes).evict();
+      bytes.fillRange(0,bytes.length,0);
+    }
+    super.dispose();
+  }
+
   Uint8List? _downloadedBytes;
   bool _isDownloading = false;
   String? _downloadError;
@@ -1566,7 +1577,10 @@ class _AttachmentPreviewBoxState extends State<_AttachmentPreviewBox> {
         throw StateError('Attachment repository is not configured.');
       }
       final bytes = await repository.downloadAttachment(widget.recordId);
-      if (!mounted) return;
+      if (!mounted) {
+        bytes.fillRange(0,bytes.length,0);
+        return;
+      }
       setState(() {
         _downloadedBytes = bytes;
         _isDownloading = false;
@@ -1594,7 +1608,8 @@ class _AttachmentPreviewBoxState extends State<_AttachmentPreviewBox> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (imageBytes != null && attachment.isImage)
+        if (imageBytes != null && !attachment.isImage) PrivatePdf(imageBytes)
+        else if (imageBytes != null && attachment.isImage)
           ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: Image.memory(

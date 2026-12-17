@@ -44,6 +44,9 @@ class BackendMomProfileRepository implements MomProfileRepository {
       if (pregnancy != null && pregnancy.familyId == model.familyId) {
         mapped = mapped.copyWith(pregnancyInfo: MomPregnancyInfo(
           lmpDate: pregnancy.lastMenstrualPeriod, dueDate: pregnancy.expectedDueDate,
+          pregnancyType: pregnancy.localExtras?.pregnancyType ?? 'Not specified',
+          notes: pregnancy.localExtras?.notes,
+          isFirstPregnancy: pregnancy.localExtras?.isFirstPregnancy ?? false,
           isDoctorProvidedDueDate: pregnancy.dueDateOverride,
         ));
       }

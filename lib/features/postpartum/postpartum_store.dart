@@ -20,6 +20,27 @@ class RecoveryCheckIn {
   final String sleepQuality;
   final String mood;
   final String notes;
+
+  Map<String, dynamic> toCareJson() => {
+    'id': id,
+    'recordedAt': recordedAt.toUtc().toIso8601String(),
+    'wellbeing': wellbeing,
+    'energyLevel': energyLevel,
+    'sleepQuality': sleepQuality,
+    'mood': mood,
+    'notes': notes,
+  };
+
+  factory RecoveryCheckIn.fromCareJson(Map<String, dynamic> row) =>
+      RecoveryCheckIn(
+        id: row['id'] as String,
+        recordedAt: DateTime.parse(row['recordedAt'] as String).toLocal(),
+        wellbeing: row['wellbeing'] as String,
+        energyLevel: row['energyLevel'] as String,
+        sleepQuality: row['sleepQuality'] as String,
+        mood: row['mood'] as String,
+        notes: row['notes'] as String,
+      );
 }
 
 class RecoveryJournalEntry {
@@ -47,6 +68,21 @@ class RecoveryJournalEntry {
       notes: notes ?? this.notes,
     );
   }
+
+  Map<String, dynamic> toCareJson() => {
+    'id': id,
+    'recordedAt': recordedAt.toUtc().toIso8601String(),
+    'title': title,
+    'notes': notes,
+  };
+
+  factory RecoveryJournalEntry.fromCareJson(Map<String, dynamic> row) =>
+      RecoveryJournalEntry(
+        id: row['id'] as String,
+        recordedAt: DateTime.parse(row['recordedAt'] as String).toLocal(),
+        title: row['title'] as String,
+        notes: row['notes'] as String,
+      );
 }
 
 enum BabyCareType { feeding, diaper, sleep, bathing, general }
@@ -80,6 +116,23 @@ class BabyCareRecord {
       notes: notes ?? this.notes,
     );
   }
+
+  Map<String, dynamic> toCareJson() => {
+    'id': id,
+    'type': type.name,
+    'recordedAt': recordedAt.toUtc().toIso8601String(),
+    'details': details,
+    'notes': notes,
+  };
+
+  factory BabyCareRecord.fromCareJson(Map<String, dynamic> row) =>
+      BabyCareRecord(
+        id: row['id'] as String,
+        type: BabyCareType.values.byName(row['type'] as String),
+        recordedAt: DateTime.parse(row['recordedAt'] as String).toLocal(),
+        details: row['details'] as String,
+        notes: row['notes'] as String,
+      );
 }
 
 enum VaccinationStatus { upcoming, completed, skipped }
@@ -121,6 +174,27 @@ class VaccinationRecord {
       isSampleData: isSampleData,
     );
   }
+
+  Map<String, dynamic> toCareJson() => {
+    'id': id,
+    'vaccineName': vaccineName,
+    'scheduledDate': scheduledDate.toIso8601String().split('T').first,
+    'actualDate': actualDate?.toIso8601String().split('T').first,
+    'notes': notes,
+    'status': status.name,
+  };
+
+  factory VaccinationRecord.fromCareJson(Map<String, dynamic> row) =>
+      VaccinationRecord(
+        id: row['id'] as String,
+        vaccineName: row['vaccineName'] as String,
+        scheduledDate: DateTime.parse(row['scheduledDate'] as String),
+        actualDate: row['actualDate'] == null
+            ? null
+            : DateTime.parse(row['actualDate'] as String),
+        notes: row['notes'] as String,
+        status: VaccinationStatus.values.byName(row['status'] as String),
+      );
 }
 
 List<VaccinationRecord> _defaultSampleVaccinations() {
@@ -181,19 +255,29 @@ class LocalPostpartumStore extends ChangeNotifier {
   int? get recoveryDay {
     final d = _deliveryDate;
     if (d == null) return null;
-    final diff = DateTime.now()
-        .difference(DateTime(d.year, d.month, d.day))
-        .inDays;
+    final now = DateTime.now();
+    final diff = DateTime.utc(
+      now.year,
+      now.month,
+      now.day,
+    ).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
     return diff < 0 ? null : diff + 1;
   }
 
   int? get babyAgeDays {
     final b = _babyBirthDate;
     if (b == null) return null;
-    final diff = DateTime.now()
-        .difference(DateTime(b.year, b.month, b.day))
-        .inDays;
+    final now = DateTime.now();
+    final diff = DateTime.utc(
+      now.year,
+      now.month,
+      now.day,
+    ).difference(DateTime.utc(b.year, b.month, b.day)).inDays;
     return diff < 0 ? null : diff;
+  }
+
+  void removeExamples() {
+    _vaccinations.removeWhere((v) => v.isSampleData);
   }
 
   void setDeliveryDate(DateTime? date) {
@@ -268,6 +352,48 @@ class LocalPostpartumStore extends ChangeNotifier {
 
   void resetForTest() {
     clearForAccountChange();
+  }
+
+  Map<String, dynamic> careSnapshot() => {
+    'checkIns': _checkIns.map((e) => e.toCareJson()).toList(),
+    'journalEntries': _journalEntries.map((e) => e.toCareJson()).toList(),
+    'babyCareRecords': _babyCareRecords.map((e) => e.toCareJson()).toList(),
+    'vaccinations': _vaccinations.map((e) => e.toCareJson()).toList(),
+    'babyName': _babyName,
+  };
+
+  void restoreCare(Map<String, dynamic> data) {
+    _checkIns
+      ..clear()
+      ..addAll(
+        (data['checkIns'] as List).map(
+          (row) => RecoveryCheckIn.fromCareJson(row as Map<String, dynamic>),
+        ),
+      );
+    _journalEntries
+      ..clear()
+      ..addAll(
+        (data['journalEntries'] as List).map(
+          (row) =>
+              RecoveryJournalEntry.fromCareJson(row as Map<String, dynamic>),
+        ),
+      );
+    _babyCareRecords
+      ..clear()
+      ..addAll(
+        (data['babyCareRecords'] as List).map(
+          (row) => BabyCareRecord.fromCareJson(row as Map<String, dynamic>),
+        ),
+      );
+    _vaccinations
+      ..clear()
+      ..addAll(
+        (data['vaccinations'] as List).map(
+          (row) => VaccinationRecord.fromCareJson(row as Map<String, dynamic>),
+        ),
+      );
+    _babyName = data['babyName'] as String;
+    notifyListeners();
   }
 
   void clearForAccountChange() {

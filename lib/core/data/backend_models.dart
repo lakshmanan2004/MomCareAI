@@ -20,6 +20,8 @@ class UserProfileModel {
     required this.displayName,
     required this.role,
     this.familyId,
+    this.actualDeliveryDate,
+    this.hasProfilePhoto = false,
     this.deletionStatus = 'active',
     required this.createdAt,
     required this.updatedAt,
@@ -43,6 +45,8 @@ class UserProfileModel {
   final String displayName;
   final String role;
   final String? familyId;
+  final bool hasProfilePhoto;
+  final DateTime? actualDeliveryDate;
   final String deletionStatus;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -69,6 +73,8 @@ class UserProfileModel {
       displayName: json['display_name'] as String? ?? '',
       role: json['role'] as String? ?? 'mom',
       familyId: json['family_id'] as String?,
+      hasProfilePhoto: json['has_profile_photo'] == true,
+      actualDeliveryDate: _pregnancyDate(json['actual_delivery_date']),
       deletionStatus: json['deletion_status'] as String? ?? 'active',
       createdAt: _tryParseDate(json['created_at']) ?? now,
       updatedAt: _tryParseDate(json['updated_at']) ?? now,
@@ -112,6 +118,8 @@ class UserProfileModel {
       displayName: displayName ?? this.displayName,
       role: role,
       familyId: familyId ?? this.familyId,
+      actualDeliveryDate: actualDeliveryDate,
+      hasProfilePhoto: hasProfilePhoto,
       deletionStatus: deletionStatus,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -304,6 +312,7 @@ class PregnancyProfileModel {
     required this.familyId,
     required this.lastMenstrualPeriod,
     this.dueDateOverride = false,
+    this.actualDeliveryDate,
     this.expectedDueDate,
     this.babyNickname,
     required this.createdAt,
@@ -314,6 +323,7 @@ class PregnancyProfileModel {
 
   final String familyId;
   final bool dueDateOverride;
+  final DateTime? actualDeliveryDate;
   final DateTime? lastMenstrualPeriod;
   final DateTime? expectedDueDate;
   final String? babyNickname;
@@ -321,7 +331,7 @@ class PregnancyProfileModel {
   final DateTime updatedAt;
   final PregnancyProgressModel progress;
 
-  /// Client-retained setup details not yet present in backend PregnancyProfileResponse.
+  /// Private setup details visible to Mom only.
   final PregnancySetupExtras? localExtras;
 
   factory PregnancyProfileModel.fromJson(
@@ -335,22 +345,24 @@ class PregnancyProfileModel {
         profileMap['pregnancy_progress'] as Map<String, dynamic>? ?? const {};
     final now = DateTime.now().toUtc();
     return PregnancyProfileModel(
+      actualDeliveryDate: _pregnancyDate(profileMap['actual_delivery_date']),
       dueDateOverride: profileMap['due_date_override'] == true,
       familyId: profileMap['family_id'] as String? ?? '',
-      lastMenstrualPeriod:
-          _pregnancyDate(profileMap['last_menstrual_period']),
+      lastMenstrualPeriod: _pregnancyDate(profileMap['last_menstrual_period']),
       expectedDueDate: _pregnancyDate(profileMap['expected_due_date']),
       babyNickname: profileMap['baby_nickname'] as String?,
       createdAt: _tryParseDate(profileMap['created_at']) ?? now,
       updatedAt: _tryParseDate(profileMap['updated_at']) ?? now,
       progress: PregnancyProgressModel.fromJson(progressMap),
-      localExtras: localExtras,
+      localExtras: profileMap['setup_details'] is Map<String, dynamic>
+          ? PregnancySetupExtras.fromJson(
+              profileMap['setup_details'] as Map<String, dynamic>,
+            )
+          : localExtras,
     );
   }
 }
 
-/// Setup fields collected by the Flutter UI that have no dedicated backend
-/// schema columns yet and are retained client-side alongside the backend record.
 class PregnancySetupExtras {
   const PregnancySetupExtras({
     this.pregnancyType,
@@ -360,6 +372,21 @@ class PregnancySetupExtras {
   });
 
   final String? pregnancyType;
+  factory PregnancySetupExtras.fromJson(Map<String, dynamic> value) =>
+      PregnancySetupExtras(
+        pregnancyType: value['pregnancy_type'] as String?,
+        pregnancyConfirmation: value['pregnancy_confirmation'] as String?,
+        isFirstPregnancy: value['is_first_pregnancy'] as bool?,
+        notes: value['notes'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'pregnancy_type': ?pregnancyType,
+    'pregnancy_confirmation': ?pregnancyConfirmation,
+    'is_first_pregnancy': ?isFirstPregnancy,
+    'notes': ?notes,
+  };
+
   final String? pregnancyConfirmation;
   final bool? isFirstPregnancy;
   final String? notes;
@@ -386,7 +413,9 @@ class PregnancyCreateRequest {
     PregnancySetupExtras? localExtras,
   }) {
     if (lmpDate == null && expectedDueDate == null) {
-      throw ArgumentError('Either lmpDate or expectedDueDate must be provided.');
+      throw ArgumentError(
+        'Either lmpDate or expectedDueDate must be provided.',
+      );
     }
     return PregnancyCreateRequest(
       lastMenstrualPeriod: lmpDate,
@@ -399,7 +428,9 @@ class PregnancyCreateRequest {
   Map<String, dynamic> toJson() {
     final trimmedNick = babyNickname?.trim();
     return <String, dynamic>{
-      if (lastMenstrualPeriod != null) 'last_menstrual_period': _formatIsoDate(lastMenstrualPeriod!),
+      'setup_details': ?localExtras?.toJson(),
+      if (lastMenstrualPeriod != null)
+        'last_menstrual_period': _formatIsoDate(lastMenstrualPeriod!),
       if (expectedDueDate != null)
         'expected_due_date': _formatIsoDate(expectedDueDate!),
       if (trimmedNick != null && trimmedNick.isNotEmpty)
@@ -409,7 +440,9 @@ class PregnancyCreateRequest {
 }
 
 class PregnancyUpdateRequest {
+  final PregnancySetupExtras? localExtras;
   const PregnancyUpdateRequest({
+    this.localExtras,
     this.lastMenstrualPeriod,
     this.expectedDueDate,
     this.babyNickname,
@@ -422,6 +455,7 @@ class PregnancyUpdateRequest {
   Map<String, dynamic> toJson() {
     final trimmedNick = babyNickname?.trim();
     return <String, dynamic>{
+      'setup_details': ?localExtras?.toJson(),
       if (lastMenstrualPeriod != null)
         'last_menstrual_period': _formatIsoDate(lastMenstrualPeriod!),
       if (expectedDueDate != null)

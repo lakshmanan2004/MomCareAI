@@ -7,6 +7,8 @@ import 'doctor_questions_screen.dart';
 import 'health_entry_screen.dart';
 import 'health_records_screen.dart';
 import 'health_tracking_store.dart';
+import 'appointment_repository.dart';
+import '../../authentication/auth_controller.dart';
 
 String appointmentTypeLabel(AppointmentType type, bool isTamil) {
   return switch (type) {
@@ -63,6 +65,26 @@ class AppointmentsDashboardScreen extends StatefulWidget {
 class _AppointmentsDashboardScreenState
     extends State<AppointmentsDashboardScreen> {
   final LocalHealthTrackingStore _store = LocalHealthTrackingStore.instance;
+  bool _loading = false;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (AuthController.instance.isAuthenticated) _reload();
+  }
+
+  Future<void> _reload() async {
+    setState(() { _loading = true; _failed = false; });
+    try {
+      await AppointmentRepository.shared.refresh();
+    } catch (_) {
+      _failed = true;
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   bool _calendarMode = false;
   DateTime _focusedMonth = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime _selectedDate = DateTime(
@@ -137,6 +159,11 @@ class _AppointmentsDashboardScreenState
             builder: (context, _) {
               final now = DateTime.now();
               final todayStart = DateTime(now.year, now.month, now.day);
+              if (_loading) return const Center(child: CircularProgressIndicator());
+              if (_failed) {
+                return Center(child: TextButton(onPressed: _reload, child: Text(
+                  l10n.isTamil ? 'சந்திப்புகளைப் பெற முடியவில்லை. மீண்டும் முயலவும்.' : 'Couldn’t load visits. Tap to retry.')));
+              }
               final all = _store.appointments;
 
               final todayList = all
@@ -338,7 +365,7 @@ class _AppointmentsDashboardScreenState
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  'Tap Book Appointment to record an upcoming doctor visit locally for this session.',
+                                  'Add a visit to see it here.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 13,
@@ -808,7 +835,10 @@ class _BookEditAppointmentScreenState extends State<BookEditAppointmentScreen> {
     }
   }
 
-  void _submit() {
+  final _newId = 'appt_${DateTime.now().microsecondsSinceEpoch}';
+  bool _saving = false;
+  Future<void> _submit() async {
+    if (_saving) return;
     final validForm = _formKey.currentState?.validate() ?? false;
     final todayStart = DateTime(
       DateTime.now().year,
@@ -833,41 +863,43 @@ class _BookEditAppointmentScreenState extends State<BookEditAppointmentScreen> {
       _selectedTime.minute,
     );
 
-    if (isEditing) {
-      _store.updateAppointment(
-        widget.existingAppointment!.copyWith(
-          doctorName: _doctorController.text.trim(),
-          hospitalName: _hospitalController.text.trim(),
-          specialization: _specializationController.text.trim(),
-          dateTime: combinedDateTime,
-          type: _selectedType,
-          location: _locationController.text.trim(),
-          notes: _notesController.text.trim(),
-          reminder: _selectedReminder,
-        ),
-      );
+    final item = AppointmentItem(
+      id: widget.existingAppointment?.id ?? _newId,
+      status: widget.existingAppointment?.status ?? AppointmentStatus.upcoming,
+      doctorName: _doctorController.text.trim(),
+      hospitalName: _hospitalController.text.trim(),
+      specialization: _specializationController.text.trim(),
+      dateTime: combinedDateTime, type: _selectedType,
+      location: _locationController.text.trim(), notes: _notesController.text.trim(),
+      reminder: _selectedReminder,
+    );
+    if (AuthController.instance.isAuthenticated) {
+      setState(() => _saving = true);
+      try {
+        await AppointmentRepository.shared.save(item, create: !isEditing);
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+            AppLocalizations.of(context).isTamil ? 'சேமிக்க முடியவில்லை. மீண்டும் முயலவும்.' :
+              'Couldn’t save this visit. Your details are still here. Please try again.')));
+        }
+        return;
+      } finally {
+        if (mounted) setState(() => _saving = false);
+      }
+      if (!mounted) return;
+    } else if (isEditing) {
+      _store.updateAppointment(item);
     } else {
-      _store.addAppointment(
-        AppointmentItem(
-          id: 'appt_${DateTime.now().microsecondsSinceEpoch}',
-          doctorName: _doctorController.text.trim(),
-          hospitalName: _hospitalController.text.trim(),
-          specialization: _specializationController.text.trim(),
-          dateTime: combinedDateTime,
-          type: _selectedType,
-          location: _locationController.text.trim(),
-          notes: _notesController.text.trim(),
-          reminder: _selectedReminder,
-        ),
-      );
+      _store.addAppointment(item);
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           isEditing
-              ? 'Appointment updated locally.'
-              : 'Appointment added to Upcoming Appointments (local preview).',
+              ? 'Appointment updated.'
+              : 'Appointment saved.',
         ),
       ),
     );
@@ -1044,7 +1076,7 @@ class _BookEditAppointmentScreenState extends State<BookEditAppointmentScreen> {
                           initialValue: _selectedReminder,
                           dropdownColor: palette.scaffoldBackground,
                           decoration: InputDecoration(
-                            labelText: 'Reminder Preference (Preview Only)',
+                            labelText: 'Remind me',
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(14),
                             ),
@@ -1088,7 +1120,7 @@ class _BookEditAppointmentScreenState extends State<BookEditAppointmentScreen> {
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          'Reminder preferences are local UI previews only — no notifications are scheduled.',
+                          'Reminders appear in the app. Phone alerts are not enabled.',
                           style: TextStyle(
                             fontSize: 12,
                             color: palette.subtitleColor,
@@ -1096,7 +1128,7 @@ class _BookEditAppointmentScreenState extends State<BookEditAppointmentScreen> {
                         ),
                         const SizedBox(height: 18),
                         FilledButton(
-                          onPressed: _submit,
+                          onPressed: _saving ? null : _submit,
                           style: FilledButton.styleFrom(
                             backgroundColor: palette.accentColor,
                             foregroundColor: Colors.white,
@@ -1169,10 +1201,24 @@ class AppointmentDetailsScreen extends StatelessWidget {
       pickedTime.hour,
       pickedTime.minute,
     );
+    if (AuthController.instance.isAuthenticated) {
+      await _saveChange(context, current.copyWith(dateTime: newDateTime, status: AppointmentStatus.upcoming));
+      return;
+    }
     LocalHealthTrackingStore.instance.rescheduleAppointment(
       current.id,
       newDateTime,
     );
+  }
+
+  Future<void> _saveChange(BuildContext context, AppointmentItem item) async {
+    try {
+      await AppointmentRepository.shared.save(item, create: false);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Couldn’t save the change. Please try again.')));
+      }
+    }
   }
 
   Future<void> _confirmCancel(
@@ -1213,7 +1259,11 @@ class AppointmentDetailsScreen extends StatelessWidget {
         ],
       ),
     );
-    if (confirmed == true) {
+    if (confirmed == true && context.mounted) {
+      if (AuthController.instance.isAuthenticated) {
+        await _saveChange(context, current.copyWith(status: AppointmentStatus.cancelled));
+        return;
+      }
       LocalHealthTrackingStore.instance.cancelAppointment(current.id);
     }
   }
@@ -1340,7 +1390,7 @@ class AppointmentDetailsScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                'Reminder (Preview): ${appointmentReminderLabel(current.reminder, l10n.isTamil)}',
+                                'Reminder: ${appointmentReminderLabel(current.reminder, l10n.isTamil)}',
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   color: palette.subtitleColor,
@@ -1394,6 +1444,28 @@ class AppointmentDetailsScreen extends StatelessWidget {
                               icon: const Icon(Icons.event_repeat_rounded),
                               label: const Text('Reschedule'),
                             ),
+                            if (AuthController.instance.isAuthenticated && current.status == AppointmentStatus.upcoming)
+                              TextButton(onPressed: () => _saveChange(context, current.copyWith(status: AppointmentStatus.completed)),
+                                child: Text(l10n.isTamil ? 'முடிந்தது' : 'Mark complete')),
+                            if (AuthController.instance.isAuthenticated && current.status != AppointmentStatus.upcoming)
+                              TextButton(onPressed: () async {
+                                final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+                                  title: Text(l10n.isTamil ? 'சந்திப்பை நீக்கவா?' : 'Delete this appointment?'),
+                                  actions: [
+                                    TextButton(onPressed: () => Navigator.pop(ctx, false),child: Text(l10n.isTamil ? 'வேண்டாம்' : 'Keep')),
+                                    TextButton(onPressed: () => Navigator.pop(ctx, true),child: Text(l10n.isTamil ? 'நீக்கு' : 'Delete')),
+                                  ],
+                                ));
+                                if (!context.mounted || ok != true) return;
+                                try {
+                                  await AppointmentRepository.shared.delete(current.id);
+                                  if (context.mounted) Navigator.pop(context);
+                                } catch (_) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Couldn’t delete this appointment.')));
+                                  }
+                                }
+                              }, child: Text(l10n.isTamil ? 'நீக்கு' : 'Delete')),
                             if (current.status != AppointmentStatus.cancelled)
                               OutlinedButton.icon(
                                 onPressed: () =>
@@ -1442,7 +1514,7 @@ class RemindersSection extends StatelessWidget {
       animation: store,
       builder: (context, _) {
         final upcoming = store.appointments
-            .where((a) => a.status == AppointmentStatus.upcoming)
+            .where((a) => a.reminderAt != null && !a.dateTime.isBefore(DateTime.now()))
             .toList()
           ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
 
@@ -1485,7 +1557,7 @@ class RemindersSection extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Reminder preferences are local UI previews only — no notifications are scheduled.',
+                    'Reminders appear in the app. Phone alerts are not enabled.',
                     style: TextStyle(
                       fontSize: 12,
                       color: palette.subtitleColor,
@@ -1522,7 +1594,7 @@ class RemindersSection extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             Text(
-              'Upcoming Reminder Previews',
+              'Upcoming Reminders',
               style: TextStyle(
                 fontSize: 16.5,
                 fontWeight: FontWeight.w700,
@@ -1570,7 +1642,7 @@ class RemindersSection extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${item.doctorName} · ${formatRecordDate(item.dateTime)}',
+                                '${item.doctorName} · ${formatRecordDate(item.reminderAt!)}',
                                 style: TextStyle(
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.w700,
@@ -1578,7 +1650,7 @@ class RemindersSection extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                '${formatEntryTime(item.dateTime)} · ${appointmentReminderLabel(item.reminder, l10n.isTamil)}',
+                                '${formatEntryTime(item.reminderAt!)} · ${appointmentReminderLabel(item.reminder, l10n.isTamil)}',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: palette.subtitleColor,

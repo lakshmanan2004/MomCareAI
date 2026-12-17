@@ -1,3 +1,5 @@
+import 'core/data/care_sync.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'app/localization/app_locale_controller.dart';
@@ -24,6 +26,7 @@ class MomCareApp extends StatelessWidget {
           valueListenable: AppLocaleController.locale,
           builder: (context, locale, _) {
             return MaterialApp(
+              navigatorKey: careNavigatorKey,
               title: 'MomCare AI',
               debugShowCheckedModeBanner: false,
               locale: locale,
@@ -45,6 +48,7 @@ class MomCareApp extends StatelessWidget {
                 fontFamily: 'SF Pro Display',
                 colorSchemeSeed: const Color(0xFFFF7AA8),
               ),
+              builder: (context, child) => CareStatus(child: child!),
               home: const SplashScreen(),
               onGenerateRoute: AppRouter.onGenerateRoute,
               onUnknownRoute: AppRouter.onUnknownRoute,

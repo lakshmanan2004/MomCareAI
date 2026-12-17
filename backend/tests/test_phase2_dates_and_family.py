@@ -100,3 +100,10 @@ def test_opposite_sides_of_local_midnight():
         data = {"last_menstrual_period": "2024-02-29"}
         assert PregnancyService._dated(data, -480)["pregnancy_progress"]["gestational_days"] == 0
         assert PregnancyService._dated(data, 330)["pregnancy_progress"]["gestational_days"] == 1
+
+
+def test_actual_birth_freezes_the_history_without_replacing_estimate():
+    history = PregnancyService._dated({"expected_due_date": "2024-12-05",
+                                       "actual_delivery_date": "2024-12-07"}, 0)
+    assert history["pregnancy_progress"]["gestational_days"] == 282
+    assert history["expected_due_date"] == "2024-12-05"

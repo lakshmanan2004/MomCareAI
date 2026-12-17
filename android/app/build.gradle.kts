@@ -30,6 +30,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (System.getenv("MOMCARE_ISOLATED_QA") == "1") {
+                applicationIdSuffix = ".phase2qa"
+            }
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.

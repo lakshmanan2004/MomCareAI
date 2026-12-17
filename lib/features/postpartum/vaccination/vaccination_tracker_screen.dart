@@ -197,7 +197,7 @@ class _VaccinationTrackerScreenState extends State<VaccinationTrackerScreen> {
           ),
         ),
         content: Text(
-          'Remove "${item.vaccineName}" from this session?',
+          'Remove "${item.vaccineName}" from your list?',
           style: TextStyle(color: palette.subtitleColor),
         ),
         actions: [
@@ -341,7 +341,7 @@ class _VaccinationTrackerScreenState extends State<VaccinationTrackerScreen> {
                           borderRadius: 20,
                           padding: const EdgeInsets.all(14),
                           child: Text(
-                            'Sample entries are for UI organization only. Confirm your baby’s vaccination schedule with your pediatrician and local immunization guidance.',
+                            'Confirm your baby’s vaccination schedule with your pediatrician and local immunization guidance.',
                             style: TextStyle(
                               fontSize: 12.5,
                               color: palette.subtitleColor,

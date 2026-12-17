@@ -1,3 +1,5 @@
+import '../../authentication/auth_controller.dart';
+import 'family_activity_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
@@ -74,6 +76,9 @@ class _NotificationsCenterScreenState extends State<NotificationsCenterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (AuthController.instance.isAuthenticated) {
+      return const FamilyActivityScreen(page: ActivityPage.inbox);
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = MomDashboardPalette.fromBrightness(isDark);
     final l10n = AppLocalizations.of(context);
@@ -401,6 +406,9 @@ class NotificationSettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (AuthController.instance.isAuthenticated) {
+      return const FamilyActivityScreen(page: ActivityPage.settings);
+    }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = MomDashboardPalette.fromBrightness(isDark);
     final store = LocalNotificationsStore.instance;

@@ -23,6 +23,11 @@ class MemoryPhoto {
   final String fileName;
   final String? localPath;
   final Uint8List? bytes;
+
+  Map<String, dynamic> toCareJson() => {'id': id, 'fileName': fileName};
+
+  factory MemoryPhoto.fromCareJson(Map<String, dynamic> row) =>
+      MemoryPhoto(id: row['id'] as String, fileName: row['fileName'] as String);
 }
 
 class PregnancyMemoryItem {
@@ -61,6 +66,27 @@ class PregnancyMemoryItem {
       isSampleData: isSampleData,
     );
   }
+
+  Map<String, dynamic> toCareJson() => {
+    'id': id,
+    'title': title,
+    'date': date.toIso8601String().split('T').first,
+    'category': category.name,
+    'description': description,
+    'photos': photos.map((e) => e.toCareJson()).toList(),
+  };
+
+  factory PregnancyMemoryItem.fromCareJson(Map<String, dynamic> row) =>
+      PregnancyMemoryItem(
+        id: row['id'] as String,
+        title: row['title'] as String,
+        date: DateTime.parse(row['date'] as String),
+        category: MemoryCategory.values.byName(row['category'] as String),
+        description: row['description'] as String,
+        photos: (row['photos'] as List)
+            .map((e) => MemoryPhoto.fromCareJson(e as Map<String, dynamic>))
+            .toList(),
+      );
 }
 
 enum ChecklistCategory {
@@ -103,6 +129,21 @@ class ChecklistTaskItem {
       isSampleData: isSampleData,
     );
   }
+
+  Map<String, dynamic> toCareJson() => {
+    'id': id,
+    'title': title,
+    'category': category.name,
+    'isCompleted': isCompleted,
+  };
+
+  factory ChecklistTaskItem.fromCareJson(Map<String, dynamic> row) =>
+      ChecklistTaskItem(
+        id: row['id'] as String,
+        title: row['title'] as String,
+        category: ChecklistCategory.values.byName(row['category'] as String),
+        isCompleted: row['isCompleted'] as bool,
+      );
 }
 
 List<ChecklistTaskItem> _defaultChecklistTasks() => const [
@@ -279,6 +320,30 @@ class LocalMemoriesChecklistStore extends ChangeNotifier {
 
   void resetForTest() {
     clearForAccountChange();
+  }
+
+  Map<String, dynamic> careSnapshot() => {
+    'memories': _memories.map((e) => e.toCareJson()).toList(),
+    'tasks': _tasks.map((e) => e.toCareJson()).toList(),
+  };
+
+  void restoreCare(Map<String, dynamic> data) {
+    _memories
+      ..clear()
+      ..addAll(
+        (data['memories'] as List).map(
+          (row) =>
+              PregnancyMemoryItem.fromCareJson(row as Map<String, dynamic>),
+        ),
+      );
+    _tasks
+      ..clear()
+      ..addAll(
+        (data['tasks'] as List).map(
+          (row) => ChecklistTaskItem.fromCareJson(row as Map<String, dynamic>),
+        ),
+      );
+    notifyListeners();
   }
 
   void clearForAccountChange() {

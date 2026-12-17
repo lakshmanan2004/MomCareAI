@@ -1,3 +1,5 @@
+import '../../authentication/private_profile_photo.dart';
+import '../../../core/data/family_context_store.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_locale_controller.dart';
@@ -519,7 +521,10 @@ class _MomProfileViewState extends State<MomProfileView> {
                       color: palette.badgeFill,
                       border: Border.all(color: palette.glassBorder, width: 2),
                     ),
-                    child: Icon(
+                    child: AuthController.instance.isAuthenticated
+                        ? PrivateProfilePhoto(hasPhoto: FamilyContextStore.shared.userProfile?.hasProfilePhoto == true,
+                            fallback: Icon(Icons.person_rounded, size: 44, color: palette.accentColor))
+                        : Icon(
                       Icons.person_rounded,
                       size: 44,
                       color: palette.accentColor,

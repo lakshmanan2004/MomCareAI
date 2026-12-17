@@ -6,6 +6,7 @@ import '../../mom/health/health_records_screen.dart';
 import '../../mom/home/mom_dashboard_palette.dart';
 import '../../mom/home/mom_glass_card.dart';
 import '../postpartum_store.dart';
+import '../../authentication/auth_controller.dart';
 
 /// Mom Recovery screen with optional delivery date recovery-day indicator,
 /// daily wellness check-ins, and editable recovery journal.
@@ -58,7 +59,7 @@ class _MomRecoveryScreenState extends State<MomRecoveryScreen> {
     );
     _checkInNotesController.clear();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Recovery check-in saved locally.')),
+      const SnackBar(content: Text('Recovery check-in added.')),
     );
   }
 
@@ -225,7 +226,7 @@ class _MomRecoveryScreenState extends State<MomRecoveryScreen> {
                                 ),
                               ),
                               TextButton(
-                                onPressed: _pickDeliveryDate,
+                                onPressed: AuthController.instance.isAuthenticated ? null : _pickDeliveryDate,
                                 child: Text(
                                   day != null ? 'Change Date' : 'Set Date',
                                   style: TextStyle(color: palette.accentColor),
