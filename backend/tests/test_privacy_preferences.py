@@ -6,6 +6,7 @@ from app.api.v1.endpoints.users import (
     update_privacy_preferences,
 )
 from app.schemas.privacy import PrivacyPreferencesUpdate
+from app.services.sharing_service import SharingService
 
 
 @patch("app.api.v1.endpoints.users.UserRepository")
@@ -43,3 +44,35 @@ def test_privacy_preference_patch_persists_only_to_authenticated_profile(mock_re
             "personal_info_visibility": False,
         }},
     )
+
+
+@patch("app.services.sharing_service.UserRepository.get_user")
+@patch("app.services.sharing_service.SharingRepository.get_permissions")
+@patch("app.services.sharing_service.FamilyRepository.get_family")
+def test_account_privacy_preference_overrides_family_sharing_permissions(
+    mock_family, mock_permissions, mock_user
+):
+    mock_family.return_value = {
+        "family_id": "family-a",
+        "mom_uid": "mom-a",
+        "dad_uid": "dad-a",
+        "mom_account_status": "active",
+        "dad_account_status": "active",
+        "status": "active",
+    }
+    mock_permissions.return_value = {
+        "pregnancy_profile": True,
+        "baby_development": True,
+        "appointments": True,
+        "mood_updates": True,
+        "kick_count": True,
+        "health_records": True,
+        "nutrition_updates": True,
+    }
+    mock_user.return_value = {"privacy_preferences": {"family_sharing": False}}
+
+    effective = SharingService.get_permissions(
+        "family-a", {"uid": "dad-a", "role": "dad"}
+    )
+
+    assert effective and not any(effective.values())

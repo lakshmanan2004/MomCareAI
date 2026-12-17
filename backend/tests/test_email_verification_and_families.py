@@ -123,6 +123,33 @@ def test_verified_dad_can_accept_matching_invitation(client, monkeypatch):
     assert body["family"]["status"] == "active"
 
 
+def test_verified_dad_can_reject_only_matching_pending_invitation(client, monkeypatch):
+    _mock_auth_context(
+        monkeypatch,
+        uid="dad-1",
+        email="dad@example.com",
+        role="dad",
+        token_verified=True,
+        admin_verified=True,
+    )
+    rejected = []
+    monkeypatch.setattr(
+        FamilyRepository,
+        "reject_pending_invitation",
+        lambda email, dad_uid: rejected.append((email, dad_uid))
+        or {"invitation_id": "invite-1", "status": "rejected"},
+    )
+
+    response = client.post(
+        "/api/v1/families/invitations/reject",
+        headers={"Authorization": "Bearer fresh-token"},
+    )
+
+    assert response.status_code == 200
+    assert rejected == [("dad@example.com", "dad-1")]
+    assert response.json()["invitation"]["status"] == "rejected"
+
+
 def test_unrelated_dad_cannot_accept_another_persons_invitation(client, monkeypatch):
     _mock_auth_context(
         monkeypatch,

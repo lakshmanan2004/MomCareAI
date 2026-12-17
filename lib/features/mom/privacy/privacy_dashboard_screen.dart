@@ -838,6 +838,7 @@ class DeleteAccountScreen extends StatefulWidget {
 class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   bool _confirmed = false;
   bool _deleting = false;
+  bool _retryMode = false;
   final _confirmationController = TextEditingController();
 
   @override
@@ -859,7 +860,9 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     try {
       final api = AuthenticatedApiClient();
       try {
-        await api.deleteJson('/users/account');
+        await api.deleteJson(
+          _retryMode ? '/users/account/deletion/retry' : '/users/account',
+        );
       } on BackendApiException catch (error) {
         if (error.statusCode != 403 ||
             !error.message.toLowerCase().contains('sign in again')) {
@@ -871,12 +874,19 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           return;
         }
         await AuthController.instance.reauthenticate(password: password);
-        await api.deleteJson('/users/account');
+        await api.deleteJson(
+          _retryMode ? '/users/account/deletion/retry' : '/users/account',
+        );
       }
       await AuthController.instance.logout();
     } catch (error) {
       if (!mounted) return;
-      setState(() => _deleting = false);
+      setState(() {
+        _deleting = false;
+        if (error is BackendApiException && error.statusCode == 500) {
+          _retryMode = true;
+        }
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Account deletion failed: $error')),
       );
@@ -1033,7 +1043,11 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                                         strokeWidth: 2,
                                       ),
                                     )
-                                  : const Text('Delete Account'),
+                                  : Text(
+                                      _retryMode
+                                          ? 'Retry Deletion'
+                                          : 'Delete Account',
+                                    ),
                             ),
                           ),
                         ],

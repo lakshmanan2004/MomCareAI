@@ -78,3 +78,22 @@ async def accept_family_invitation(
         dad_uid=current_user["uid"],
         dad_email=dad_email,
     )
+
+
+@router.post("/invitations/reject")
+async def reject_family_invitation(
+    current_user: dict = Depends(require_role("dad")),
+):
+    verification = AuthService.get_verification_status(
+        uid=current_user["uid"],
+        token_email_verified=current_user.get("email_verified", False),
+    )
+    if not verification["email_verified"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please verify your email before rejecting an invitation.",
+        )
+    dad_email = verification.get("email") or current_user.get("email")
+    return FamilyService.reject_invitation(
+        dad_uid=current_user["uid"], dad_email=dad_email
+    )

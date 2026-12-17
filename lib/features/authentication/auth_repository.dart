@@ -375,7 +375,7 @@ class AuthRepository {
   Future<void> reauthenticate({required String password}) async {
     final session = await _requireActiveSession();
     final email = session.email.trim();
-    if (email == null || email.isEmpty) {
+    if (email.isEmpty) {
       throw const AuthException(
         message: 'This account cannot be reauthenticated with email/password.',
         code: 'REAUTH_UNSUPPORTED',

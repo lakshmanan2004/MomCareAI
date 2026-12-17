@@ -109,6 +109,20 @@ class FamilyService:
         }
 
     @staticmethod
+    def reject_invitation(dad_uid: str, dad_email: str):
+        dad_profile = UserRepository.get_user(dad_uid)
+        if not dad_profile:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Dad profile not found.")
+        if dad_profile.get("role") != "dad":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only Dad accounts can reject invitations.")
+        if not dad_email:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A valid email address is required.")
+        rejected = FamilyRepository.reject_pending_invitation(dad_email, dad_uid)
+        if not rejected:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No pending invitation found.")
+        return {"success": True, "invitation": rejected}
+
+    @staticmethod
     def get_family(family_id: str):
 
         family = FamilyRepository.get_family(family_id)

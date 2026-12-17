@@ -307,6 +307,25 @@ void main() {
   });
 
   group('AuthController & AuthRepository (Mocked)', () {
+    test(
+      'recent authentication refreshes only the active account session',
+      () async {
+        await controller.login(
+          email: 'mom@example.com',
+          password: 'ValidPassword1',
+          selectedRole: AuthPortalRole.mom,
+          rememberMe: true,
+        );
+
+        await controller.reauthenticate(password: 'ValidPassword1');
+
+        final saved = await tokenStorage.readSession();
+        expect(saved?.uid, 'uid_123');
+        expect(saved?.idToken, 'id_token_123');
+        expect(controller.currentUser?.uid, 'uid_123');
+      },
+    );
+
     test('successful registration creates profile and routes to email verification', () async {
       final dest = await controller.signUp(
         fullName: 'Ananya',

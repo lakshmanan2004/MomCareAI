@@ -36,7 +36,7 @@ This table is a code and automated-test audit. “PARTIALLY WORKING” means the
 | 26 | Profile | Profile API path | User CRUD | Firestore | Mock tests | Authenticated API | Full live edit/delete path not rechecked | Account cleanup | PARTIALLY WORKING |
 | 27 | Settings | UI present | Partial logout API | Local preferences | Widget tests | Dad sign-out now ends session | Some settings remain local/simulated | Sign-out remediation present | PARTIALLY WORKING |
 | 28 | Notifications | Local store/UI | No delivery endpoints identified | Local/in-memory | Widget tests | Account cleanup registered | Push, scheduling, deep links not identified | Account cleanup | NOT IMPLEMENTED |
-| 29 | Privacy & security | Account controls now call real session/backend paths; preference toggles and some disclosure rows remain local previews | Authenticated deletion API with five-minute recent-auth requirement | Existing deletion request + partial cleanup | New typed-confirmation and recent-auth regressions | Bearer auth, role/family sharing checks | Privacy preferences are not yet persisted/enforced server-side; full deletion cleanup coverage remains open | Real sign-out wired; simulated delete replaced by authenticated delete request | PARTIALLY WORKING |
+| 29 | Privacy & security | Authenticated privacy preference loading/saving and real account controls | Authenticated preference, account deletion, and retry endpoints | Firestore user preferences; idempotent deletion request; owned data cleanup | Backend preference, family override, deletion retry and Flutter reauth/widget coverage | Family sharing override; ownership-scoped cleanup; stale preference response fencing | Live provider verification remains blocked; unsupported profile/notification consumers have no corresponding backend module yet | Replaced simulated sign-out/delete; recent-auth reauth and deletion retry; preference persistence and family-sharing enforcement | PARTIALLY WORKING |
 | 30 | Polish/navigation | Router and tab navigation | N/A | Local onboarding state | Navigation/widget tests | Protected API paths covered in tests | Placeholder screens/routes remain; complete deep-link/device audit absent | N/A | PARTIALLY WORKING |
 
 ### Current-turn verification
@@ -44,10 +44,9 @@ This table is a code and automated-test audit. “PARTIALLY WORKING” means the
 | Check | Result |
 |---|---|
 | `flutter analyze --no-pub` | PASS: no issues found |
-| `flutter test --no-pub --reporter=compact` | PASS: all 163 tests passed after updating the account-deletion regression in Mom profile flow |
+| `flutter test --no-pub --reporter=compact` | PASS: all 164 tests passed after Phase 1 privacy persistence and reauthentication regressions |
 | `flutter test --no-pub --reporter=compact test/privacy_and_security_test.dart` | PASS: all 4 privacy/security widget tests passed after Phase 1 account-control changes |
-| Backend `python -m pytest -q --tb=short` with `DEBUG=false` | PASS: all 115 tests passed after Phase 1 changes |
-| Backend `.venv\\Scripts\\python.exe -m pytest -q --tb=short` with process `DEBUG=false` | PASS: 113 tests passed in 4.91s. A first run without the override failed collection because inherited `DEBUG=WARN` is not a valid boolean; setting the documented boolean override resolved collection without changing configuration files. |
+| Backend `python -m pytest -q --tb=short` with `DEBUG=false` | PASS: all 120 tests passed after Phase 1 and initial Phase 2 changes |
 | `git diff --check` | PASS: no whitespace errors; Git emitted only line-ending normalization warnings |
 | Runtime/service checks | BLOCKED: `adb` is unavailable on PATH, so no emulator/device journey could run. Provider credentials are blank in `.env.example`; live Firebase, Gemini, Supabase, and email calls were not attempted. Earlier live checks are recorded separately above. |
 
@@ -55,19 +54,20 @@ This table is a code and automated-test audit. “PARTIALLY WORKING” means the
 
 - Modules audited: 30, by repository, endpoint, store, UI, and test inspection. No module earns PASS because the complete live workflow was not rerun.
 - Issues identified: at least 12 confirmed integration gaps, including local sample dashboards, absent appointment/reminder/task/postpartum/notification backend APIs, simulation-only family invite actions, and simulated privacy deletion/sign-out UI.
-- Issues fixed in this turn: Phase 1 partial: simulated sign-out now calls local-first logout; delete action now calls authenticated backend and requires checkbox + typed `DELETE`; backend requires Firebase `auth_time` within five minutes. Existing uncommitted remediation was retained.
-- Open severity: High — privacy dashboard actions are simulated and backend enforcement of displayed privacy controls is not evidenced. Medium — core dashboard/sample fallbacks and family task/reminder/appointment persistence gaps; live external service checks unavailable. Low — placeholder educational/sample content and incomplete device/deep-link coverage.
+- Issues fixed in this turn: Phase 1 implementation completed for persisted privacy preferences, family-sharing preference enforcement, reauthentication, typed deletion confirmation, deletion cleanup/retry, and local account cleanup. Initial Phase 2 work adds invitation expiry and rejection. Existing uncommitted remediation was retained.
+- Open severity: High — remaining family unlinking and complete account-deletion lifecycle verification need additional work. Medium — core dashboard/sample fallbacks and family task/reminder/appointment persistence gaps; live external service checks unavailable. Low — placeholder educational/sample content and incomplete device/deep-link coverage.
 - Missing integration/configuration: appointment, reminder, dad-task, notification delivery, memories, delivery, and postpartum persistence APIs are not identified. `.env` and Firebase local config files exist, but their values were deliberately not printed; secret validity and service connectivity remain unverified.
 - Production readiness: NOT READY. Release signing/API environment, live service verification, privacy/account-deletion behavior, clinical validation, notification delivery, and the identified persistence gaps need resolution.
 - Modified files this turn: `privacy_dashboard_screen.dart`, `security.py`, `users.py`, `privacy_and_security_test.dart`, `test_user_deletion.py`, and this status report. No migration, dependency, or production configuration change made.
 
-### Phase 1 implementation progress
+### Phase 1 implementation status
 
-- Account deletion is authenticated, typed-confirmed in Flutter, and rejected by the API unless Firebase `auth_time` is no more than five minutes old. The user must sign in again after the freshness window; password reauthentication within the screen is not implemented.
-- Successful deletion requests invoke the existing server cleanup and then clear the local account session. No live deletion was invoked during implementation.
-- Sign-out invokes the existing local-first token/session cleanup path.
-- Remaining Phase 1 work: persist privacy controls on the backend and enforce them in reads; complete deletion cleanup coverage and add cross-family isolation regressions; improve the recent-auth-required UX.
-- The full Flutter suite initially caught an old Mom profile test expecting the removed preview dialog. The test now verifies typed confirmation and a fail-closed result when no authenticated test session exists; the updated full suite passes.
+- Implementation complete; live verification remains blocked and no live deletion was performed.
+- Privacy controls now persist in the authenticated Firestore user profile. The account-level `family_sharing=false` preference overrides all family sharing grants in the central permission service. Profile visibility and notification preferences are persisted but currently have no backend consumer because those corresponding modules are not implemented.
+- Deletion requires the existing checkbox and typed `DELETE`, and Firebase `auth_time` must be within five minutes. Stale authentication prompts for the account password, obtains a fresh Firebase ID token, verifies the UID matches the active session, then retries.
+- User-owned health records, attachments, vitals, conversations, preferences, and profile are cleaned up. Family ownership follows transfer/archive/deactivation policy; pregnancy/family records are retained when shared. Cleanup is ordered before Firebase Auth deletion, failures remain retryable, and `/users/account/deletion/retry` supports recovery if the profile has already been removed.
+- Missing profiles with a completed/failed deletion request cannot recreate accounts through the onboarding profile endpoint. Protected APIs reject missing or deletion-pending profiles. Logout still clears all registered account stores, and privacy preference loads/updates are generation-fenced against account switches.
+- Phase 2 is now the active milestone. Family invitations receive a seven-day expiry and expired invitations are lazily marked; verified Dad accounts can reject their matching pending invitation. Safe unlinking, transactional duplicate/expiry coverage, duplicate invitation handling, and live Mom/Dad verification remain open.
 
 This is a working engineering status, not a production-readiness declaration. Status values below use **COMPLETED**, **ONGOING**, and **PENDING** as defined in the handover. Mocked tests, automated tests, and live service/device checks are tracked separately.
 

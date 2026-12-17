@@ -3,7 +3,7 @@ import time
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.core.security import get_authenticated_token, get_current_user, require_role
+from app.core.security import get_authenticated_token, get_current_user, get_deletion_user, require_role
 from app.schemas.user import (
     UserProfileCreate,
     UserProfileResponse,
@@ -116,6 +116,24 @@ async def get_account_deletion_status(
             uid=current_user["uid"]
         ),
     }
+
+
+@router.post("/account/deletion/retry")
+async def retry_account_deletion(
+    current_user: dict = Depends(get_deletion_user),
+):
+    auth_time = current_user.get("auth_time")
+    now = time.time()
+    if (
+        not isinstance(auth_time, (int, float))
+        or auth_time > now + 30
+        or now - auth_time > 300
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please sign in again before retrying account deletion.",
+        )
+    return UserService.delete_account(uid=current_user["uid"])
 
 
 @router.get("/mom/dashboard")

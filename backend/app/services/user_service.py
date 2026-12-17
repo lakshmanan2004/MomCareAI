@@ -276,7 +276,10 @@ class UserService:
 
         existing_user = UserRepository.get_user(uid)
 
-        if not existing_user and not already_auth_deleted:
+        deletion_started = isinstance(existing_request, dict) and existing_request.get("status") in {
+            "pending", "failed", "cleanup_pending", "auth_deleted"
+        }
+        if not existing_user and not already_auth_deleted and not deletion_started:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="User profile not found."
@@ -295,62 +298,47 @@ class UserService:
                 {"deletion_status": "pending"}
             )
 
-        # Delete Firebase Authentication account unless already deleted in a prior attempt
-        if not already_auth_deleted:
-            try:
-                auth.delete_user(uid)
-            except auth.UserNotFoundError:
-                pass
-            except Exception:
-                if existing_user:
-                    UserRepository.update_user(
-                        uid,
-                        {"deletion_status": "active"}
-                    )
-
-                UserRepository.update_deletion_request(
-                    uid,
-                    {
-                        "status": "failed",
-                        "error": "Firebase Authentication deletion failed."
-                    }
-                )
-
-                raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail="Authentication deletion failed."
-                )
-
-            # Record successful Authentication deletion
-            UserRepository.update_deletion_request(
-                uid,
-                {
-                    "auth_deleted": True,
-                    "status": "cleanup_pending",
-                    "error": None
-                }
-            )
-
-        # Apply family lifecycle policy and remove personal Firestore user profile
+        # Remove account-owned and policy-governed data before deleting Firebase
+        # Auth, so a failed cleanup can be retried after password reauthentication.
         try:
             UserService._apply_family_policy(uid, family_policy)
             UserService._cleanup_user_health_data(uid)
             UserService._cleanup_user_conversations(uid)
             if existing_user:
                 UserRepository.delete_user(uid)
-
         except Exception:
+            remaining_profile = UserRepository.get_user(uid)
+            if remaining_profile:
+                UserRepository.update_user(uid, {"deletion_status": "active"})
             UserRepository.update_deletion_request(
                 uid,
-                {
-                    "status": "cleanup_pending",
-                    "error": "Firestore profile cleanup failed."
-                }
+                {"status": "failed", "error": "Account data cleanup failed; retry is available."},
             )
-
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Authentication deleted. Firestore cleanup is pending."
+                detail="Account data cleanup failed. Sign in again and retry deletion.",
+            )
+
+        # Delete Firebase Authentication only after Firestore/storage cleanup.
+        if not already_auth_deleted:
+            try:
+                auth.delete_user(uid)
+            except auth.UserNotFoundError:
+                pass
+            except Exception:
+                if UserRepository.get_user(uid):
+                    UserRepository.update_user(uid, {"deletion_status": "active"})
+                UserRepository.update_deletion_request(
+                    uid,
+                    {"status": "failed", "error": "Firebase Authentication deletion failed."},
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Authentication deletion failed. Sign in again and retry.",
+                )
+            UserRepository.update_deletion_request(
+                uid,
+                {"auth_deleted": True, "status": "cleanup_pending", "error": None},
             )
 
         # Mark deletion as completed

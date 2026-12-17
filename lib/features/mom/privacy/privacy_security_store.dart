@@ -74,6 +74,7 @@ class LocalPrivacySecurityStore extends ChangeNotifier {
   AuthenticatedApiClient _apiClient;
   bool _loaded = false;
   bool _saving = false;
+  int _generation = 0;
   bool get saving => _saving;
 
   void configureForTest(HttpJsonClient client) {
@@ -114,8 +115,10 @@ class LocalPrivacySecurityStore extends ChangeNotifier {
       List.unmodifiable(_activeSessions);
 
   Future<void> loadPreferences() async {
+    final generation = _generation;
     try {
       final response = await _apiClient.getJson('/users/privacy-preferences');
+      if (generation != _generation) return;
       _preferences = PrivacyControlPreferences.fromJson(response);
       _loaded = true;
       notifyListeners();
@@ -125,6 +128,7 @@ class LocalPrivacySecurityStore extends ChangeNotifier {
   }
 
   Future<void> updatePreferences(PrivacyControlPreferences updated) async {
+    final generation = _generation;
     final previous = _preferences;
     _preferences = updated;
     _saving = true;
@@ -134,13 +138,15 @@ class LocalPrivacySecurityStore extends ChangeNotifier {
         '/users/privacy-preferences',
         body: updated.toJson(),
       );
+      if (generation != _generation) return;
       _preferences = PrivacyControlPreferences.fromJson(response);
       _loaded = true;
     } catch (_) {
+      if (generation != _generation) return;
       _preferences = previous;
       rethrow;
     } finally {
-      _saving = false;
+      if (generation == _generation) _saving = false;
       notifyListeners();
     }
   }
@@ -154,6 +160,7 @@ class LocalPrivacySecurityStore extends ChangeNotifier {
   }
 
   void clearForAccountChange() {
+    _generation++;
     _preferences = const PrivacyControlPreferences();
     _loaded = false;
     notifyListeners();

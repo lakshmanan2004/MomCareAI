@@ -4,7 +4,10 @@ import asyncio
 from unittest.mock import patch
 from fastapi import HTTPException
 
-from app.api.v1.endpoints.users import delete_account as delete_account_endpoint
+from app.api.v1.endpoints.users import (
+    delete_account as delete_account_endpoint,
+    retry_account_deletion,
+)
 from app.services.user_service import UserService
 
 
@@ -69,13 +72,12 @@ def test_firestore_cleanup_failure(mock_auth_delete, mock_repo):
         for call in mock_repo.update_deletion_request.call_args_list
     ]
 
-    assert updates[0]["auth_deleted"] is True
-    assert updates[0]["status"] == "cleanup_pending"
-
-    assert updates[-1]["status"] == "cleanup_pending"
+    assert all(update.get("auth_deleted") is not True for update in updates)
+    assert updates[-1]["status"] == "failed"
     assert updates[-1]["error"] == (
-        "Firestore profile cleanup failed."
+        "Account data cleanup failed; retry is available."
     )
+    mock_auth_delete.assert_not_called()
 
 
 @patch("app.services.user_service.UserRepository")
@@ -111,4 +113,16 @@ def test_delete_endpoint_allows_recent_authentication(mock_delete):
     )
 
     assert result["success"] is True
+    mock_delete.assert_called_once_with(uid="test-user")
+
+
+@patch("app.api.v1.endpoints.users.UserService.delete_account")
+def test_deletion_retry_endpoint_resumes_partial_cleanup(mock_delete):
+    mock_delete.return_value = {"success": True, "status": "completed"}
+    result = asyncio.run(
+        retry_account_deletion(
+            {"uid": "test-user", "auth_time": int(__import__("time").time())}
+        )
+    )
+    assert result["status"] == "completed"
     mock_delete.assert_called_once_with(uid="test-user")

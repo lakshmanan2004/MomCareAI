@@ -23,8 +23,9 @@ class _PrivacyApiClient implements HttpJsonClient {
     Map<String, String>? headers,
     Map<String, dynamic>? body,
   }) async {
-    if (method == 'PATCH' && body != null)
+    if (method == 'PATCH' && body != null) {
       preferences = {...preferences, ...body};
+    }
     return Map<String, dynamic>.from(preferences);
   }
 }

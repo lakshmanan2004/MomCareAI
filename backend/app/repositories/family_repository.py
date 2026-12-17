@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from datetime import timedelta
 
 from app.services.firebase import get_firestore_client
 from google.cloud import firestore
@@ -79,6 +80,8 @@ class FamilyRepository:
             "partner_email": partner_email.lower().strip(),
             "status": "pending",
             "created_at": now,
+            "expires_at": now + timedelta(days=7),
+            "created_by_uid": mom_uid,
         }
 
         batch = db.batch()
@@ -114,12 +117,43 @@ class FamilyRepository:
         )
 
         for invitation in invitations:
+            data = invitation.to_dict()
+            expires_at = data.get("expires_at")
+            if expires_at and expires_at <= datetime.now(timezone.utc):
+                invitation.reference.update({
+                    "status": "expired",
+                    "expired_at": datetime.now(timezone.utc),
+                })
+                continue
             return {
                 "invitation_id": invitation.id,
-                **invitation.to_dict(),
+                **data,
             }
 
         return None
+
+    @staticmethod
+    def reject_pending_invitation(email: str, dad_uid: str):
+        db = get_firestore_client()
+        invitation = FamilyRepository.get_pending_invitation_by_email(email)
+        if not invitation:
+            return None
+        invitation_ref = db.collection(
+            FamilyRepository.INVITATION_COLLECTION
+        ).document(invitation["invitation_id"])
+        latest = invitation_ref.get()
+        if not latest.exists:
+            return None
+        data = latest.to_dict()
+        if data.get("status") != "pending" or data.get("partner_email", "").lower() != email.lower():
+            return None
+        now = datetime.now(timezone.utc)
+        invitation_ref.update({
+            "status": "rejected",
+            "rejected_by": dad_uid,
+            "rejected_at": now,
+        })
+        return {"invitation_id": invitation["invitation_id"], "status": "rejected"}
 
 
     @staticmethod

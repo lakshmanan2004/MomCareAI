@@ -59,7 +59,12 @@ async def get_authenticated_token(
                 detail="This account is pending deletion.",
             )
     else:
-        deletion = UserRepository.get_deletion_request(uid)
+        try:
+            deletion = UserRepository.get_deletion_request(uid)
+        except RuntimeError as exc:
+            if "Firebase is not initialized" not in str(exc):
+                raise
+            deletion = None
         if isinstance(deletion, dict) and deletion.get("status") in BLOCKED_DELETION_STATUSES:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -70,6 +75,18 @@ async def get_authenticated_token(
         "uid": uid,
         "email": decoded_token.get("email"),
         "email_verified": decoded_token.get("email_verified", False),
+    }
+
+
+async def get_deletion_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+):
+    """Identity-only dependency for resuming an account deletion request."""
+    decoded_token = _verify_firebase_token(credentials)
+    return {
+        "uid": decoded_token["uid"],
+        "email": decoded_token.get("email"),
+        "auth_time": decoded_token.get("auth_time"),
     }
 
 

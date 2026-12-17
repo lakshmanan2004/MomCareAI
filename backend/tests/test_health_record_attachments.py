@@ -392,16 +392,16 @@ def test_account_deletion_cleans_up_attachments_and_retries_on_storage_failure(
 
     monkeypatch.setattr("app.services.user_service.auth.delete_user", lambda uid: None)
 
-    # Storage failure during account deletion leaves cleanup_pending and does NOT report completed
+    # Storage failure leaves a recoverable failed request while Firebase Auth remains active.
     behavior["delete_error"] = True
     with pytest.raises(Exception) as exc:
         UserService.delete_account("mom-del")
     assert getattr(exc.value, "status_code", None) == 500
     req = UserRepository.get_deletion_request("mom-del")
-    assert req["status"] == "cleanup_pending"
+    assert req["status"] == "failed"
     assert storage_path in storage_map
 
-    # Retry succeeds and cleans up storage + health records + vitals
+    # Retry succeeds and cleans up storage + health records + vitals.
     behavior["delete_error"] = False
     res = UserService.delete_account("mom-del")
     assert res["status"] == "completed"
