@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/network/authenticated_api_client.dart';
 import '../../../core/security/account_session_cleanup.dart';
 
 class PrivacyControlPreferences {
@@ -10,10 +11,27 @@ class PrivacyControlPreferences {
     this.personalInfoVisibility = false,
   });
 
+  factory PrivacyControlPreferences.fromJson(Map<String, dynamic> json) =>
+      PrivacyControlPreferences(
+        familySharing: json['family_sharing'] as bool? ?? true,
+        profileVisibility: json['profile_visibility'] as bool? ?? true,
+        notificationPreferences:
+            json['notification_preferences'] as bool? ?? true,
+        personalInfoVisibility:
+            json['personal_info_visibility'] as bool? ?? false,
+      );
+
   final bool familySharing;
   final bool profileVisibility;
   final bool notificationPreferences;
   final bool personalInfoVisibility;
+
+  Map<String, dynamic> toJson() => {
+        'family_sharing': familySharing,
+        'profile_visibility': profileVisibility,
+        'notification_preferences': notificationPreferences,
+        'personal_info_visibility': personalInfoVisibility,
+      };
 
   PrivacyControlPreferences copyWith({
     bool? familySharing,
@@ -50,7 +68,13 @@ class MockActiveSession {
 
 /// Session-local store for Privacy Controls and mock active session info.
 class LocalPrivacySecurityStore extends ChangeNotifier {
-  LocalPrivacySecurityStore();
+  LocalPrivacySecurityStore({AuthenticatedApiClient? apiClient})
+      : _apiClient = apiClient ?? AuthenticatedApiClient();
+
+  final AuthenticatedApiClient _apiClient;
+  bool _loaded = false;
+  bool _saving = false;
+  bool get saving => _saving;
 
   static final LocalPrivacySecurityStore instance = _createInstance();
 
@@ -82,14 +106,40 @@ class LocalPrivacySecurityStore extends ChangeNotifier {
   List<MockActiveSession> get activeSessions =>
       List.unmodifiable(_activeSessions);
 
-  void updatePreferences(PrivacyControlPreferences updated) {
-    _preferences = updated;
-    notifyListeners();
+  Future<void> loadPreferences() async {
+    try {
+      final response = await _apiClient.getJson('/users/privacy-preferences');
+      _preferences = PrivacyControlPreferences.fromJson(response);
+      _loaded = true;
+      notifyListeners();
+    } catch (_) {
+      if (!_loaded) rethrow;
+    }
   }
 
-  void resetPreferences() {
-    _preferences = const PrivacyControlPreferences();
+  Future<void> updatePreferences(PrivacyControlPreferences updated) async {
+    final previous = _preferences;
+    _preferences = updated;
+    _saving = true;
     notifyListeners();
+    try {
+      final response = await _apiClient.patchJson(
+        '/users/privacy-preferences',
+        body: updated.toJson(),
+      );
+      _preferences = PrivacyControlPreferences.fromJson(response);
+      _loaded = true;
+    } catch (_) {
+      _preferences = previous;
+      rethrow;
+    } finally {
+      _saving = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> resetPreferences() {
+    return updatePreferences(const PrivacyControlPreferences());
   }
 
   void clearAllForTest() {
@@ -98,6 +148,7 @@ class LocalPrivacySecurityStore extends ChangeNotifier {
 
   void clearForAccountChange() {
     _preferences = const PrivacyControlPreferences();
+    _loaded = false;
     notifyListeners();
   }
 }

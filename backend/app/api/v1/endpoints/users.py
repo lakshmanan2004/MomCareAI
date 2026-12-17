@@ -9,6 +9,8 @@ from app.schemas.user import (
     UserProfileResponse,
     UserProfileUpdate,
 )
+from app.schemas.privacy import PrivacyPreferences, PrivacyPreferencesUpdate
+from app.repositories.user_repository import UserRepository
 from app.services.user_service import UserService
 
 router = APIRouter(
@@ -56,6 +58,32 @@ async def update_profile(
         uid=current_user["uid"],
         profile=profile,
     )
+
+
+@router.get("/privacy-preferences", response_model=PrivacyPreferences)
+async def get_privacy_preferences(
+    current_user: dict = Depends(get_current_user),
+):
+    profile = UserRepository.get_user(current_user["uid"]) or {}
+    return profile.get("privacy_preferences") or PrivacyPreferences().model_dump()
+
+
+@router.patch("/privacy-preferences", response_model=PrivacyPreferences)
+async def update_privacy_preferences(
+    request: PrivacyPreferencesUpdate,
+    current_user: dict = Depends(get_current_user),
+):
+    profile = UserRepository.get_user(current_user["uid"])
+    if not profile:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User profile not found.")
+    current = PrivacyPreferences.model_validate(
+        profile.get("privacy_preferences") or {}
+    ).model_dump()
+    current.update(request.model_dump(exclude_unset=True, exclude_none=True))
+    updated = UserRepository.update_user(
+        current_user["uid"], {"privacy_preferences": current}
+    )
+    return updated["privacy_preferences"]
 
 
 @router.delete("/account")
