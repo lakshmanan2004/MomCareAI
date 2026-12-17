@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'health_repositories.dart';
+import 'health_tracking_store.dart';
+
 enum MomHealthLoadStatus { loading, ready, empty, error }
 
 enum MomHealthTab { tracker, diet, exercise, reminders, reports }
@@ -63,6 +66,7 @@ class MomHealthSummaryData {
     required this.alsoTryFoods,
     required this.avoidFoods,
     required this.isSampleData,
+    this.vitalReadings = const [],
   });
 
   final List<HealthVitalMetric> vitals;
@@ -72,6 +76,7 @@ class MomHealthSummaryData {
   final String alsoTryFoods;
   final List<String> avoidFoods;
   final bool isSampleData;
+  final List<VitalReadingEntry> vitalReadings;
 }
 
 /// Provides clearly marked sample preview data for the Health & Wellness tab
@@ -164,5 +169,69 @@ class MomHealthDataSource {
         'Street food',
       ],
     );
+  }
+
+  static Future<MomHealthSummaryData> loadBackendSummary(
+    VitalsRepository repository,
+  ) async {
+    final readings = await repository.fetchVitals();
+    final curated = await loadHealthSummary();
+    const definitions = <({String id, String title, String unit, VitalKind kind})>[
+      (id: 'weight', title: 'Weight', unit: 'kg', kind: VitalKind.weight),
+      (id: 'bp', title: 'Blood pressure', unit: '', kind: VitalKind.bloodPressure),
+      (id: 'sugar', title: 'Sugar\n(fasting)', unit: 'mg/dL', kind: VitalKind.bloodSugar),
+      (id: 'heartRate', title: 'Heart rate', unit: 'bpm', kind: VitalKind.heartRate),
+    ];
+
+    final vitals = definitions.map((definition) {
+      final matching = readings
+          .where((reading) => reading.kind == definition.kind)
+          .toList()
+        ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+      final latest = matching.isEmpty ? null : matching.first;
+      return HealthVitalMetric(
+        id: definition.id,
+        title: definition.title,
+        value: latest?.value ?? '—',
+        unit: latest?.unit ?? definition.unit,
+        statusLabel: latest == null ? 'No data' : 'Recorded',
+        badgeTone: VitalBadgeTone.normal,
+        timestampLabel: latest == null ? 'No readings yet' : 'Latest reading',
+        trendPoints: _trendPoints(matching),
+      );
+    }).toList();
+
+    return MomHealthSummaryData(
+      vitals: vitals,
+      initialMoodId: 'calm',
+      moods: const [
+        MoodOption(id: 'happy', emoji: '😊', label: 'Happy'),
+        MoodOption(id: 'calm', emoji: '😌', label: 'Calm'),
+        MoodOption(id: 'tired', emoji: '😴', label: 'Tired'),
+        MoodOption(id: 'anxious', emoji: '😟', label: 'Anxious'),
+        MoodOption(id: 'low', emoji: '😢', label: 'Low'),
+      ],
+      nutritionHighlights: curated.nutritionHighlights,
+      alsoTryFoods: curated.alsoTryFoods,
+      avoidFoods: curated.avoidFoods,
+      isSampleData: false,
+      vitalReadings: readings,
+    );
+  }
+
+  static List<double> _trendPoints(List<VitalReadingEntry> readings) {
+    if (readings.isEmpty) return const [];
+    final values = readings.reversed
+        .map((reading) => double.tryParse(
+              reading.value.split('/').first.replaceAll(RegExp(r'[^0-9.]'), ''),
+            ))
+        .whereType<double>()
+        .toList();
+    if (values.isEmpty) return const [];
+    final minValue = values.reduce((a, b) => a < b ? a : b);
+    final maxValue = values.reduce((a, b) => a > b ? a : b);
+    final range = maxValue - minValue;
+    if (range == 0) return List<double>.filled(values.length, 0.6);
+    return values.map((value) => ((value - minValue) / range).clamp(0.15, 0.95)).toList();
   }
 }

@@ -141,6 +141,7 @@ class HealthRecordRepository:
     @staticmethod
     def list_records(
         owner_uid: str,
+        family_id: str | None = None,
         category: str | None = None,
         start_date: date | None = None,
         end_date: date | None = None,
@@ -164,6 +165,8 @@ class HealthRecordRepository:
         for snapshot in snapshots:
             data = snapshot.to_dict()
             if data.get("owner_uid") != uid:
+                continue
+            if family_id is not None and data.get("family_id") != family_id:
                 continue
             if data.get("is_deleted", False) and not include_deleted:
                 continue

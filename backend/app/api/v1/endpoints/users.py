@@ -1,5 +1,7 @@
 
-from fastapi import APIRouter, Depends
+import time
+
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.security import get_authenticated_token, get_current_user, require_role
 from app.schemas.user import (
@@ -60,6 +62,17 @@ async def update_profile(
 async def delete_account(
     current_user: dict = Depends(get_current_user),
 ):
+    auth_time = current_user.get("auth_time")
+    now = time.time()
+    if (
+        not isinstance(auth_time, (int, float))
+        or auth_time > now + 30
+        or now - auth_time > 300
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please sign in again before deleting your account.",
+        )
     return UserService.delete_account(
         uid=current_user["uid"]
     )

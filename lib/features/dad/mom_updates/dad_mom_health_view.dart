@@ -1,17 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/data/family_context_store.dart';
 import '../home/dad_dashboard_palette.dart';
 import '../home/widgets/dad_glass_card.dart';
+import 'dad_shared_health_records_view.dart';
 import 'dad_mom_health_data.dart';
 
 /// Detailed Mom's Health view for the Dad Portal's Mom's Health tab (Phase 2).
 class DadMomHealthView extends StatefulWidget {
   const DadMomHealthView({
     super.key,
-    this.showUnavailableMetrics = false,
+    this.showUnavailableMetrics = true,
+    this.isAuthenticated = false,
+    this.familyContextStore,
   });
 
   final bool showUnavailableMetrics;
+  final bool isAuthenticated;
+  final FamilyContextStore? familyContextStore;
 
   @override
   State<DadMomHealthView> createState() => _DadMomHealthViewState();
@@ -34,6 +40,12 @@ class _DadMomHealthViewState extends State<DadMomHealthView> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = DadDashboardPalette.fromBrightness(isDark);
+    if (widget.isAuthenticated) {
+      return DadSharedHealthRecordsView(
+        familyContextStore:
+            widget.familyContextStore ?? FamilyContextStore.shared,
+      );
+    }
     const data = DadMomHealthDataSource.sample;
 
     return SingleChildScrollView(
@@ -59,14 +71,16 @@ class _DadMomHealthViewState extends State<DadMomHealthView> {
                     ),
                   ),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: palette.trackColor,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      'Demo Data',
+                      'Preview content',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -177,9 +191,10 @@ class _DadMomHealthViewState extends State<DadMomHealthView> {
                 ),
               ),
               const SizedBox(height: 18),
-              // 2. Health Summary (explicitly labelled Demo Data / Unavailable).
+              // 2. Shared health summary remains unavailable until sharing is
+              // implemented in Phase 10A Step 6.
               Text(
-                'Health Summary (Demo)',
+                'Health Summary (No shared data)',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
@@ -195,8 +210,10 @@ class _DadMomHealthViewState extends State<DadMomHealthView> {
                   child: Text(
                     'Shared health readings are currently unavailable.',
                     textAlign: TextAlign.center,
-                    style:
-                        TextStyle(fontSize: 13.5, color: palette.subtitleColor),
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: palette.subtitleColor,
+                    ),
                   ),
                 )
               else
@@ -207,8 +224,7 @@ class _DadMomHealthViewState extends State<DadMomHealthView> {
                     return Expanded(
                       child: Padding(
                         padding: EdgeInsets.only(
-                          right:
-                              index < data.sharedMetrics.length - 1 ? 8 : 0,
+                          right: index < data.sharedMetrics.length - 1 ? 8 : 0,
                         ),
                         child: DadGlassCard(
                           palette: palette,
@@ -293,8 +309,9 @@ class _DadMomHealthViewState extends State<DadMomHealthView> {
                                 height: barHeight,
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(8),
-                                  color: palette.accentColor
-                                      .withValues(alpha: 0.72),
+                                  color: palette.accentColor.withValues(
+                                    alpha: 0.72,
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 6),
@@ -379,8 +396,9 @@ class _DadMomHealthViewState extends State<DadMomHealthView> {
                             .clamp(0.0, 1.0),
                         minHeight: 6,
                         backgroundColor: palette.trackColor,
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(palette.accentColor),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          palette.accentColor,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -425,8 +443,10 @@ class _DadMomHealthViewState extends State<DadMomHealthView> {
               DadGlassCard(
                 palette: palette,
                 borderRadius: 24,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 12,
+                ),
                 child: Column(
                   children: List.generate(data.appointments.length, (index) {
                     final appt = data.appointments[index];
@@ -501,11 +521,14 @@ class _DadMomHealthViewState extends State<DadMomHealthView> {
               DadGlassCard(
                 palette: palette,
                 borderRadius: 24,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 12,
+                ),
                 child: Column(
-                  children:
-                      List.generate(data.recordCategories.length, (index) {
+                  children: List.generate(data.recordCategories.length, (
+                    index,
+                  ) {
                     final cat = data.recordCategories[index];
                     final isLast = index == data.recordCategories.length - 1;
                     return Column(

@@ -1,8 +1,10 @@
 
 import pytest
+import asyncio
 from unittest.mock import patch
 from fastapi import HTTPException
 
+from app.api.v1.endpoints.users import delete_account as delete_account_endpoint
 from app.services.user_service import UserService
 
 
@@ -88,3 +90,25 @@ def test_missing_user_profile(mock_auth_delete, mock_repo):
 
     mock_repo.create_deletion_request.assert_not_called()
     mock_auth_delete.assert_not_called()
+
+
+def test_delete_endpoint_requires_recent_authentication():
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(delete_account_endpoint({"uid": "test-user", "auth_time": 1}))
+
+    assert exc.value.status_code == 403
+    assert "sign in again" in exc.value.detail.lower()
+
+
+@patch("app.api.v1.endpoints.users.UserService.delete_account")
+def test_delete_endpoint_allows_recent_authentication(mock_delete):
+    mock_delete.return_value = {"success": True, "status": "completed"}
+
+    result = asyncio.run(
+        delete_account_endpoint(
+            {"uid": "test-user", "auth_time": int(__import__("time").time())}
+        )
+    )
+
+    assert result["success"] is True
+    mock_delete.assert_called_once_with(uid="test-user")

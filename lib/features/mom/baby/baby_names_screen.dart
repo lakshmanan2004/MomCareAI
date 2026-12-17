@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/security/account_session_cleanup.dart';
 import '../../../app/localization/app_localizations.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
@@ -38,67 +39,73 @@ class BabyNameIdea {
 }
 
 List<BabyNameIdea> _defaultSampleNames() => const [
-      BabyNameIdea(
-        id: 'bn_1',
-        name: 'Aadhya',
-        meaning: 'First power, beginning',
-        gender: BabyNameGender.girl,
-      ),
-      BabyNameIdea(
-        id: 'bn_2',
-        name: 'Iniya',
-        meaning: 'Sweet and gentle',
-        gender: BabyNameGender.girl,
-      ),
-      BabyNameIdea(
-        id: 'bn_3',
-        name: 'Kavin',
-        meaning: 'Graceful and handsome',
-        gender: BabyNameGender.boy,
-      ),
-      BabyNameIdea(
-        id: 'bn_4',
-        name: 'Aarav',
-        meaning: 'Peaceful and calm',
-        gender: BabyNameGender.boy,
-      ),
-      BabyNameIdea(
-        id: 'bn_5',
-        name: 'Nila',
-        meaning: 'Moonlight',
-        gender: BabyNameGender.girl,
-      ),
-      BabyNameIdea(
-        id: 'bn_6',
-        name: 'Anbu',
-        meaning: 'Love and kindness',
-        gender: BabyNameGender.unisex,
-      ),
-      BabyNameIdea(
-        id: 'bn_7',
-        name: 'Vihaan',
-        meaning: 'Dawn, new beginning',
-        gender: BabyNameGender.boy,
-      ),
-      BabyNameIdea(
-        id: 'bn_8',
-        name: 'Yazhini',
-        meaning: 'Melodious like a harp',
-        gender: BabyNameGender.girl,
-      ),
-      BabyNameIdea(
-        id: 'bn_9',
-        name: 'Aryan',
-        meaning: 'Noble and kind',
-        gender: BabyNameGender.unisex,
-      ),
-    ];
+  BabyNameIdea(
+    id: 'bn_1',
+    name: 'Aadhya',
+    meaning: 'First power, beginning',
+    gender: BabyNameGender.girl,
+  ),
+  BabyNameIdea(
+    id: 'bn_2',
+    name: 'Iniya',
+    meaning: 'Sweet and gentle',
+    gender: BabyNameGender.girl,
+  ),
+  BabyNameIdea(
+    id: 'bn_3',
+    name: 'Kavin',
+    meaning: 'Graceful and handsome',
+    gender: BabyNameGender.boy,
+  ),
+  BabyNameIdea(
+    id: 'bn_4',
+    name: 'Aarav',
+    meaning: 'Peaceful and calm',
+    gender: BabyNameGender.boy,
+  ),
+  BabyNameIdea(
+    id: 'bn_5',
+    name: 'Nila',
+    meaning: 'Moonlight',
+    gender: BabyNameGender.girl,
+  ),
+  BabyNameIdea(
+    id: 'bn_6',
+    name: 'Anbu',
+    meaning: 'Love and kindness',
+    gender: BabyNameGender.unisex,
+  ),
+  BabyNameIdea(
+    id: 'bn_7',
+    name: 'Vihaan',
+    meaning: 'Dawn, new beginning',
+    gender: BabyNameGender.boy,
+  ),
+  BabyNameIdea(
+    id: 'bn_8',
+    name: 'Yazhini',
+    meaning: 'Melodious like a harp',
+    gender: BabyNameGender.girl,
+  ),
+  BabyNameIdea(
+    id: 'bn_9',
+    name: 'Aryan',
+    meaning: 'Noble and kind',
+    gender: BabyNameGender.unisex,
+  ),
+];
 
 /// Session-local store for Baby Name Ideas & saved favorites.
 class LocalBabyNamesStore extends ChangeNotifier {
   LocalBabyNamesStore() : _names = List.of(_defaultSampleNames());
 
-  static final LocalBabyNamesStore instance = LocalBabyNamesStore();
+  static final LocalBabyNamesStore instance = _createInstance();
+
+  static LocalBabyNamesStore _createInstance() {
+    final store = LocalBabyNamesStore();
+    AccountSessionCleanup.register(store, store.clearForAccountChange);
+    return store;
+  }
 
   List<BabyNameIdea> _names;
 
@@ -138,6 +145,10 @@ class LocalBabyNamesStore extends ChangeNotifier {
   }
 
   void resetForTest() {
+    clearForAccountChange();
+  }
+
+  void clearForAccountChange() {
     _names = List.of(_defaultSampleNames());
     notifyListeners();
   }
@@ -205,8 +216,8 @@ class _BabyNamesScreenState extends State<BabyNamesScreen> {
                   ),
                   validator: (v) => (v == null || v.trim().isEmpty)
                       ? (l10n.isTamil
-                          ? 'தயவுசெய்து பெயரை உள்ளிடவும்.'
-                          : 'Please enter a baby name.')
+                            ? 'தயவுசெய்து பெயரை உள்ளிடவும்.'
+                            : 'Please enter a baby name.')
                       : null,
                 ),
                 const SizedBox(height: 10),
@@ -415,11 +426,15 @@ class _BabyNamesScreenState extends State<BabyNamesScreen> {
                             isDense: true,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(18),
-                              borderSide: BorderSide(color: palette.glassBorder),
+                              borderSide: BorderSide(
+                                color: palette.glassBorder,
+                              ),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(18),
-                              borderSide: BorderSide(color: palette.glassBorder),
+                              borderSide: BorderSide(
+                                color: palette.glassBorder,
+                              ),
                             ),
                           ),
                         ),
@@ -500,15 +515,15 @@ class _BabyNamesScreenState extends State<BabyNamesScreen> {
                                               Container(
                                                 padding:
                                                     const EdgeInsets.symmetric(
-                                                  horizontal: 8,
-                                                  vertical: 2,
-                                                ),
+                                                      horizontal: 8,
+                                                      vertical: 2,
+                                                    ),
                                                 decoration: BoxDecoration(
                                                   color: palette.badgeFill,
                                                   borderRadius:
                                                       BorderRadius.circular(
-                                                    999,
-                                                  ),
+                                                        999,
+                                                      ),
                                                 ),
                                                 child: Text(
                                                   _genderLabel(

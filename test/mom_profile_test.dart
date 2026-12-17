@@ -82,7 +82,8 @@ void main() {
     await tester.tap(tamilChip);
     await tester.pumpAndSettle();
 
-    // Verify Delete Account (now in Tamil) opens dedicated DeleteAccountScreen preview.
+    // Verify account deletion requires typed confirmation and fails closed
+    // when this isolated widget test has no authenticated session.
     final deleteRow = find.text('கணக்கை நீக்கு');
     await tester.ensureVisible(deleteRow);
     await tester.tap(deleteRow);
@@ -90,10 +91,11 @@ void main() {
     expect(find.text('What Account Deletion Means'), findsOneWidget);
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete Account'));
+    await tester.enterText(find.byType(TextField).last, 'DELETE');
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete Account'));
     await tester.pumpAndSettle();
-    expect(find.text('UI Preview Only'), findsOneWidget);
-    await tester.tap(find.text('OK'));
+    expect(find.textContaining('Account deletion failed'), findsOneWidget);
+    await tester.pageBack();
     await tester.pumpAndSettle();
 
     // Verify Sign out (now in Tamil) navigates to PortalSelectionScreen.

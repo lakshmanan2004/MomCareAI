@@ -1,9 +1,11 @@
 import 'dart:math' as math;
+import 'dart:io';
 
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../authentication/auth_controller.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
 import 'appointments_screen.dart';
@@ -13,15 +15,21 @@ import 'health_records_screen.dart';
 import 'health_tracking_store.dart';
 import 'mom_health_data.dart';
 import 'nutrition_diet_view.dart';
+import 'backend_health_models.dart';
+import 'health_repositories.dart';
 
 /// Complete Health & Wellness view for the Mom Portal's Health tab.
 class MomHealthView extends StatefulWidget {
   const MomHealthView({
     super.key,
     this.tabNotifier,
+    this.vitalsRepository,
+    this.healthRecordRepository,
   });
 
   final ValueNotifier<MomHealthTab>? tabNotifier;
+  final VitalsRepository? vitalsRepository;
+  final HealthRecordRepository? healthRecordRepository;
 
   @override
   State<MomHealthView> createState() => _MomHealthViewState();
@@ -34,15 +42,32 @@ class _MomHealthViewState extends State<MomHealthView> {
   String _selectedMoodId = 'calm';
   String? _promptMoodId;
   String? _savedMoodNote;
+  String? _reportsError;
+  int _observedAccountGeneration = 0;
+  String? _observedUid;
   final TextEditingController _moodNoteController = TextEditingController();
   int? _reportDateFilterDays;
   HealthRecordCategory? _reportCategoryFilter;
 
   LocalHealthTrackingStore get _store => LocalHealthTrackingStore.instance;
 
+  VitalsRepository get _vitalsRepository =>
+      widget.vitalsRepository ?? BackendVitalsRepository();
+
+  HealthRecordRepository get _healthRecordRepository =>
+      widget.healthRecordRepository ?? BackendHealthRecordRepository();
+
+  bool get _shouldUseBackend =>
+      widget.vitalsRepository != null ||
+      Platform.environment['FLUTTER_TEST'] != 'true';
+
   @override
   void initState() {
     super.initState();
+    _observedAccountGeneration = _store.accountGeneration;
+    _observedUid = AuthController.instance.currentUser?.uid;
+    _store.addListener(_onHealthStoreChanged);
+    AuthController.instance.addListener(_onAuthChanged);
     _selectedTab = widget.tabNotifier?.value ?? MomHealthTab.tracker;
     widget.tabNotifier?.addListener(_onExternalTabChange);
     _loadHealthData();
@@ -50,6 +75,8 @@ class _MomHealthViewState extends State<MomHealthView> {
 
   @override
   void dispose() {
+    _store.removeListener(_onHealthStoreChanged);
+    AuthController.instance.removeListener(_onAuthChanged);
     widget.tabNotifier?.removeListener(_onExternalTabChange);
     _moodNoteController.dispose();
     super.dispose();
@@ -62,22 +89,145 @@ class _MomHealthViewState extends State<MomHealthView> {
     }
   }
 
+  void _onHealthStoreChanged() {
+    if (!mounted) return;
+    final generation = _store.accountGeneration;
+    if (generation == _observedAccountGeneration) {
+      _syncVitalSummaryFromStore();
+      return;
+    }
+    _observedAccountGeneration = generation;
+    setState(() {
+      _data = null;
+      _reportsError = null;
+      _status = MomHealthLoadStatus.loading;
+    });
+  }
+
+  void _syncVitalSummaryFromStore() {
+    final current = _data;
+    if (current == null || current.isSampleData) return;
+    final readings = _store.vitalReadings;
+    VitalKind? kindFor(String id) => switch (id) {
+          'weight' => VitalKind.weight,
+          'bp' => VitalKind.bloodPressure,
+          'sugar' => VitalKind.bloodSugar,
+          'heartRate' => VitalKind.heartRate,
+          _ => null,
+        };
+
+    var changed = false;
+    final updated = current.vitals.map((metric) {
+      final kind = kindFor(metric.id);
+      if (kind == null) return metric;
+      final matching = readings.where((reading) => reading.kind == kind).toList()
+        ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+      final latest = matching.isEmpty ? null : matching.first;
+      final value = latest?.value ?? '—';
+      final unit = latest?.unit ?? metric.unit;
+      final status = latest == null ? 'No data' : 'Recorded';
+      if (value == metric.value && unit == metric.unit && status == metric.statusLabel) {
+        return metric;
+      }
+      changed = true;
+      final trendPoints = latest == null
+          ? <double>[]
+          : [...metric.trendPoints, _computeTrendPoint(metric.id, latest.value, metric.trendPoints)];
+      if (trendPoints.length > 7) trendPoints.removeAt(0);
+      return HealthVitalMetric(
+        id: metric.id,
+        title: metric.title,
+        value: value,
+        unit: unit,
+        statusLabel: status,
+        badgeTone: latest == null ? VitalBadgeTone.normal : metric.badgeTone,
+        timestampLabel: latest == null ? 'No readings yet' : 'Latest reading',
+        trendPoints: trendPoints,
+      );
+    }).toList();
+    if (!changed) return;
+    setState(() {
+      _data = MomHealthSummaryData(
+        vitals: updated,
+        moods: current.moods,
+        initialMoodId: current.initialMoodId,
+        nutritionHighlights: current.nutritionHighlights,
+        alsoTryFoods: current.alsoTryFoods,
+        avoidFoods: current.avoidFoods,
+        isSampleData: false,
+        vitalReadings: current.vitalReadings,
+      );
+    });
+  }
+
+  ManualHealthEntry _manualEntryFromVital(VitalReadingEntry reading) =>
+      ManualHealthEntry(
+        id: reading.id,
+        type: switch (reading.kind) {
+          VitalKind.weight => HealthEntryType.weight,
+          VitalKind.bloodPressure => HealthEntryType.bloodPressure,
+          VitalKind.bloodSugar => HealthEntryType.bloodSugar,
+          VitalKind.heartRate => HealthEntryType.heartRate,
+          VitalKind.temperature => HealthEntryType.temperature,
+          VitalKind.other => HealthEntryType.other,
+        },
+        value: reading.value,
+        unit: reading.unit,
+        recordedAt: reading.recordedAt,
+        notes: reading.notes,
+      );
+
+  void _onAuthChanged() {
+    final uid = AuthController.instance.currentUser?.uid;
+    if (uid == _observedUid || !mounted) return;
+    _observedUid = uid;
+    if (uid == null) {
+      setState(() {
+        _data = null;
+        _reportsError = null;
+        _status = MomHealthLoadStatus.loading;
+      });
+      return;
+    }
+    _loadHealthData();
+  }
+
   Future<void> _loadHealthData() async {
+    final requestGeneration = _store.accountGeneration;
     setState(() {
       _status = MomHealthLoadStatus.loading;
     });
 
     try {
-      final loaded = await MomHealthDataSource.loadHealthSummary();
-      if (!mounted) return;
+      final loaded = _shouldUseBackend
+          ? await MomHealthDataSource.loadBackendSummary(_vitalsRepository)
+          : await MomHealthDataSource.loadHealthSummary();
+      if (!mounted || requestGeneration != _store.accountGeneration) return;
+      if (_shouldUseBackend) {
+        // Apply fetched readings only after the request is confirmed to belong
+        // to the current account. Data sources must not mutate shared state.
+        _store.replaceVitalReadings(loaded.vitalReadings);
+        try {
+          final reports = await _healthRecordRepository.fetchRecords();
+          if (!mounted || requestGeneration != _store.accountGeneration) return;
+          _store.replaceMedicalRecords(reports);
+          _reportsError = null;
+        } catch (error) {
+          if (!mounted || requestGeneration != _store.accountGeneration) return;
+          _store.replaceMedicalRecords(const []);
+          _reportsError = error.toString();
+        }
+      }
+      if (!mounted || requestGeneration != _store.accountGeneration) return;
       setState(() {
         _data = loaded;
         _selectedMoodId = loaded.initialMoodId;
         _status = MomHealthLoadStatus.ready;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestGeneration != _store.accountGeneration) return;
       setState(() {
+        _store.replaceMedicalRecords(const []);
         _status = MomHealthLoadStatus.error;
       });
     }
@@ -105,9 +255,42 @@ class _MomHealthViewState extends State<MomHealthView> {
     _applyVitalUpdate(result.vitalId, result.value);
   }
 
-  void _applyVitalUpdate(String vitalId, String rawValue) {
+  Future<void> _applyVitalUpdate(String vitalId, String rawValue) async {
     final currentData = _data;
     if (currentData == null) return;
+
+    final kind = switch (vitalId) {
+      'weight' => VitalKind.weight,
+      'bp' => VitalKind.bloodPressure,
+      'sugar' => VitalKind.bloodSugar,
+      _ => VitalKind.heartRate,
+    };
+
+    VitalReadingEntry persisted;
+    try {
+      persisted = _shouldUseBackend
+          ? await _vitalsRepository.createVital(
+              VitalPayload(
+                kind: kind,
+                value: rawValue,
+                unit: currentData.vitals.firstWhere((v) => v.id == vitalId).unit,
+                recordedAt: DateTime.now(),
+              ),
+            )
+          : VitalReadingEntry(
+              id: 'vital_${DateTime.now().microsecondsSinceEpoch}',
+              kind: kind,
+              value: rawValue,
+              unit: currentData.vitals.firstWhere((v) => v.id == vitalId).unit,
+              recordedAt: DateTime.now(),
+            );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to save vital reading: $error')),
+      );
+      return;
+    }
 
     final updatedVitals = currentData.vitals.map((metric) {
       if (metric.id != vitalId) return metric;
@@ -137,24 +320,11 @@ class _MomHealthViewState extends State<MomHealthView> {
         alsoTryFoods: currentData.alsoTryFoods,
         avoidFoods: currentData.avoidFoods,
         isSampleData: false,
+        vitalReadings: currentData.vitalReadings,
       );
     });
 
-    final kind = switch (vitalId) {
-      'weight' => VitalKind.weight,
-      'bp' => VitalKind.bloodPressure,
-      'sugar' => VitalKind.bloodSugar,
-      _ => VitalKind.heartRate,
-    };
-    LocalHealthTrackingStore.instance.addVitalReading(
-      VitalReadingEntry(
-        id: 'vital_${DateTime.now().microsecondsSinceEpoch}',
-        kind: kind,
-        value: rawValue,
-        unit: updatedVitals.firstWhere((v) => v.id == vitalId).unit,
-        recordedAt: DateTime.now(),
-      ),
-    );
+    LocalHealthTrackingStore.instance.addVitalReading(persisted);
   }
 
   double _computeTrendPoint(
@@ -846,13 +1016,18 @@ class _MomHealthViewState extends State<MomHealthView> {
     return AnimatedBuilder(
       animation: _store,
       builder: (context, _) {
-        final entries = _store.manualHealthEntries.where((entry) {
+        final allEntries = <ManualHealthEntry>[
+          ..._store.manualHealthEntries,
+          ..._store.vitalReadings.map(_manualEntryFromVital),
+        ]..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+        final entries = allEntries.where((entry) {
           if (_reportDateFilterDays == null) return true;
           return now.difference(entry.recordedAt).inDays <=
               _reportDateFilterDays!;
         }).toList();
 
-        final records = _store.medicalRecords.where((record) {
+        final sourceRecords = _store.medicalRecords;
+        final records = sourceRecords.where((record) {
           if (_reportCategoryFilter != null &&
               record.category != _reportCategoryFilter) {
             return false;
@@ -865,13 +1040,25 @@ class _MomHealthViewState extends State<MomHealthView> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (_reportsError != null && _shouldUseBackend)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Unable to load reports. Retry the health page to try again.',
+                  style: TextStyle(fontSize: 12, color: palette.subtitleColor),
+                ),
+              ),
             Row(
               children: [
                 Expanded(
                   child: FilledButton.icon(
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => const HealthRecordsScreen(),
+                        builder: (_) => HealthRecordsScreen(
+                          repository: _shouldUseBackend
+                              ? _healthRecordRepository
+                              : null,
+                        ),
                       ),
                     ),
                     icon: const Icon(Icons.folder_copy_outlined, size: 18),

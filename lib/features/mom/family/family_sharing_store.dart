@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/security/account_session_cleanup.dart';
+
 import 'family_linking_models.dart';
 
 class FamilySharingPermissions {
@@ -24,15 +26,15 @@ class FamilySharingPermissions {
   final bool wellnessActivities;
 
   int get enabledCount => [
-        babyDevelopment,
-        pregnancyProgress,
-        appointments,
-        healthRecords,
-        moodUpdates,
-        kickCounter,
-        nutritionUpdates,
-        wellnessActivities,
-      ].where((v) => v).length;
+    babyDevelopment,
+    pregnancyProgress,
+    appointments,
+    healthRecords,
+    moodUpdates,
+    kickCounter,
+    nutritionUpdates,
+    wellnessActivities,
+  ].where((v) => v).length;
 
   int get totalCount => 8;
 
@@ -63,7 +65,13 @@ class FamilySharingPermissions {
 class LocalFamilySharingStore extends ChangeNotifier {
   LocalFamilySharingStore();
 
-  static final LocalFamilySharingStore instance = LocalFamilySharingStore();
+  static final LocalFamilySharingStore instance = _createInstance();
+
+  static LocalFamilySharingStore _createInstance() {
+    final store = LocalFamilySharingStore();
+    AccountSessionCleanup.register(store, store.clearForAccountChange);
+    return store;
+  }
 
   FamilyInvitationState _invitation = const FamilyInvitationState();
   FamilySharingPermissions _permissions = const FamilySharingPermissions();
@@ -87,6 +95,10 @@ class LocalFamilySharingStore extends ChangeNotifier {
   }
 
   void clearAllForTest() {
+    clearForAccountChange();
+  }
+
+  void clearForAccountChange() {
     _invitation = const FamilyInvitationState();
     _permissions = const FamilySharingPermissions();
     notifyListeners();

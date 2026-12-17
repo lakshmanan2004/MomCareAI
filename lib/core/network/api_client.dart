@@ -109,6 +109,10 @@ class DartIoHttpJsonClient implements HttpJsonClient {
     if (detail is String && detail.trim().isNotEmpty) {
       return detail;
     }
+    if (detail is List) {
+      final messages = detail.map(_validationMessage).whereType<String>().toList();
+      if (messages.isNotEmpty) return messages.join('; ');
+    }
     final error = body['error'];
     if (error is Map<String, dynamic>) {
       final message = error['message'];
@@ -121,6 +125,15 @@ class DartIoHttpJsonClient implements HttpJsonClient {
       return message;
     }
     return 'Request failed with status $statusCode.';
+  }
+
+  String? _validationMessage(dynamic item) {
+    if (item is String && item.trim().isNotEmpty) return item;
+    if (item is Map<String, dynamic>) {
+      final message = item['msg'] ?? item['message'];
+      if (message is String && message.trim().isNotEmpty) return message;
+    }
+    return null;
   }
 
   String? _extractErrorCode(Map<String, dynamic> body) {

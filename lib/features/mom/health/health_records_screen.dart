@@ -1,13 +1,16 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../authentication/auth_controller.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
 import 'health_tracking_store.dart';
+import 'health_repositories.dart';
 
 String healthRecordCategoryLabel(HealthRecordCategory category, bool isTamil) {
   return switch (category) {
@@ -58,7 +61,9 @@ String formatRecordDate(DateTime dt) {
 /// Dedicated Health Records management screen with category filters, search,
 /// date sorting, local record creation, and detail inspection.
 class HealthRecordsScreen extends StatefulWidget {
-  const HealthRecordsScreen({super.key});
+  const HealthRecordsScreen({super.key, this.repository});
+
+  final HealthRecordRepository? repository;
 
   @override
   State<HealthRecordsScreen> createState() => _HealthRecordsScreenState();
@@ -67,13 +72,80 @@ class HealthRecordsScreen extends StatefulWidget {
 class _HealthRecordsScreenState extends State<HealthRecordsScreen> {
   final LocalHealthTrackingStore _store = LocalHealthTrackingStore.instance;
   final TextEditingController _searchController = TextEditingController();
+  late final HealthRecordRepository _effectiveRepository =
+      widget.repository ?? BackendHealthRecordRepository();
+  String? _loadError;
+  int _observedAccountGeneration = 0;
+  String? _observedUid;
 
   HealthRecordCategory? _selectedCategory;
   bool _newestFirst = true;
   String _searchQuery = '';
 
+  bool get _isFlutterTest => Platform.environment['FLUTTER_TEST'] == 'true';
+
+  bool get _shouldUseBackend => widget.repository != null || !_isFlutterTest;
+
+  HealthRecordRepository get _repository =>
+      _effectiveRepository;
+
+  HealthRecordRepository? get _navigationRepository =>
+      _shouldUseBackend ? _repository : null;
+
+  @override
+  void initState() {
+    super.initState();
+    _observedAccountGeneration = _store.accountGeneration;
+    _observedUid = AuthController.instance.currentUser?.uid;
+    _store.addListener(_onHealthStoreChanged);
+    AuthController.instance.addListener(_onAuthChanged);
+    if (_shouldUseBackend) {
+      _loadRecords();
+    }
+  }
+
+  void _onHealthStoreChanged() {
+    final generation = _store.accountGeneration;
+    if (generation == _observedAccountGeneration || !mounted) return;
+    _observedAccountGeneration = generation;
+    setState(() {
+      _loadError = null;
+    });
+  }
+
+  void _onAuthChanged() {
+    final uid = AuthController.instance.currentUser?.uid;
+    if (uid == _observedUid || !mounted) return;
+    _observedUid = uid;
+    if (uid == null) {
+      setState(() => _loadError = null);
+      return;
+    }
+    _loadRecords();
+  }
+
+  Future<void> _loadRecords() async {
+    final requestGeneration = _store.accountGeneration;
+    try {
+      final records = await _repository.fetchRecords();
+      if (!mounted || requestGeneration != _store.accountGeneration) return;
+      _store.replaceMedicalRecords(records);
+      setState(() {
+        _loadError = null;
+      });
+    } catch (error) {
+      if (!mounted || requestGeneration != _store.accountGeneration) return;
+      _store.replaceMedicalRecords(const []);
+      setState(() {
+        _loadError = error.toString();
+      });
+    }
+  }
+
   @override
   void dispose() {
+    _store.removeListener(_onHealthStoreChanged);
+    AuthController.instance.removeListener(_onAuthChanged);
     _searchController.dispose();
     super.dispose();
   }
@@ -101,7 +173,9 @@ class _HealthRecordsScreenState extends State<HealthRecordsScreen> {
   void _openAddRecord() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => const AddEditHealthRecordScreen(),
+        builder: (_) => AddEditHealthRecordScreen(
+          repository: _navigationRepository,
+        ),
       ),
     );
   }
@@ -189,6 +263,26 @@ class _HealthRecordsScreenState extends State<HealthRecordsScreen> {
                             color: palette.subtitleColor,
                           ),
                         ),
+                        if (_loadError != null && _shouldUseBackend) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Unable to sync records. Please retry to load your health records.',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: palette.subtitleColor,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _loadRecords,
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 16),
 
                         // Summary card
@@ -466,6 +560,7 @@ class _HealthRecordsScreenState extends State<HealthRecordsScreen> {
                                   MaterialPageRoute<void>(
                                     builder: (_) => HealthRecordDetailsScreen(
                                       recordId: record.id,
+                                      repository: _navigationRepository,
                                     ),
                                   ),
                                 ),
@@ -617,9 +712,11 @@ class AddEditHealthRecordScreen extends StatefulWidget {
   const AddEditHealthRecordScreen({
     super.key,
     this.existingRecord,
+    this.repository,
   });
 
   final MedicalRecordItem? existingRecord;
+  final HealthRecordRepository? repository;
 
   @override
   State<AddEditHealthRecordScreen> createState() =>
@@ -727,16 +824,21 @@ class _AddEditHealthRecordScreenState extends State<AddEditHealthRecordScreen> {
     }
   }
 
-  void _saveRecord() {
+  Future<void> _saveRecord() async {
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
     final category = _selectedCategory!;
     final existing = widget.existingRecord;
 
-    if (existing != null) {
-      _store.updateMedicalRecord(
-        existing.copyWith(
+    final record = (existing ??
+            MedicalRecordItem(
+              id: 'rec_${DateTime.now().microsecondsSinceEpoch}',
+              title: '',
+              category: category,
+              recordDate: _recordDate,
+            ))
+        .copyWith(
           title: _titleController.text.trim(),
           category: category,
           recordDate: _recordDate,
@@ -744,23 +846,30 @@ class _AddEditHealthRecordScreenState extends State<AddEditHealthRecordScreen> {
           description: _descriptionController.text.trim(),
           attachment: _attachment,
           clearAttachment: _attachment == null,
-        ),
-      );
-    } else {
-      _store.addMedicalRecord(
-        MedicalRecordItem(
-          id: 'rec_${DateTime.now().microsecondsSinceEpoch}',
-          title: _titleController.text.trim(),
-          category: category,
-          recordDate: _recordDate,
-          doctorOrHospital: _doctorController.text.trim(),
-          description: _descriptionController.text.trim(),
-          attachment: _attachment,
-        ),
+        );
+
+    final useBackend = widget.repository != null ||
+        Platform.environment['FLUTTER_TEST'] != 'true';
+    try {
+      final saved = useBackend
+          ? existing == null
+              ? await (widget.repository ?? BackendHealthRecordRepository())
+                  .createRecord(record)
+              : await (widget.repository ?? BackendHealthRecordRepository())
+                  .updateRecord(record, clearAttachment: _attachment == null)
+          : record;
+      if (existing != null) {
+        _store.updateMedicalRecord(saved);
+      } else {
+        _store.addMedicalRecord(saved);
+      }
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to save health record: $error')),
       );
     }
-
-    Navigator.of(context).pop();
   }
 
   @override
@@ -1068,9 +1177,21 @@ class HealthRecordDetailsScreen extends StatelessWidget {
   const HealthRecordDetailsScreen({
     super.key,
     required this.recordId,
+    this.repository,
   });
 
   final String recordId;
+  final HealthRecordRepository? repository;
+
+  HealthRecordRepository get _effectiveRepository =>
+      repository ?? BackendHealthRecordRepository();
+
+  HealthRecordRepository? get _navigationRepository {
+    if (repository != null || Platform.environment['FLUTTER_TEST'] != 'true') {
+      return _effectiveRepository;
+    }
+    return null;
+  }
 
   Future<void> _confirmDelete(
     BuildContext context,
@@ -1115,8 +1236,18 @@ class HealthRecordDetailsScreen extends StatelessWidget {
     );
 
     if (confirmed == true && context.mounted) {
-      LocalHealthTrackingStore.instance.deleteMedicalRecord(record.id);
-      Navigator.of(context).pop();
+      try {
+        if (repository != null || Platform.environment['FLUTTER_TEST'] != 'true') {
+          await _effectiveRepository.deleteRecord(record.id);
+        }
+        LocalHealthTrackingStore.instance.deleteMedicalRecord(record.id);
+        if (context.mounted) Navigator.of(context).pop();
+      } catch (error) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to delete health record: $error')),
+        );
+      }
     }
   }
 
@@ -1279,6 +1410,8 @@ class HealthRecordDetailsScreen extends StatelessWidget {
                                 _AttachmentPreviewBox(
                                   attachment: current.attachment!,
                                   palette: palette,
+                                  recordId: current.id,
+                                  repository: _navigationRepository,
                                 ),
                               ],
                             ),
@@ -1293,6 +1426,7 @@ class HealthRecordDetailsScreen extends StatelessWidget {
                                   MaterialPageRoute<void>(
                                     builder: (_) => AddEditHealthRecordScreen(
                                       existingRecord: current,
+                                      repository: _navigationRepository,
                                     ),
                                   ),
                                 ),
@@ -1391,30 +1525,80 @@ class _DetailRow extends StatelessWidget {
   }
 }
 
-class _AttachmentPreviewBox extends StatelessWidget {
+class _AttachmentPreviewBox extends StatefulWidget {
   const _AttachmentPreviewBox({
     required this.attachment,
     required this.palette,
+    required this.recordId,
+    this.repository,
   });
 
   final RecordAttachment attachment;
   final MomDashboardPalette palette;
+  final String recordId;
+  final HealthRecordRepository? repository;
+
+  @override
+  State<_AttachmentPreviewBox> createState() => _AttachmentPreviewBoxState();
+}
+
+class _AttachmentPreviewBoxState extends State<_AttachmentPreviewBox> {
+  Uint8List? _downloadedBytes;
+  bool _isDownloading = false;
+  String? _downloadError;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.attachment.isRemote && widget.repository != null) {
+      _download();
+    }
+  }
+
+  Future<void> _download() async {
+    setState(() {
+      _isDownloading = true;
+      _downloadError = null;
+    });
+    try {
+      final repository = widget.repository;
+      if (repository == null) {
+        throw StateError('Attachment repository is not configured.');
+      }
+      final bytes = await repository.downloadAttachment(widget.recordId);
+      if (!mounted) return;
+      setState(() {
+        _downloadedBytes = bytes;
+        _isDownloading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isDownloading = false;
+        _downloadError = error.toString();
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final hasImageBytes = attachment.bytes != null && attachment.isImage;
-    final hasImageFile = attachment.localPath != null &&
+    final attachment = widget.attachment;
+    final palette = widget.palette;
+    final imageBytes = _downloadedBytes ?? attachment.bytes;
+    final hasImageBytes = imageBytes != null && attachment.isImage;
+    final hasImageFile = _downloadedBytes == null &&
+        attachment.localPath != null &&
         attachment.isImage &&
         File(attachment.localPath!).existsSync();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (hasImageBytes)
+        if (imageBytes != null && attachment.isImage)
           ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: Image.memory(
-              attachment.bytes!,
+              imageBytes,
               height: 180,
               width: double.infinity,
               fit: BoxFit.cover,
@@ -1460,7 +1644,11 @@ class _AttachmentPreviewBox extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${attachment.fileType.toUpperCase()} document (stored locally in session)',
+                        _isDownloading
+                            ? 'Downloading securely…'
+                            : attachment.isRemote
+                                ? 'Private attachment (authenticated download)'
+                                : '${attachment.fileType.toUpperCase()} document (stored locally in session)',
                         style: TextStyle(
                           fontSize: 12,
                           color: palette.subtitleColor,
@@ -1480,6 +1668,14 @@ class _AttachmentPreviewBox extends StatelessWidget {
               fontSize: 12,
               color: palette.subtitleColor,
             ),
+          ),
+        ],
+        if (_downloadError != null) ...[
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: _download,
+            icon: const Icon(Icons.refresh_rounded, size: 16),
+            label: const Text('Retry secure download'),
           ),
         ],
       ],

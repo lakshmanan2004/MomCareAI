@@ -39,6 +39,7 @@ void main() {
     expect(find.text('Happy'), findsOneWidget);
 
     // Tap Happy mood.
+    await tester.ensureVisible(find.text('Happy'));
     await tester.tap(find.text('Happy'));
     await tester.pumpAndSettle();
 
@@ -50,6 +51,7 @@ void main() {
     expect(find.text('Raw papaya'), findsOneWidget);
 
     // Switch to Exercise sub-tab.
+    await tester.ensureVisible(find.text('Exercise'));
     await tester.tap(find.text('Exercise'));
     await tester.pumpAndSettle();
     expect(find.text('Prenatal Yoga'), findsOneWidget);

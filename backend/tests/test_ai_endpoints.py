@@ -6,6 +6,7 @@ from app.api.v1.endpoints.ai import reset_rate_limiter
 from app.core.config import settings
 from app.main import app
 from app.repositories.user_repository import UserRepository
+from app.services.ai_service import AIService
 from tests.test_ai_repository import _FakeFirestoreClient
 
 
@@ -147,6 +148,38 @@ def test_new_and_existing_conversations_and_history_retrieval(client, fake_db, m
         headers={"Authorization": "Bearer mom-1"},
     )
     assert missing_res.status_code == 404
+
+
+def test_chat_uses_verified_server_pregnancy_context_not_client_week(
+    client, fake_db, monkeypatch
+):
+    _mock_users_and_tokens(
+        monkeypatch,
+        {"mom-1": {"uid": "mom-1", "role": "mom", "deletion_status": "active"}},
+    )
+    captured = {}
+
+    def fake_generate(**kwargs):
+        captured["instruction"] = kwargs["config"].system_instruction
+        return SimpleNamespace(text="General guidance.")
+
+    _mock_gemini(monkeypatch, fake_generate)
+    monkeypatch.setattr(
+        AIService,
+        "get_verified_pregnancy_context",
+        lambda uid, role: (9, {"trimester": "First Trimester"}),
+    )
+
+    response = client.post(
+        "/api/v1/ai/chat",
+        json={"message": "What changes now?", "pregnancy_week": 40},
+        headers={"Authorization": "Bearer mom-1"},
+    )
+
+    assert response.status_code == 200
+    assert "Week 9" in captured["instruction"]
+    assert "Week 40" not in captured["instruction"]
+    assert "First Trimester" in captured["instruction"]
 
 
 def test_user_ownership_and_mom_dad_role_separation(client, fake_db, monkeypatch):

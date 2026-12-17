@@ -120,7 +120,7 @@ void main() {
     expect(find.text('3/5 ready'), findsOneWidget);
   });
 
-  testWidgets('DadMomHealthView renders demo summary, mood updates, records preview & unavailable state',
+  testWidgets('DadMomHealthView keeps unshared health metrics unavailable while rendering support content',
       (WidgetTester tester) async {
     await tester.pumpWidget(
       const MaterialApp(
@@ -133,9 +133,10 @@ void main() {
 
     expect(find.text('Mom Care'), findsOneWidget);
     expect(find.text('Wellness Overview'), findsOneWidget);
-    expect(find.text('Health Summary (Demo)'), findsOneWidget);
-    expect(find.text('118/76'), findsOneWidget);
-    expect(find.text('62.4 kg'), findsOneWidget);
+    expect(find.text('Health Summary (No shared data)'), findsOneWidget);
+    expect(find.text('Shared health readings are currently unavailable.'), findsOneWidget);
+    expect(find.text('118/76'), findsNothing);
+    expect(find.text('62.4 kg'), findsNothing);
     expect(find.text('Mood Updates'), findsOneWidget);
     expect(find.text('Nutrition & Daily Care'), findsOneWidget);
     expect(find.text('5 / 8 glasses (Demo)'), findsOneWidget);

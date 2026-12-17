@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/security/account_session_cleanup.dart';
+
 enum DeliveryChecklistSection { hospitalBag, importantDocuments }
 
 class DeliveryChecklistItem {
@@ -93,83 +95,89 @@ class DeliveryEmergencyContact {
 }
 
 List<DeliveryChecklistItem> _defaultDeliveryChecklist() => const [
-      // A. Hospital Bag Checklist
-      DeliveryChecklistItem(
-        id: 'del_hb_1',
-        title: "Mom's clothing",
-        section: DeliveryChecklistSection.hospitalBag,
-        isSampleData: true,
-      ),
-      DeliveryChecklistItem(
-        id: 'del_hb_2',
-        title: "Baby's clothing",
-        section: DeliveryChecklistSection.hospitalBag,
-        isSampleData: true,
-      ),
-      DeliveryChecklistItem(
-        id: 'del_hb_3',
-        title: 'Toiletries',
-        section: DeliveryChecklistSection.hospitalBag,
-        isSampleData: true,
-      ),
-      DeliveryChecklistItem(
-        id: 'del_hb_4',
-        title: 'Important documents',
-        section: DeliveryChecklistSection.hospitalBag,
-        isSampleData: true,
-      ),
-      DeliveryChecklistItem(
-        id: 'del_hb_5',
-        title: 'Medical records',
-        section: DeliveryChecklistSection.hospitalBag,
-        isSampleData: true,
-      ),
-      DeliveryChecklistItem(
-        id: 'del_hb_6',
-        title: 'Other essentials',
-        section: DeliveryChecklistSection.hospitalBag,
-        isSampleData: true,
-      ),
-      // B. Important Documents
-      DeliveryChecklistItem(
-        id: 'del_doc_1',
-        title: 'Pregnancy medical records',
-        section: DeliveryChecklistSection.importantDocuments,
-        isSampleData: true,
-      ),
-      DeliveryChecklistItem(
-        id: 'del_doc_2',
-        title: 'Scan reports',
-        section: DeliveryChecklistSection.importantDocuments,
-        isSampleData: true,
-      ),
-      DeliveryChecklistItem(
-        id: 'del_doc_3',
-        title: 'Blood test reports',
-        section: DeliveryChecklistSection.importantDocuments,
-        isSampleData: true,
-      ),
-      DeliveryChecklistItem(
-        id: 'del_doc_4',
-        title: 'Hospital registration information',
-        section: DeliveryChecklistSection.importantDocuments,
-        isSampleData: true,
-      ),
-      DeliveryChecklistItem(
-        id: 'del_doc_5',
-        title: 'Identification documents',
-        section: DeliveryChecklistSection.importantDocuments,
-        isSampleData: true,
-      ),
-    ];
+  // A. Hospital Bag Checklist
+  DeliveryChecklistItem(
+    id: 'del_hb_1',
+    title: "Mom's clothing",
+    section: DeliveryChecklistSection.hospitalBag,
+    isSampleData: true,
+  ),
+  DeliveryChecklistItem(
+    id: 'del_hb_2',
+    title: "Baby's clothing",
+    section: DeliveryChecklistSection.hospitalBag,
+    isSampleData: true,
+  ),
+  DeliveryChecklistItem(
+    id: 'del_hb_3',
+    title: 'Toiletries',
+    section: DeliveryChecklistSection.hospitalBag,
+    isSampleData: true,
+  ),
+  DeliveryChecklistItem(
+    id: 'del_hb_4',
+    title: 'Important documents',
+    section: DeliveryChecklistSection.hospitalBag,
+    isSampleData: true,
+  ),
+  DeliveryChecklistItem(
+    id: 'del_hb_5',
+    title: 'Medical records',
+    section: DeliveryChecklistSection.hospitalBag,
+    isSampleData: true,
+  ),
+  DeliveryChecklistItem(
+    id: 'del_hb_6',
+    title: 'Other essentials',
+    section: DeliveryChecklistSection.hospitalBag,
+    isSampleData: true,
+  ),
+  // B. Important Documents
+  DeliveryChecklistItem(
+    id: 'del_doc_1',
+    title: 'Pregnancy medical records',
+    section: DeliveryChecklistSection.importantDocuments,
+    isSampleData: true,
+  ),
+  DeliveryChecklistItem(
+    id: 'del_doc_2',
+    title: 'Scan reports',
+    section: DeliveryChecklistSection.importantDocuments,
+    isSampleData: true,
+  ),
+  DeliveryChecklistItem(
+    id: 'del_doc_3',
+    title: 'Blood test reports',
+    section: DeliveryChecklistSection.importantDocuments,
+    isSampleData: true,
+  ),
+  DeliveryChecklistItem(
+    id: 'del_doc_4',
+    title: 'Hospital registration information',
+    section: DeliveryChecklistSection.importantDocuments,
+    isSampleData: true,
+  ),
+  DeliveryChecklistItem(
+    id: 'del_doc_5',
+    title: 'Identification documents',
+    section: DeliveryChecklistSection.importantDocuments,
+    isSampleData: true,
+  ),
+];
 
 /// Session-local store for Delivery Preparation checklists, Birth Plan, and
 /// Delivery Emergency Contacts.
 class LocalDeliveryPreparationStore extends ChangeNotifier {
-  LocalDeliveryPreparationStore() : _items = List.of(_defaultDeliveryChecklist());
+  LocalDeliveryPreparationStore()
+    : _items = List.of(_defaultDeliveryChecklist());
 
-  static final LocalDeliveryPreparationStore instance =
-      LocalDeliveryPreparationStore();
+  static final LocalDeliveryPreparationStore instance = _createInstance();
+
+  static LocalDeliveryPreparationStore _createInstance() {
+    final store = LocalDeliveryPreparationStore();
+    AccountSessionCleanup.register(store, store.clearForAccountChange);
+    return store;
+  }
 
   List<DeliveryChecklistItem> _items;
   BirthPlanData _birthPlan = const BirthPlanData();
@@ -182,7 +190,8 @@ class LocalDeliveryPreparationStore extends ChangeNotifier {
   DateTime? get estimatedDueDate => _estimatedDueDate;
 
   int get completedCount => _items.where((i) => i.isCompleted).length;
-  double get progressRatio => _items.isEmpty ? 0.0 : completedCount / _items.length;
+  double get progressRatio =>
+      _items.isEmpty ? 0.0 : completedCount / _items.length;
   int get progressPercent => (progressRatio * 100).round();
 
   void setEstimatedDueDate(DateTime? date) {
@@ -260,6 +269,10 @@ class LocalDeliveryPreparationStore extends ChangeNotifier {
   }
 
   void resetForTest() {
+    clearForAccountChange();
+  }
+
+  void clearForAccountChange() {
     _items = List.of(_defaultDeliveryChecklist());
     _birthPlan = const BirthPlanData();
     _contacts.clear();

@@ -368,8 +368,10 @@ class _MomProfileViewState extends State<MomProfileView> {
 
     if (confirmed != true || !mounted) return;
     setState(() => _isMutating = true);
-    await _repository.signOut();
     await AuthController.instance.logout();
+    // AuthController performs best-effort backend token revocation before the
+    // profile repository clears its cached profile and family context.
+    await _repository.signOut();
     if (!mounted) return;
     setState(() => _isMutating = false);
 

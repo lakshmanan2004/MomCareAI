@@ -7,7 +7,9 @@ from google.genai import types
 
 from app.core.config import settings
 from app.repositories.ai_repository import AIRepository
+from app.repositories.user_repository import UserRepository
 from app.schemas.ai import AIChatRequest
+from app.services.pregnancy_service import PregnancyService
 
 
 _MEDICAL_SAFETY_GUARDRAILS = (
@@ -41,6 +43,38 @@ class AIService:
     REQUEST_TIMEOUT_SECONDS = 20.0
     MAX_OUTPUT_TOKENS = 700
     MAX_HISTORY_MESSAGES = 10
+
+    @staticmethod
+    def get_verified_pregnancy_context(
+        uid: str,
+        portal_role: str,
+    ) -> tuple[int | None, dict | None]:
+        """Return only pregnancy context the authenticated user may access."""
+        user = UserRepository.get_user(uid)
+        family_id = user.get("family_id") if user else None
+        if not isinstance(family_id, str) or not family_id.strip():
+            return None, None
+
+        try:
+            profile = PregnancyService.get_profile(
+                family_id.strip(),
+                {"uid": uid, "role": portal_role},
+            )
+        except HTTPException as exc:
+            if exc.status_code in (status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND):
+                return None, None
+            raise
+
+        progress = profile.get("pregnancy_progress") or {}
+        week = progress.get("pregnancy_week")
+        if not isinstance(week, int) or week < 1 or week > 45:
+            return None, None
+        trimester = (
+            "First Trimester" if week <= 13
+            else "Second Trimester" if week <= 27
+            else "Third Trimester"
+        )
+        return week, {"trimester": trimester}
 
     @staticmethod
     def build_system_instruction(

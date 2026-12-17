@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import '../../../core/network/authenticated_api_client.dart';
+import '../../authentication/auth_controller.dart';
 
 import '../../../app/localization/app_localizations.dart';
 import '../family/family_sharing_screen.dart';
@@ -101,7 +103,7 @@ class PrivacyDashboardScreen extends StatelessWidget {
     }
   }
 
-  Future<void> _confirmSimulatedSignOut(
+  Future<void> _confirmSignOut(
     BuildContext context,
     MomDashboardPalette palette,
   ) async {
@@ -117,7 +119,7 @@ class PrivacyDashboardScreen extends StatelessWidget {
           ),
         ),
         content: Text(
-          'This simulates sign-out for UI testing only. No authentication tokens will be revoked.',
+          'You will be signed out of this device.',
           style: TextStyle(color: palette.subtitleColor),
         ),
         actions: [
@@ -138,13 +140,7 @@ class PrivacyDashboardScreen extends StatelessWidget {
     );
 
     if (confirmed == true && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Simulated sign-out preview complete (no backend session changed).',
-          ),
-        ),
-      );
+      await AuthController.instance.logout();
     }
   }
 
@@ -480,7 +476,7 @@ class PrivacyDashboardScreen extends StatelessWidget {
                                   palette: palette,
                                   icon: Icons.logout_rounded,
                                   title: 'Sign Out',
-                                  onTap: () => _confirmSimulatedSignOut(
+                                  onTap: () => _confirmSignOut(
                                     context,
                                     palette,
                                   ),
@@ -824,34 +820,35 @@ class DeleteAccountScreen extends StatefulWidget {
 
 class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   bool _confirmed = false;
+  bool _deleting = false;
+  final _confirmationController = TextEditingController();
 
-  void _simulateDelete() {
-    if (!_confirmed) {
+  @override
+  void dispose() {
+    _confirmationController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _deleteAccount() async {
+    if (!_confirmed || _confirmationController.text.trim() != 'DELETE') {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please check the confirmation box first.'),
+          content: Text('Confirm the warning and type DELETE to continue.'),
         ),
       );
       return;
     }
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('UI Preview Only'),
-        content: const Text(
-          'Simulated Delete Account action completed. No actual account or user data was deleted.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              Navigator.of(context).pop();
-            },
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
+    setState(() => _deleting = true);
+    try {
+      await AuthenticatedApiClient().deleteJson('/users/account');
+      await AuthController.instance.logout();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _deleting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Account deletion failed: $error')),
+      );
+    }
   }
 
   @override
@@ -915,7 +912,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Deleting an account permanently removes your profile, pregnancy history, and shared family links. Actual account deletion is unavailable in this UI-only phase.',
+                        'Deleting your account is permanent. Your profile and personal health data will be removed, and family access will be updated.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13.5,
@@ -933,13 +930,22 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                           onChanged: (v) =>
                               setState(() => _confirmed = v ?? false),
                           title: Text(
-                            'I understand this is a UI-only preview and no actual account deletion will occur.',
+                            'I understand that this permanently deletes my account.',
                             style: TextStyle(
                               fontSize: 13,
                               color: palette.titleColor,
                             ),
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _confirmationController,
+                        decoration: const InputDecoration(
+                          labelText: 'Type DELETE to confirm',
+                          border: OutlineInputBorder(),
+                        ),
+                        textCapitalization: TextCapitalization.characters,
                       ),
                       const SizedBox(height: 16),
                       Row(
@@ -953,12 +959,19 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: FilledButton(
-                              onPressed: _simulateDelete,
+                              onPressed: _deleting ? null : _deleteAccount,
                               style: FilledButton.styleFrom(
                                 backgroundColor: const Color(0xFFD9385A),
                                 foregroundColor: Colors.white,
                               ),
-                              child: const Text('Delete Account'),
+                              child: _deleting
+                                  ? const SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Text('Delete Account'),
                             ),
                           ),
                         ],

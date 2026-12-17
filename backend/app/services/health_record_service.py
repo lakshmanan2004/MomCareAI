@@ -6,6 +6,7 @@ import uuid
 from fastapi import HTTPException, UploadFile, status
 
 from app.repositories.health_record_repository import HealthRecordRepository
+from app.repositories.family_repository import FamilyRepository
 from app.schemas.health_records import (
     AttachmentMetadata,
     HealthRecordCreate,
@@ -19,6 +20,7 @@ from app.services.storage_service import (
     StorageTimeoutError,
     StorageUpstreamError,
 )
+from app.services.sharing_service import SharingService
 
 
 _MIME_TO_FORMAT = {
@@ -38,6 +40,52 @@ _FORMAT_SPECS = {
 
 
 class HealthRecordService:
+    @staticmethod
+    def _resolve_dad_shared_owner(current_user: dict) -> tuple[str, str]:
+        uid = (current_user.get("uid") or "").strip()
+        family_id = (current_user.get("family_id") or "").strip()
+        if not uid or current_user.get("role") != "dad" or not family_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Shared health records are unavailable for this account.",
+            )
+
+        family = SharingService.verify_family_membership(family_id, uid)
+        mom_uid = (family.get("mom_uid") or "").strip()
+        if (
+            family.get("dad_uid") != uid
+            or not mom_uid
+            or family.get("mom_account_status", "active") != "active"
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Shared health records are unavailable for this account.",
+            )
+
+        permissions = SharingService.get_permissions(family_id, current_user)
+        if not permissions.get("health_records", False):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Mom has not allowed health record sharing.",
+            )
+        return family_id, mom_uid
+
+    @staticmethod
+    def get_readable_record(record_id: str, current_user: dict) -> dict:
+        if current_user.get("role") == "mom":
+            return HealthRecordService.get_record(record_id, current_user)
+        family_id, mom_uid = HealthRecordService._resolve_dad_shared_owner(
+            current_user
+        )
+        cleaned_id = HealthRecordService._validate_record_id(record_id)
+        record = HealthRecordRepository.get_record(cleaned_id, mom_uid)
+        if record is None or record.get("family_id") != family_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Shared health record not found.",
+            )
+        return record
+
     @staticmethod
     def _validate_mom_context(current_user: dict) -> str:
         uid = (current_user.get("uid") or "").strip()
@@ -109,21 +157,40 @@ class HealthRecordService:
         limit: int = 20,
         cursor: str | None = None,
     ) -> dict:
-        uid = HealthRecordService._validate_mom_context(current_user)
+        role = current_user.get("role")
+        family_id = None
+        if role == "mom":
+            uid = HealthRecordService._validate_mom_context(current_user)
+        elif role == "dad":
+            family_id, uid = HealthRecordService._resolve_dad_shared_owner(
+                current_user
+            )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only family members can access shared health records.",
+            )
         if start_date is not None and end_date is not None and start_date > end_date:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="start_date cannot be after end_date.",
             )
         try:
-            return HealthRecordRepository.list_records(
+            result = HealthRecordRepository.list_records(
                 owner_uid=uid,
+                family_id=family_id,
                 category=category,
                 start_date=start_date,
                 end_date=end_date,
                 limit=limit,
                 cursor=cursor,
             )
+            if role == "dad":
+                result["records"] = [
+                    {**record, "owner_uid": None, "family_id": None}
+                    for record in result["records"]
+                ]
+            return result
         except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -299,7 +366,7 @@ class HealthRecordService:
         current_user: dict,
     ) -> tuple[bytes, str, str]:
         cleaned_id = HealthRecordService._validate_record_id(record_id)
-        record = HealthRecordService.get_record(cleaned_id, current_user)
+        record = HealthRecordService.get_readable_record(cleaned_id, current_user)
         attachment = record.get("attachment")
         if not isinstance(attachment, dict) or not attachment.get("storage_path"):
             raise HTTPException(
@@ -308,6 +375,12 @@ class HealthRecordService:
             )
 
         storage_path = attachment["storage_path"]
+        expected_prefix = f"health_records/{record.get('owner_uid')}/{cleaned_id}/"
+        if not record.get("owner_uid") or not storage_path.startswith(expected_prefix):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Attachment is not authorized for this health record.",
+            )
         try:
             content = StorageService.download_attachment(storage_path)
         except (

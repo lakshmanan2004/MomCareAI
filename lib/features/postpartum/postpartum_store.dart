@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/security/account_session_cleanup.dart';
+
 class RecoveryCheckIn {
   const RecoveryCheckIn({
     required this.id,
@@ -146,9 +148,16 @@ List<VaccinationRecord> _defaultSampleVaccinations() {
 /// Session-local store for Postpartum Dashboard, Mom Recovery, Baby Care,
 /// and Vaccination Tracker.
 class LocalPostpartumStore extends ChangeNotifier {
-  LocalPostpartumStore() : _vaccinations = List.of(_defaultSampleVaccinations());
+  LocalPostpartumStore()
+    : _vaccinations = List.of(_defaultSampleVaccinations());
 
-  static final LocalPostpartumStore instance = LocalPostpartumStore();
+  static final LocalPostpartumStore instance = _createInstance();
+
+  static LocalPostpartumStore _createInstance() {
+    final store = LocalPostpartumStore();
+    AccountSessionCleanup.register(store, store.clearForAccountChange);
+    return store;
+  }
 
   DateTime? _deliveryDate;
   String _babyName = '';
@@ -172,14 +181,18 @@ class LocalPostpartumStore extends ChangeNotifier {
   int? get recoveryDay {
     final d = _deliveryDate;
     if (d == null) return null;
-    final diff = DateTime.now().difference(DateTime(d.year, d.month, d.day)).inDays;
+    final diff = DateTime.now()
+        .difference(DateTime(d.year, d.month, d.day))
+        .inDays;
     return diff < 0 ? null : diff + 1;
   }
 
   int? get babyAgeDays {
     final b = _babyBirthDate;
     if (b == null) return null;
-    final diff = DateTime.now().difference(DateTime(b.year, b.month, b.day)).inDays;
+    final diff = DateTime.now()
+        .difference(DateTime(b.year, b.month, b.day))
+        .inDays;
     return diff < 0 ? null : diff;
   }
 
@@ -254,6 +267,10 @@ class LocalPostpartumStore extends ChangeNotifier {
   }
 
   void resetForTest() {
+    clearForAccountChange();
+  }
+
+  void clearForAccountChange() {
     _deliveryDate = null;
     _babyName = '';
     _babyBirthDate = null;

@@ -25,6 +25,10 @@ def fake_db(monkeypatch):
         "app.repositories.vitals_repository.get_firestore_client",
         lambda: db,
     )
+    monkeypatch.setattr(
+        "app.repositories.family_repository.get_firestore_client",
+        lambda: db,
+    )
     return db
 
 
@@ -71,7 +75,7 @@ def test_unauthenticated_and_dad_access_denied(client, fake_db, monkeypatch):
     )
 
     dad_headers = {"Authorization": "Bearer dad-1"}
-    assert client.get("/api/v1/health-records", headers=dad_headers).status_code == 403
+    assert client.get("/api/v1/health-records", headers=dad_headers).status_code == 404
     assert (
         client.post(
             "/api/v1/health-records",
@@ -84,7 +88,7 @@ def test_unauthenticated_and_dad_access_denied(client, fake_db, monkeypatch):
         ).status_code
         == 403
     )
-    assert client.get("/api/v1/health-records/rec-1", headers=dad_headers).status_code == 403
+    assert client.get("/api/v1/health-records/rec-1", headers=dad_headers).status_code == 404
     assert (
         client.patch(
             "/api/v1/health-records/rec-1",

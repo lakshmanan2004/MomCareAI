@@ -25,11 +25,7 @@ import 'widgets/dad_portal_header.dart';
 /// Main Dad Portal shell and Dashboard (Phase 1) featuring a soft-blue
 /// Liquid Glass interface and the shared 5-tab iOS Liquid Glass navigation bar.
 class DadHomeScreen extends StatefulWidget {
-  const DadHomeScreen({
-    super.key,
-    this.aiService,
-    this.familyContextStore,
-  });
+  const DadHomeScreen({super.key, this.aiService, this.familyContextStore});
 
   final DadAssistantService? aiService;
   final FamilyContextStore? familyContextStore;
@@ -113,7 +109,7 @@ class _DadHomeScreenState extends State<DadHomeScreen>
   void _onFamilyStoreChanged() {
     if (!mounted || !_useBackendStore) return;
     final user = _familyStore.userProfile;
-    setState(() {
+    _deferredSetState(() {
       if (user != null) {
         _profileState = DadProfileState.fromBackend(
           user: user,
@@ -123,6 +119,14 @@ class _DadHomeScreenState extends State<DadHomeScreen>
           isPregnancyShared: _familyStore.isPregnancySharedWithDad,
         );
       }
+    });
+  }
+
+  void _deferredSetState(VoidCallback update) {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(update);
     });
   }
 
@@ -226,9 +230,7 @@ class _DadHomeScreenState extends State<DadHomeScreen>
             builder: (context) => DadFamilySharingScreen(
               initialState: _profileState,
               onStateChanged: (next) {
-                if (mounted) {
-                  setState(() => _profileState = next);
-                }
+                _deferredSetState(() => _profileState = next);
               },
             ),
           ),
@@ -260,8 +262,10 @@ class _DadHomeScreenState extends State<DadHomeScreen>
         backgroundColor: palette.scaffoldBackground,
         body: LayoutBuilder(
           builder: (context, constraints) {
-            final shortestSide =
-                math.min(constraints.maxWidth, constraints.maxHeight);
+            final shortestSide = math.min(
+              constraints.maxWidth,
+              constraints.maxHeight,
+            );
 
             return SizedBox.expand(
               child: DecoratedBox(
@@ -305,20 +309,27 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                                 ),
                               ),
                               const _KeepAliveDadTab(child: DadBabyView()),
-                              const _KeepAliveDadTab(child: DadMomHealthView()),
+                              _KeepAliveDadTab(
+                                child: DadMomHealthView(
+                                  isAuthenticated: _useBackendStore,
+                                  familyContextStore: _familyStore,
+                                ),
+                              ),
                               _KeepAliveDadTab(
                                 child: DadAiAssistantView(
-                                  service: widget.aiService ??
+                                  service:
+                                      widget.aiService ??
                                       const BackendDadAssistantService(),
                                   pregnancyWeek: _useBackendStore
                                       ? (_profileState.pregnancyWeek > 0
-                                          ? _profileState.pregnancyWeek
-                                          : null)
+                                            ? _profileState.pregnancyWeek
+                                            : null)
                                       : 24,
                                   expectedDeliveryDate: _useBackendStore
                                       ? _profileState.expectedDueDateLabel
                                       : null,
-                                  dadDisplayName: _profileState.displayName.isEmpty
+                                  dadDisplayName:
+                                      _profileState.displayName.isEmpty
                                       ? 'Dad'
                                       : _profileState.displayName,
                                 ),
@@ -328,7 +339,9 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                                   initialState: _profileState,
                                   familyContextStore: widget.familyContextStore,
                                   onStateChanged: (next) {
-                                    setState(() => _profileState = next);
+                                    _deferredSetState(
+                                      () => _profileState = next,
+                                    );
                                   },
                                 ),
                               ),
@@ -463,7 +476,9 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                       ),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: palette.trackColor,
                           borderRadius: BorderRadius.circular(12),
@@ -580,8 +595,9 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                         value: data.progress,
                         minHeight: 7,
                         backgroundColor: palette.trackColor,
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(palette.accentColor),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          palette.accentColor,
+                        ),
                       ),
                     ),
                   ],
@@ -865,10 +881,14 @@ class _DadHomeScreenState extends State<DadHomeScreen>
               DadGlassCard(
                 palette: palette,
                 borderRadius: 24,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 14,
+                ),
                 child: Column(
-                  children: List.generate(data.recentActivities.length, (index) {
+                  children: List.generate(data.recentActivities.length, (
+                    index,
+                  ) {
                     final item = data.recentActivities[index];
                     final isLast = index == data.recentActivities.length - 1;
                     return Column(
@@ -1062,8 +1082,8 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                         !hasFamily
                             ? Icons.link_off_rounded
                             : (!isShared
-                                ? Icons.lock_outline_rounded
-                                : Icons.spa_outlined),
+                                  ? Icons.lock_outline_rounded
+                                  : Icons.spa_outlined),
                         size: 28,
                         color: palette.accentColor,
                       ),
@@ -1072,8 +1092,8 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                         !hasFamily
                             ? 'Partner Not Linked Yet'
                             : (!isShared
-                                ? 'Pregnancy Profile Not Shared'
-                                : 'Pregnancy Details Not Added Yet'),
+                                  ? 'Pregnancy Profile Not Shared'
+                                  : 'Pregnancy Details Not Added Yet'),
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
@@ -1085,8 +1105,8 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                         !hasFamily
                             ? 'Accept a family invitation from Mom to view shared pregnancy updates.'
                             : (!isShared
-                                ? 'Mom has currently disabled pregnancy profile sharing.'
-                                : 'Once Mom completes pregnancy setup, shared updates will appear here.'),
+                                  ? 'Mom has currently disabled pregnancy profile sharing.'
+                                  : 'Once Mom completes pregnancy setup, shared updates will appear here.'),
                         style: TextStyle(
                           fontSize: 13.5,
                           height: 1.4,
@@ -1126,7 +1146,9 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
                 childAspectRatio: screenWidth < 330 ? 2.6 : 1.35,
-                children: DadDashboardDataSource.sample.quickActions.map((action) {
+                children: DadDashboardDataSource.sample.quickActions.map((
+                  action,
+                ) {
                   return DadGlassCard(
                     palette: palette,
                     padding: const EdgeInsets.all(14),
@@ -1245,10 +1267,7 @@ class _DadHomeScreenState extends State<DadHomeScreen>
           const SizedBox(height: 4),
           Text(
             '${stats.babySizeComparison} · Due $dueLabel',
-            style: TextStyle(
-              fontSize: 13.5,
-              color: palette.subtitleColor,
-            ),
+            style: TextStyle(fontSize: 13.5, color: palette.subtitleColor),
           ),
           const SizedBox(height: 12),
           ClipRRect(

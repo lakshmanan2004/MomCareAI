@@ -1,8 +1,13 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../authentication/auth_controller.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
+import 'backend_health_models.dart';
+import 'health_repositories.dart';
 import 'health_records_screen.dart';
 import 'health_tracking_store.dart';
 
@@ -41,9 +46,11 @@ class HealthEntryScreen extends StatefulWidget {
   const HealthEntryScreen({
     super.key,
     this.initialType = HealthEntryType.weight,
+    this.vitalsRepository,
   });
 
   final HealthEntryType initialType;
+  final VitalsRepository? vitalsRepository;
 
   @override
   State<HealthEntryScreen> createState() => _HealthEntryScreenState();
@@ -60,10 +67,24 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
   late DateTime _selectedDate;
   late TimeOfDay _selectedTime;
   ManualHealthEntry? _editingEntry;
+  int _observedAccountGeneration = 0;
+  String? _observedUid;
+  String? _loadError;
+
+  VitalsRepository get _vitalsRepository =>
+      widget.vitalsRepository ?? BackendVitalsRepository();
+
+  bool get _shouldUseBackend =>
+      widget.vitalsRepository != null ||
+      Platform.environment['FLUTTER_TEST'] != 'true';
 
   @override
   void initState() {
     super.initState();
+    _observedAccountGeneration = _store.accountGeneration;
+    _observedUid = AuthController.instance.currentUser?.uid;
+    _store.addListener(_onHealthStoreChanged);
+    AuthController.instance.addListener(_onAuthChanged);
     _selectedType = widget.initialType;
     _valueController = TextEditingController();
     _unitController = TextEditingController(
@@ -73,14 +94,45 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
     final now = DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
     _selectedTime = TimeOfDay.fromDateTime(now);
+    if (_shouldUseBackend) _loadVitals();
   }
 
   @override
   void dispose() {
+    _store.removeListener(_onHealthStoreChanged);
+    AuthController.instance.removeListener(_onAuthChanged);
     _valueController.dispose();
     _unitController.dispose();
     _notesController.dispose();
     super.dispose();
+  }
+
+  void _onHealthStoreChanged() {
+    final generation = _store.accountGeneration;
+    if (generation == _observedAccountGeneration || !mounted) return;
+    _observedAccountGeneration = generation;
+    setState(() => _loadError = null);
+  }
+
+  void _onAuthChanged() {
+    final uid = AuthController.instance.currentUser?.uid;
+    if (uid == _observedUid || !mounted) return;
+    _observedUid = uid;
+    if (uid != null && _shouldUseBackend) _loadVitals();
+  }
+
+  Future<void> _loadVitals() async {
+    final requestGeneration = _store.accountGeneration;
+    try {
+      final readings = await _vitalsRepository.fetchVitals();
+      if (!mounted || requestGeneration != _store.accountGeneration) return;
+      _store.replaceVitalReadings(readings);
+      setState(() => _loadError = null);
+    } catch (error) {
+      if (!mounted || requestGeneration != _store.accountGeneration) return;
+      _store.replaceVitalReadings(const []);
+      setState(() => _loadError = error.toString());
+    }
   }
 
   void _onTypeChanged(HealthEntryType? next) {
@@ -163,7 +215,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
     return null;
   }
 
-  void _saveEntry() {
+  Future<void> _saveEntry() async {
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
@@ -177,42 +229,128 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
     );
 
     final editing = _editingEntry;
-    if (editing != null) {
-      _store.updateManualHealthEntry(
-        editing.copyWith(
-          type: _selectedType,
-          value: _valueController.text.trim(),
-          unit: _unitController.text.trim(),
+    final value = _valueController.text.trim();
+    final unit = _unitController.text.trim();
+    final notes = _notesController.text.trim();
+    try {
+      if (_shouldUseBackend) {
+        final kind = _toVitalKind(_selectedType);
+        final payload = VitalPayload(
+          kind: kind,
+          value: value,
+          unit: unit,
           recordedAt: recordedAt,
-          notes: _notesController.text.trim(),
-        ),
+          notes: notes,
+        );
+        final persisted = editing == null
+            ? await _vitalsRepository.createVital(payload)
+            : await _vitalsRepository.updateVital(editing.id, payload);
+        if (!mounted) return;
+        if (editing == null) {
+          _store.addVitalReading(persisted);
+        } else {
+          _store.updateVitalReading(persisted);
+        }
+      } else if (editing != null) {
+        _store.updateManualHealthEntry(
+          editing.copyWith(
+            type: _selectedType,
+            value: value,
+            unit: unit,
+            recordedAt: recordedAt,
+            notes: notes,
+          ),
+        );
+      } else {
+        _store.addManualHealthEntry(
+          ManualHealthEntry(
+            id: 'entry_${DateTime.now().microsecondsSinceEpoch}',
+            type: _selectedType,
+            value: value,
+            unit: unit,
+            recordedAt: recordedAt,
+            notes: notes,
+          ),
+        );
+      }
+
+      if (editing != null) {
+        _cancelEditing();
+      } else {
+        _valueController.clear();
+        _notesController.clear();
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to save health entry: $error')),
       );
-      _cancelEditing();
-    } else {
-      _store.addManualHealthEntry(
-        ManualHealthEntry(
-          id: 'entry_${DateTime.now().microsecondsSinceEpoch}',
-          type: _selectedType,
-          value: _valueController.text.trim(),
-          unit: _unitController.text.trim(),
-          recordedAt: recordedAt,
-          notes: _notesController.text.trim(),
-        ),
-      );
-      _valueController.clear();
-      _notesController.clear();
+      return;
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           editing != null
-              ? 'Health entry updated locally.'
-              : 'Health entry saved locally for this session.',
+              ? (_shouldUseBackend
+                  ? 'Health entry updated in your account.'
+                  : 'Health entry updated locally.')
+              : (_shouldUseBackend
+                  ? 'Health entry saved to your account.'
+                  : 'Health entry saved locally for this session.'),
         ),
       ),
     );
   }
+
+  Future<void> _deleteEntry(ManualHealthEntry entry) async {
+    try {
+      if (_shouldUseBackend) {
+        await _vitalsRepository.deleteVital(entry.id);
+        _store.deleteVitalReading(entry.id);
+      } else {
+        _store.deleteManualHealthEntry(entry.id);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to delete health entry: $error')),
+      );
+    }
+  }
+
+  List<ManualHealthEntry> _visibleEntries() {
+    if (!_shouldUseBackend) return _store.manualHealthEntries;
+    return _store.vitalReadings.map(_entryFromVital).toList();
+  }
+
+  void _retryLoadVitals() => _loadVitals();
+
+  VitalKind _toVitalKind(HealthEntryType type) => switch (type) {
+        HealthEntryType.weight => VitalKind.weight,
+        HealthEntryType.bloodPressure => VitalKind.bloodPressure,
+        HealthEntryType.bloodSugar => VitalKind.bloodSugar,
+        HealthEntryType.heartRate => VitalKind.heartRate,
+        HealthEntryType.temperature => VitalKind.temperature,
+        HealthEntryType.other => VitalKind.other,
+      };
+
+  ManualHealthEntry _entryFromVital(VitalReadingEntry reading) =>
+      ManualHealthEntry(
+        id: reading.id,
+        type: switch (reading.kind) {
+          VitalKind.weight => HealthEntryType.weight,
+          VitalKind.bloodPressure => HealthEntryType.bloodPressure,
+          VitalKind.bloodSugar => HealthEntryType.bloodSugar,
+          VitalKind.heartRate => HealthEntryType.heartRate,
+          VitalKind.temperature => HealthEntryType.temperature,
+          VitalKind.other => HealthEntryType.other,
+        },
+        value: reading.value,
+        unit: reading.unit,
+        recordedAt: reading.recordedAt,
+        notes: reading.notes,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -249,7 +387,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
           child: AnimatedBuilder(
             animation: _store,
             builder: (context, _) {
-              final entries = _store.manualHealthEntries;
+              final entries = _visibleEntries();
               return SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
                 child: Center(
@@ -274,6 +412,26 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                             color: palette.subtitleColor,
                           ),
                         ),
+                        if (_loadError != null && _shouldUseBackend) ...[
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Unable to sync health readings. Please retry.',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: palette.subtitleColor,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _retryLoadVitals,
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 16),
 
                         MomGlassCard(
@@ -474,7 +632,9 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          'Entries are stored locally for personal tracking and are not a medical diagnosis.',
+                          _shouldUseBackend
+                              ? 'Health readings sync with your account and are not a medical diagnosis.'
+                              : 'Entries are stored locally for personal tracking and are not a medical diagnosis.',
                           style: TextStyle(
                             fontSize: 12,
                             color: palette.subtitleColor,
@@ -497,7 +657,9 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                             borderRadius: 20,
                             padding: const EdgeInsets.all(20),
                             child: Text(
-                              'No manual health entries recorded yet.',
+                              _shouldUseBackend
+                                  ? 'No health readings recorded yet.'
+                                  : 'No manual health entries recorded yet.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 13.5,
@@ -560,9 +722,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
                                     ),
                                     IconButton(
                                       onPressed: () =>
-                                          _store.deleteManualHealthEntry(
-                                        entry.id,
-                                      ),
+                                          _deleteEntry(entry),
                                       icon: const Icon(
                                         Icons.delete_outline_rounded,
                                         size: 19,

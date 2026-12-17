@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/security/account_session_cleanup.dart';
+
 class PrivacyControlPreferences {
   const PrivacyControlPreferences({
     this.familySharing = true,
@@ -50,8 +52,13 @@ class MockActiveSession {
 class LocalPrivacySecurityStore extends ChangeNotifier {
   LocalPrivacySecurityStore();
 
-  static final LocalPrivacySecurityStore instance =
-      LocalPrivacySecurityStore();
+  static final LocalPrivacySecurityStore instance = _createInstance();
+
+  static LocalPrivacySecurityStore _createInstance() {
+    final store = LocalPrivacySecurityStore();
+    AccountSessionCleanup.register(store, store.clearForAccountChange);
+    return store;
+  }
 
   PrivacyControlPreferences _preferences = const PrivacyControlPreferences();
 
@@ -86,6 +93,10 @@ class LocalPrivacySecurityStore extends ChangeNotifier {
   }
 
   void clearAllForTest() {
+    clearForAccountChange();
+  }
+
+  void clearForAccountChange() {
     _preferences = const PrivacyControlPreferences();
     notifyListeners();
   }

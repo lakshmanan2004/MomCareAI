@@ -33,7 +33,7 @@ void main() {
   });
 
   testWidgets(
-    'PrivacyDashboardScreen opens info screens, toggles sensitive control, resets preferences, and simulates sign out',
+    'PrivacyDashboardScreen opens info screens, toggles sensitive control, resets preferences, and signs out',
     (tester) async {
       await tester.pumpWidget(_wrapTestApp(const PrivacyDashboardScreen()));
       await tester.pumpAndSettle();
@@ -76,19 +76,24 @@ void main() {
         isFalse,
       );
 
-      // Sign Out confirmation
+      // Sign Out confirmation invokes the real local-first session cleanup.
       await tester.ensureVisible(find.text('Sign Out'));
       await tester.tap(find.text('Sign Out'));
       await tester.pumpAndSettle();
       expect(find.text('Sign Out?'), findsOneWidget);
       await tester.tap(find.text('Confirm'));
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Simulated sign-out preview complete'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Simulated sign-out preview complete'), findsNothing);
     },
   );
+
+  testWidgets('DeleteAccountScreen requires explicit typed confirmation', (tester) async {
+    await tester.pumpWidget(_wrapTestApp(const DeleteAccountScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete Account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirm the warning and type DELETE to continue.'), findsOneWidget);
+  });
 
   testWidgets(
     'SecuritySettingsScreen validates password, strength indicator, and show/hide toggles',

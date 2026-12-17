@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/security/account_session_cleanup.dart';
+
 enum AppNotificationCategory {
   all,
   appointments,
@@ -73,54 +75,59 @@ class NotificationCategoryPreferences {
 }
 
 List<AppNotificationItem> _defaultMockNotifications() => const [
-      AppNotificationItem(
-        id: 'notif_appt_1',
-        title: 'Checkup Preview Reminder',
-        description:
-            'Sample preview: Routine prenatal visit preparation checklist is ready.',
-        timeLabel: 'Today · 9:00 AM',
-        category: AppNotificationCategory.appointments,
-      ),
-      AppNotificationItem(
-        id: 'notif_preg_1',
-        title: 'New Pregnancy Week Milestone',
-        description:
-            'Sample preview: Explore what is new in your current week overview.',
-        timeLabel: 'Today · 8:15 AM',
-        category: AppNotificationCategory.pregnancyUpdates,
-      ),
-      AppNotificationItem(
-        id: 'notif_baby_1',
-        title: 'Baby Development Update',
-        description:
-            'Sample preview: Baby movement patterns and weekly size comparison.',
-        timeLabel: 'Yesterday',
-        category: AppNotificationCategory.babyDevelopment,
-      ),
-      AppNotificationItem(
-        id: 'notif_health_1',
-        title: 'Hydration & Wellness Check-In',
-        description:
-            'Sample preview: Log your daily water glasses and mood check-in.',
-        timeLabel: 'Yesterday',
-        category: AppNotificationCategory.health,
-        isRead: true,
-      ),
-      AppNotificationItem(
-        id: 'notif_family_1',
-        title: 'Family Sharing Preview',
-        description:
-            'Sample preview: Review which categories are enabled for Partner View.',
-        timeLabel: '2 days ago',
-        category: AppNotificationCategory.family,
-      ),
-    ];
+  AppNotificationItem(
+    id: 'notif_appt_1',
+    title: 'Checkup Preview Reminder',
+    description: 'Sample preview: Routine prenatal visit preparation checklist is ready.',
+    timeLabel: 'Today · 9:00 AM',
+    category: AppNotificationCategory.appointments,
+  ),
+  AppNotificationItem(
+    id: 'notif_preg_1',
+    title: 'New Pregnancy Week Milestone',
+    description:
+        'Sample preview: Explore what is new in your current week overview.',
+    timeLabel: 'Today · 8:15 AM',
+    category: AppNotificationCategory.pregnancyUpdates,
+  ),
+  AppNotificationItem(
+    id: 'notif_baby_1',
+    title: 'Baby Development Update',
+    description:
+        'Sample preview: Baby movement patterns and weekly size comparison.',
+    timeLabel: 'Yesterday',
+    category: AppNotificationCategory.babyDevelopment,
+  ),
+  AppNotificationItem(
+    id: 'notif_health_1',
+    title: 'Hydration & Wellness Check-In',
+    description:
+        'Sample preview: Log your daily water glasses and mood check-in.',
+    timeLabel: 'Yesterday',
+    category: AppNotificationCategory.health,
+    isRead: true,
+  ),
+  AppNotificationItem(
+    id: 'notif_family_1',
+    title: 'Family Sharing Preview',
+    description:
+        'Sample preview: Review which categories are enabled for Partner View.',
+    timeLabel: '2 days ago',
+    category: AppNotificationCategory.family,
+  ),
+];
 
 /// Session-local store for the Notifications Center and Notification Settings.
 class LocalNotificationsStore extends ChangeNotifier {
   LocalNotificationsStore() : _items = List.of(_defaultMockNotifications());
 
-  static final LocalNotificationsStore instance = LocalNotificationsStore();
+  static final LocalNotificationsStore instance = _createInstance();
+
+  static LocalNotificationsStore _createInstance() {
+    final store = LocalNotificationsStore();
+    AccountSessionCleanup.register(store, store.clearForAccountChange);
+    return store;
+  }
 
   List<AppNotificationItem> _items;
   NotificationCategoryPreferences _preferences =
@@ -171,5 +178,9 @@ class LocalNotificationsStore extends ChangeNotifier {
     _items = List.of(_defaultMockNotifications());
     _preferences = const NotificationCategoryPreferences();
     notifyListeners();
+  }
+
+  void clearForAccountChange() {
+    resetMockDataForTest();
   }
 }

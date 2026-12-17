@@ -13,10 +13,12 @@ class DadSettingsScreen extends StatefulWidget {
     super.key,
     required this.initialState,
     this.onStateChanged,
+    this.onSignOut,
   });
 
   final DadProfileState initialState;
   final ValueChanged<DadProfileState>? onStateChanged;
+  final Future<void> Function()? onSignOut;
 
   @override
   State<DadSettingsScreen> createState() => _DadSettingsScreenState();
@@ -79,6 +81,7 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
     required String message,
     required String confirmLabel,
     bool isDestructive = false,
+    Future<void> Function()? onConfirmed,
   }) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -119,10 +122,19 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
       ),
     );
 
+    if (confirmed == true && mounted && onConfirmed != null) {
+      await onConfirmed();
+      return;
+    }
+
     if (confirmed == true && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('$confirmLabel confirmed (UI preview only)'),
+          content: Text(
+            confirmLabel == 'Sign out'
+                ? 'Sign out is unavailable on this screen.'
+                : '$confirmLabel confirmed (UI preview only)',
+          ),
           duration: const Duration(seconds: 2),
         ),
       );
@@ -183,8 +195,11 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                               builder: (context, mode, _) {
                                 return Row(
                                   children: [
-                                    Icon(Icons.palette_outlined,
-                                        size: 19, color: palette.subtitleColor),
+                                    Icon(
+                                      Icons.palette_outlined,
+                                      size: 19,
+                                      color: palette.subtitleColor,
+                                    ),
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: Text(
@@ -199,7 +214,11 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                                     Flexible(
                                       child: _SegmentedPillRow(
                                         palette: palette,
-                                        options: const ['Light', 'Dark', 'System'],
+                                        options: const [
+                                          'Light',
+                                          'Dark',
+                                          'System',
+                                        ],
                                         selectedIndex: switch (mode) {
                                           ThemeMode.light => 0,
                                           ThemeMode.dark => 1,
@@ -226,8 +245,11 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                               builder: (context, lang, _) {
                                 return Row(
                                   children: [
-                                    Icon(Icons.translate_rounded,
-                                        size: 19, color: palette.subtitleColor),
+                                    Icon(
+                                      Icons.translate_rounded,
+                                      size: 19,
+                                      color: palette.subtitleColor,
+                                    ),
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: Text(
@@ -277,8 +299,9 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                               label: 'Pregnancy updates',
                               value: _state.notifications.pregnancyUpdates,
                               onChanged: (v) => _updateNotifications(
-                                _state.notifications
-                                    .copyWith(pregnancyUpdates: v),
+                                _state.notifications.copyWith(
+                                  pregnancyUpdates: v,
+                                ),
                               ),
                             ),
                             _DadSwitchRow(
@@ -287,8 +310,9 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                               label: 'Appointment reminders',
                               value: _state.notifications.appointmentReminders,
                               onChanged: (v) => _updateNotifications(
-                                _state.notifications
-                                    .copyWith(appointmentReminders: v),
+                                _state.notifications.copyWith(
+                                  appointmentReminders: v,
+                                ),
                               ),
                             ),
                             _DadSwitchRow(
@@ -298,8 +322,9 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                               value:
                                   _state.notifications.babyDevelopmentUpdates,
                               onChanged: (v) => _updateNotifications(
-                                _state.notifications
-                                    .copyWith(babyDevelopmentUpdates: v),
+                                _state.notifications.copyWith(
+                                  babyDevelopmentUpdates: v,
+                                ),
                               ),
                             ),
                             _DadSwitchRow(
@@ -308,8 +333,9 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                               label: 'AI assistant updates',
                               value: _state.notifications.aiAssistantUpdates,
                               onChanged: (v) => _updateNotifications(
-                                _state.notifications
-                                    .copyWith(aiAssistantUpdates: v),
+                                _state.notifications.copyWith(
+                                  aiAssistantUpdates: v,
+                                ),
                               ),
                             ),
                           ],
@@ -323,7 +349,9 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                         palette: palette,
                         borderRadius: 24,
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 18, vertical: 8),
+                          horizontal: 18,
+                          vertical: 8,
+                        ),
                         child: Column(
                           children: [
                             _DadSettingsRow(
@@ -337,9 +365,10 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                               ),
                             ),
                             Divider(
-                                height: 1,
-                                thickness: 0.7,
-                                color: palette.trackColor),
+                              height: 1,
+                              thickness: 0.7,
+                              color: palette.trackColor,
+                            ),
                             _DadSettingsRow(
                               palette: palette,
                               icon: Icons.people_outline_rounded,
@@ -349,20 +378,21 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                                   MaterialPageRoute<void>(
                                     builder: (context) =>
                                         DadFamilySharingScreen(
-                                      initialState: _state,
-                                      onStateChanged: (next) {
-                                        setState(() => _state = next);
-                                        widget.onStateChanged?.call(next);
-                                      },
-                                    ),
+                                          initialState: _state,
+                                          onStateChanged: (next) {
+                                            setState(() => _state = next);
+                                            widget.onStateChanged?.call(next);
+                                          },
+                                        ),
                                   ),
                                 );
                               },
                             ),
                             Divider(
-                                height: 1,
-                                thickness: 0.7,
-                                color: palette.trackColor),
+                              height: 1,
+                              thickness: 0.7,
+                              color: palette.trackColor,
+                            ),
                             _DadSettingsRow(
                               palette: palette,
                               icon: Icons.security_rounded,
@@ -374,9 +404,10 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                               ),
                             ),
                             Divider(
-                                height: 1,
-                                thickness: 0.7,
-                                color: palette.trackColor),
+                              height: 1,
+                              thickness: 0.7,
+                              color: palette.trackColor,
+                            ),
                             _DadSettingsRow(
                               palette: palette,
                               icon: Icons.badge_outlined,
@@ -398,7 +429,9 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                         palette: palette,
                         borderRadius: 24,
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 18, vertical: 8),
+                          horizontal: 18,
+                          vertical: 8,
+                        ),
                         child: Column(
                           children: [
                             _DadSettingsRow(
@@ -412,9 +445,10 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                               ),
                             ),
                             Divider(
-                                height: 1,
-                                thickness: 0.7,
-                                color: palette.trackColor),
+                              height: 1,
+                              thickness: 0.7,
+                              color: palette.trackColor,
+                            ),
                             _DadSettingsRow(
                               palette: palette,
                               icon: Icons.help_outline_rounded,
@@ -426,9 +460,10 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                               ),
                             ),
                             Divider(
-                                height: 1,
-                                thickness: 0.7,
-                                color: palette.trackColor),
+                              height: 1,
+                              thickness: 0.7,
+                              color: palette.trackColor,
+                            ),
                             _DadSettingsRow(
                               palette: palette,
                               icon: Icons.article_outlined,
@@ -450,7 +485,9 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                         palette: palette,
                         borderRadius: 24,
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 18, vertical: 8),
+                          horizontal: 18,
+                          vertical: 8,
+                        ),
                         child: Column(
                           children: [
                             _DadSettingsRow(
@@ -460,15 +497,16 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                               onTap: () => _showConfirmationDialog(
                                 palette: palette,
                                 title: 'Sign out?',
-                                message:
-                                    'Are you sure you want to sign out of the Dad Portal?',
+                                message: 'Are you sure you want to sign out of the Dad Portal?',
                                 confirmLabel: 'Sign out',
+                                onConfirmed: widget.onSignOut,
                               ),
                             ),
                             Divider(
-                                height: 1,
-                                thickness: 0.7,
-                                color: palette.trackColor),
+                              height: 1,
+                              thickness: 0.7,
+                              color: palette.trackColor,
+                            ),
                             _DadSettingsRow(
                               palette: palette,
                               icon: Icons.delete_outline_rounded,
@@ -477,8 +515,7 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                               onTap: () => _showConfirmationDialog(
                                 palette: palette,
                                 title: 'Delete account?',
-                                message:
-                                    'This is a UI confirmation preview. No actual account deletion occurs in this phase.',
+                                message: 'This is a UI confirmation preview. No actual account deletion occurs in this phase.',
                                 confirmLabel: 'Delete',
                                 isDestructive: true,
                               ),
@@ -535,27 +572,27 @@ class _SegmentedPillRow extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: List.generate(options.length, (idx) {
-          final isSelected = idx == selectedIndex;
-          return GestureDetector(
-            onTap: () => onSelect(idx),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-              decoration: BoxDecoration(
-                color: isSelected ? palette.accentColor : Colors.transparent,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                options[idx],
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: isSelected ? Colors.white : palette.titleColor,
+            final isSelected = idx == selectedIndex;
+            return GestureDetector(
+              onTap: () => onSelect(idx),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: isSelected ? palette.accentColor : Colors.transparent,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  options[idx],
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: isSelected ? Colors.white : palette.titleColor,
+                  ),
                 ),
               ),
-            ),
-          );
-        }),
+            );
+          }),
         ),
       ),
     );

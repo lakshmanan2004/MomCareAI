@@ -115,15 +115,15 @@ class DadMomHealthDataSource {
     lastUpdatedLabel: 'Updated today · 7:15 PM (Demo)',
     sharedMetrics: [
       DadSharedMetricPreview(
-        label: 'Blood Pressure (Demo)',
-        demoValue: '118/76',
-        isAvailable: true,
+        label: 'Blood Pressure',
+        demoValue: 'Unavailable',
+        isAvailable: false,
         icon: Icons.favorite_outline_rounded,
       ),
       DadSharedMetricPreview(
-        label: 'Weight (Demo)',
-        demoValue: '62.4 kg',
-        isAvailable: true,
+        label: 'Weight',
+        demoValue: 'Unavailable',
+        isAvailable: false,
         icon: Icons.monitor_weight_outlined,
       ),
       DadSharedMetricPreview(

@@ -4,6 +4,7 @@ import pytest
 
 from app.core.config import settings
 from app.repositories.ai_repository import AIRepository
+from app.repositories.user_repository import UserRepository
 from app.schemas.ai import AIChatRequest
 from app.services.ai_service import AIService
 from tests.test_ai_repository import _FakeFirestoreClient
@@ -118,6 +119,33 @@ def test_pregnancy_context_not_invented_when_missing(fake_db, monkeypatch):
     assert "Week 28" in captured["system_instruction"]
     assert "Third Trimester" in captured["system_instruction"]
     assert "Baby count: 1" in captured["system_instruction"]
+
+
+def test_verified_pregnancy_context_is_derived_from_profile_and_permission(monkeypatch):
+    monkeypatch.setattr(
+        UserRepository,
+        "get_user",
+        lambda uid: {"family_id": "family-1"},
+    )
+    monkeypatch.setattr(
+        "app.services.ai_service.PregnancyService.get_profile",
+        lambda family_id, user: {
+            "pregnancy_progress": {"pregnancy_week": 24},
+        },
+    )
+
+    assert AIService.get_verified_pregnancy_context("mom-1", "mom") == (
+        24,
+        {"trimester": "Second Trimester"},
+    )
+
+    def denied_profile(family_id, user):
+        raise HTTPException(status_code=403, detail="sharing disabled")
+
+    monkeypatch.setattr(
+        "app.services.ai_service.PregnancyService.get_profile", denied_profile
+    )
+    assert AIService.get_verified_pregnancy_context("dad-1", "dad") == (None, None)
 
 
 def test_cross_portal_conversation_rejected(fake_db, monkeypatch):

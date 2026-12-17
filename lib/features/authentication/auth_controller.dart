@@ -1,13 +1,14 @@
 import 'package:flutter/foundation.dart';
 
 import '../../app/localization/app_locale_controller.dart';
+import '../../core/security/account_session_cleanup.dart';
 import 'auth_models.dart';
 import 'auth_repository.dart';
 
 /// Application-wide authentication state controller.
 class AuthController extends ChangeNotifier {
   AuthController({AuthRepository? repository})
-      : _repository = repository ?? AuthRepository();
+    : _repository = repository ?? AuthRepository();
 
   static final AuthController instance = AuthController();
 
@@ -35,10 +36,16 @@ class AuthController extends ChangeNotifier {
     _isRestoring = true;
     notifyListeners();
     try {
-      _currentUser = await _repository.restoreSession();
+      final restoredUser = await _repository.restoreSession();
+      _currentUser = restoredUser;
+      // The controller may not know the previous UID after process restore,
+      // so invalidate account-bound caches before activating a restored user.
+      _clearAccountScopedData();
       if (_currentUser == null) return null;
       return resolveNextDestination(_currentUser!);
     } catch (_) {
+      _currentUser = null;
+      _clearAccountScopedData();
       return null;
     } finally {
       _isRestoring = false;
@@ -58,6 +65,7 @@ class AuthController extends ChangeNotifier {
       selectedRole: selectedRole,
       rememberMe: rememberMe,
     );
+    _clearAccountScopedData();
     _currentUser = user;
     notifyListeners();
     return resolveNextDestination(user, fallbackRole: selectedRole);
@@ -75,6 +83,7 @@ class AuthController extends ChangeNotifier {
       password: password,
       selectedRole: selectedRole,
     );
+    _clearAccountScopedData();
     _currentUser = user;
     notifyListeners();
     return resolveNextDestination(user, fallbackRole: selectedRole);
@@ -116,9 +125,17 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    await _repository.logout();
     _currentUser = null;
+    _clearAccountScopedData();
     notifyListeners();
+    // Clear the UI session and account-bound memory before attempting network
+    // revocation, which may be slow or unavailable. The repository clears the
+    // persisted token even when the best-effort server request fails.
+    await _repository.logout();
+  }
+
+  void _clearAccountScopedData() {
+    AccountSessionCleanup.clearAll();
   }
 
   AuthDestination resolveNextDestination(

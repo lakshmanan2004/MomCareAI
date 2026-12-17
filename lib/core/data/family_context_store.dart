@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../security/account_session_cleanup.dart';
+
 import '../network/authenticated_api_client.dart';
 import 'backend_models.dart';
 import 'backend_repositories.dart';
@@ -21,13 +23,19 @@ class FamilyContextStore extends ChangeNotifier {
     FamilyDataRepository? familyRepository,
     PregnancyDataRepository? pregnancyRepository,
     SharingDataRepository? sharingRepository,
-  })  : _userRepository = userRepository ?? BackendUserProfileDataRepository(),
-        _familyRepository = familyRepository ?? BackendFamilyDataRepository(),
-        _pregnancyRepository =
-            pregnancyRepository ?? BackendPregnancyDataRepository(),
-        _sharingRepository = sharingRepository ?? BackendSharingDataRepository();
+  }) : _userRepository = userRepository ?? BackendUserProfileDataRepository(),
+       _familyRepository = familyRepository ?? BackendFamilyDataRepository(),
+       _pregnancyRepository =
+           pregnancyRepository ?? BackendPregnancyDataRepository(),
+       _sharingRepository = sharingRepository ?? BackendSharingDataRepository();
 
-  static final FamilyContextStore shared = FamilyContextStore();
+  static final FamilyContextStore shared = _createShared();
+
+  static FamilyContextStore _createShared() {
+    final store = FamilyContextStore();
+    AccountSessionCleanup.register(store, store.reset);
+    return store;
+  }
 
   final UserProfileDataRepository _userRepository;
   final FamilyDataRepository _familyRepository;
@@ -43,6 +51,7 @@ class FamilyContextStore extends ChangeNotifier {
   SharingPermissionsModel? _sharingPermissions;
   bool _isPregnancySharedWithDad = true;
   Future<void>? _inFlightLoad;
+  int _accountGeneration = 0;
 
   bool get isLoading => _isLoading;
   bool get hasLoaded => _hasLoaded;
@@ -62,19 +71,21 @@ class FamilyContextStore extends ChangeNotifier {
     if (_hasLoaded && !forceRefresh) {
       return Future<void>.value();
     }
-    _inFlightLoad = _performLoad().whenComplete(() {
-      _inFlightLoad = null;
+    final requestGeneration = _accountGeneration;
+    _inFlightLoad = _performLoad(requestGeneration).whenComplete(() {
+      if (requestGeneration == _accountGeneration) _inFlightLoad = null;
     });
     return _inFlightLoad!;
   }
 
-  Future<void> _performLoad() async {
+  Future<void> _performLoad(int requestGeneration) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
       final profile = await _userRepository.fetchProfile();
+      if (requestGeneration != _accountGeneration) return;
       _userProfile = profile;
 
       final familyId = profile?.familyId;
@@ -87,13 +98,20 @@ class FamilyContextStore extends ChangeNotifier {
         return;
       }
 
-      _family = await _familyRepository.fetchFamily(familyId);
-      _sharingPermissions = await _sharingRepository.fetchSharing(familyId);
+      final family = await _familyRepository.fetchFamily(familyId);
+      if (requestGeneration != _accountGeneration) return;
+      _family = family;
+      final permissions = await _sharingRepository.fetchSharing(familyId);
+      if (requestGeneration != _accountGeneration) return;
+      _sharingPermissions = permissions;
 
       try {
-        _pregnancyProfile = await _pregnancyRepository.fetchPregnancy(familyId);
+        final pregnancy = await _pregnancyRepository.fetchPregnancy(familyId);
+        if (requestGeneration != _accountGeneration) return;
+        _pregnancyProfile = pregnancy;
         _isPregnancySharedWithDad = true;
       } on BackendApiException catch (e) {
+        if (requestGeneration != _accountGeneration) return;
         if (e.kind == BackendApiErrorKind.forbidden) {
           _pregnancyProfile = null;
           _isPregnancySharedWithDad = false;
@@ -104,12 +122,16 @@ class FamilyContextStore extends ChangeNotifier {
 
       _hasLoaded = true;
     } on BackendApiException catch (e) {
+      if (requestGeneration != _accountGeneration) return;
       _errorMessage = e.message;
     } catch (_) {
+      if (requestGeneration != _accountGeneration) return;
       _errorMessage = 'Unable to load profile data right now.';
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (requestGeneration == _accountGeneration) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -126,7 +148,10 @@ class FamilyContextStore extends ChangeNotifier {
     String familyId,
     PregnancyUpdateRequest request,
   ) async {
-    final updated = await _pregnancyRepository.updatePregnancy(familyId, request);
+    final updated = await _pregnancyRepository.updatePregnancy(
+      familyId,
+      request,
+    );
     _pregnancyProfile = updated;
     notifyListeners();
     return updated;
@@ -155,7 +180,8 @@ class FamilyContextStore extends ChangeNotifier {
       );
       _family = createdFamily;
       familyId = createdFamily.familyId;
-      profile = await _userRepository.fetchProfile() ??
+      profile =
+          await _userRepository.fetchProfile() ??
           profile?.copyWith(familyId: familyId);
       _userProfile = profile;
     }
@@ -182,13 +208,17 @@ class FamilyContextStore extends ChangeNotifier {
     String familyId,
     SharingPermissionsModel permissions,
   ) async {
-    final updated = await _sharingRepository.updateSharing(familyId, permissions);
+    final updated = await _sharingRepository.updateSharing(
+      familyId,
+      permissions,
+    );
     _sharingPermissions = updated;
     notifyListeners();
     return updated;
   }
 
   void reset() {
+    _accountGeneration++;
     _isLoading = false;
     _hasLoaded = false;
     _errorMessage = null;

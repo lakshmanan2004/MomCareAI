@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/security/account_session_cleanup.dart';
+
 enum MemoryCategory {
   pregnancyMilestone,
   babyMovement,
@@ -104,109 +106,113 @@ class ChecklistTaskItem {
 }
 
 List<ChecklistTaskItem> _defaultChecklistTasks() => const [
-      // Daily Wellness
-      ChecklistTaskItem(
-        id: 'chk_dw_1',
-        title: 'Drink water',
-        category: ChecklistCategory.dailyWellness,
-        isSampleData: true,
-      ),
-      ChecklistTaskItem(
-        id: 'chk_dw_2',
-        title: 'Follow planned meals',
-        category: ChecklistCategory.dailyWellness,
-        isSampleData: true,
-      ),
-      ChecklistTaskItem(
-        id: 'chk_dw_3',
-        title: 'Record daily mood',
-        category: ChecklistCategory.dailyWellness,
-        isSampleData: true,
-      ),
-      ChecklistTaskItem(
-        id: 'chk_dw_4',
-        title: 'Complete suitable physical activity',
-        category: ChecklistCategory.dailyWellness,
-        isSampleData: true,
-      ),
-      ChecklistTaskItem(
-        id: 'chk_dw_5',
-        title:
-            "Take prescribed supplements or medication according to the doctor's instructions",
-        category: ChecklistCategory.dailyWellness,
-        isSampleData: true,
-      ),
-      // Appointments
-      ChecklistTaskItem(
-        id: 'chk_ap_1',
-        title: 'Prepare for upcoming doctor visits',
-        category: ChecklistCategory.appointments,
-        isSampleData: true,
-      ),
-      ChecklistTaskItem(
-        id: 'chk_ap_2',
-        title: 'Keep medical records organized',
-        category: ChecklistCategory.appointments,
-        isSampleData: true,
-      ),
-      ChecklistTaskItem(
-        id: 'chk_ap_3',
-        title: 'Note questions for the doctor',
-        category: ChecklistCategory.appointments,
-        isSampleData: true,
-      ),
-      // Baby Preparation
-      ChecklistTaskItem(
-        id: 'chk_bp_1',
-        title: 'Prepare baby essentials',
-        category: ChecklistCategory.babyPreparation,
-        isSampleData: true,
-      ),
-      ChecklistTaskItem(
-        id: 'chk_bp_2',
-        title: 'Organize baby clothes',
-        category: ChecklistCategory.babyPreparation,
-        isSampleData: true,
-      ),
-      ChecklistTaskItem(
-        id: 'chk_bp_3',
-        title: 'Prepare hospital bag',
-        category: ChecklistCategory.babyPreparation,
-        isSampleData: true,
-      ),
-      ChecklistTaskItem(
-        id: 'chk_bp_4',
-        title: 'Review delivery preparation items',
-        category: ChecklistCategory.babyPreparation,
-        isSampleData: true,
-      ),
-      // Personal Preparation
-      ChecklistTaskItem(
-        id: 'chk_pp_1',
-        title: 'Maintain pregnancy journal',
-        category: ChecklistCategory.personalPreparation,
-        isSampleData: true,
-      ),
-      ChecklistTaskItem(
-        id: 'chk_pp_2',
-        title: 'Spend time relaxing',
-        category: ChecklistCategory.personalPreparation,
-        isSampleData: true,
-      ),
-      ChecklistTaskItem(
-        id: 'chk_pp_3',
-        title: 'Prepare questions for healthcare providers',
-        category: ChecklistCategory.personalPreparation,
-        isSampleData: true,
-      ),
-    ];
+  // Daily Wellness
+  ChecklistTaskItem(
+    id: 'chk_dw_1',
+    title: 'Drink water',
+    category: ChecklistCategory.dailyWellness,
+    isSampleData: true,
+  ),
+  ChecklistTaskItem(
+    id: 'chk_dw_2',
+    title: 'Follow planned meals',
+    category: ChecklistCategory.dailyWellness,
+    isSampleData: true,
+  ),
+  ChecklistTaskItem(
+    id: 'chk_dw_3',
+    title: 'Record daily mood',
+    category: ChecklistCategory.dailyWellness,
+    isSampleData: true,
+  ),
+  ChecklistTaskItem(
+    id: 'chk_dw_4',
+    title: 'Complete suitable physical activity',
+    category: ChecklistCategory.dailyWellness,
+    isSampleData: true,
+  ),
+  ChecklistTaskItem(
+    id: 'chk_dw_5',
+    title: "Take prescribed supplements or medication according to the doctor's instructions",
+    category: ChecklistCategory.dailyWellness,
+    isSampleData: true,
+  ),
+  // Appointments
+  ChecklistTaskItem(
+    id: 'chk_ap_1',
+    title: 'Prepare for upcoming doctor visits',
+    category: ChecklistCategory.appointments,
+    isSampleData: true,
+  ),
+  ChecklistTaskItem(
+    id: 'chk_ap_2',
+    title: 'Keep medical records organized',
+    category: ChecklistCategory.appointments,
+    isSampleData: true,
+  ),
+  ChecklistTaskItem(
+    id: 'chk_ap_3',
+    title: 'Note questions for the doctor',
+    category: ChecklistCategory.appointments,
+    isSampleData: true,
+  ),
+  // Baby Preparation
+  ChecklistTaskItem(
+    id: 'chk_bp_1',
+    title: 'Prepare baby essentials',
+    category: ChecklistCategory.babyPreparation,
+    isSampleData: true,
+  ),
+  ChecklistTaskItem(
+    id: 'chk_bp_2',
+    title: 'Organize baby clothes',
+    category: ChecklistCategory.babyPreparation,
+    isSampleData: true,
+  ),
+  ChecklistTaskItem(
+    id: 'chk_bp_3',
+    title: 'Prepare hospital bag',
+    category: ChecklistCategory.babyPreparation,
+    isSampleData: true,
+  ),
+  ChecklistTaskItem(
+    id: 'chk_bp_4',
+    title: 'Review delivery preparation items',
+    category: ChecklistCategory.babyPreparation,
+    isSampleData: true,
+  ),
+  // Personal Preparation
+  ChecklistTaskItem(
+    id: 'chk_pp_1',
+    title: 'Maintain pregnancy journal',
+    category: ChecklistCategory.personalPreparation,
+    isSampleData: true,
+  ),
+  ChecklistTaskItem(
+    id: 'chk_pp_2',
+    title: 'Spend time relaxing',
+    category: ChecklistCategory.personalPreparation,
+    isSampleData: true,
+  ),
+  ChecklistTaskItem(
+    id: 'chk_pp_3',
+    title: 'Prepare questions for healthcare providers',
+    category: ChecklistCategory.personalPreparation,
+    isSampleData: true,
+  ),
+];
 
 /// Session-local store for Pregnancy Memories and Pregnancy Checklist.
 class LocalMemoriesChecklistStore extends ChangeNotifier {
   LocalMemoriesChecklistStore() : _tasks = List.of(_defaultChecklistTasks());
 
-  static final LocalMemoriesChecklistStore instance =
-      LocalMemoriesChecklistStore();
+  static final LocalMemoriesChecklistStore instance = _createInstance();
+
+  static LocalMemoriesChecklistStore _createInstance() {
+    final store = LocalMemoriesChecklistStore();
+    AccountSessionCleanup.register(store, store.clearForAccountChange);
+    return store;
+  }
 
   final List<PregnancyMemoryItem> _memories = [];
   List<ChecklistTaskItem> _tasks;
@@ -247,10 +253,7 @@ class LocalMemoriesChecklistStore extends ChangeNotifier {
     }
   }
 
-  void addTask({
-    required String title,
-    required ChecklistCategory category,
-  }) {
+  void addTask({required String title, required ChecklistCategory category}) {
     _tasks.add(
       ChecklistTaskItem(
         id: 'chk_custom_${DateTime.now().microsecondsSinceEpoch}',
@@ -275,6 +278,10 @@ class LocalMemoriesChecklistStore extends ChangeNotifier {
   }
 
   void resetForTest() {
+    clearForAccountChange();
+  }
+
+  void clearForAccountChange() {
     _memories.clear();
     _tasks = List.of(_defaultChecklistTasks());
     notifyListeners();

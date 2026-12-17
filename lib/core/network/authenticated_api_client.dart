@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
 import '../../features/authentication/auth_models.dart';
 import '../../features/authentication/auth_repository.dart';
 import '../constants/app_config.dart';
@@ -42,6 +47,10 @@ class AuthenticatedApiClient {
   final HttpJsonClient _httpClient;
   final Future<String> Function({bool forceRefresh}) _tokenProvider;
   final String _baseUrl;
+
+  Future<String> getIdToken({bool forceRefresh = false}) {
+    return _tokenProvider(forceRefresh: forceRefresh);
+  }
 
   static Future<String> _defaultTokenProvider({bool forceRefresh = false}) {
     return AuthRepository().getValidIdToken(forceRefresh: forceRefresh);
@@ -92,6 +101,178 @@ class AuthenticatedApiClient {
       method: 'DELETE',
       uri: _uri(path),
     );
+  }
+
+  Future<Map<String, dynamic>> postMultipart({
+    required String path,
+    required String fieldName,
+    required String fileName,
+    required String contentType,
+    required Uint8List bytes,
+  }) async {
+    Future<Map<String, dynamic>> send(String token) async {
+      final boundary = 'MomCareBoundary${DateTime.now().microsecondsSinceEpoch}';
+      final body = BytesBuilder()
+        ..add(utf8.encode('--$boundary\r\n'))
+        ..add(utf8.encode(
+          'Content-Disposition: form-data; name="$fieldName"; '
+          'filename="${_safeFileName(fileName)}"\r\n'
+          'Content-Type: $contentType\r\n\r\n',
+        ))
+        ..add(bytes)
+        ..add(utf8.encode('\r\n--$boundary--\r\n'));
+
+      final client = HttpClient();
+      try {
+        final request = await client.postUrl(_uri(path)).timeout(
+              const Duration(seconds: 30),
+            );
+        request.headers.contentType = ContentType(
+          'multipart',
+          'form-data',
+          parameters: {'boundary': boundary},
+        );
+        request.headers.contentLength = body.length;
+        request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+        request.add(body.takeBytes());
+        final response = await request.close().timeout(
+              const Duration(seconds: 30),
+            );
+        final raw = await response.transform(utf8.decoder).join().timeout(
+              const Duration(seconds: 30),
+            );
+        final decoded = <String, dynamic>{};
+        if (raw.trim().isNotEmpty) {
+          final parsed = jsonDecode(raw);
+          if (parsed is Map<String, dynamic>) {
+            decoded.addAll(parsed);
+          } else {
+            decoded['detail'] = parsed.toString();
+          }
+        }
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          throw ApiException(
+            message: _extractErrorMessage(decoded, response.statusCode),
+            statusCode: response.statusCode,
+            code: _extractErrorCode(decoded),
+          );
+        }
+        return decoded;
+      } finally {
+        client.close(force: true);
+      }
+    }
+
+    return _withRefresh(send);
+  }
+
+  Future<Uint8List> getBytes(String path) async {
+    Future<Uint8List> send(String token) async {
+      final client = HttpClient();
+      try {
+        final request = await client.getUrl(_uri(path)).timeout(
+              const Duration(seconds: 30),
+            );
+        request.headers.set(HttpHeaders.acceptHeader, '*/*');
+        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+        final response = await request.close().timeout(
+              const Duration(seconds: 30),
+            );
+        final bytes = await response.fold<List<int>>(
+          <int>[],
+          (buffer, chunk) => buffer..addAll(chunk),
+        ).timeout(const Duration(seconds: 30));
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          Map<String, dynamic> decoded = const {};
+          try {
+            final parsed = jsonDecode(utf8.decode(bytes));
+            if (parsed is Map<String, dynamic>) decoded = parsed;
+          } catch (_) {}
+          throw ApiException(
+            message: _extractErrorMessage(decoded, response.statusCode),
+            statusCode: response.statusCode,
+            code: _extractErrorCode(decoded),
+          );
+        }
+        return Uint8List.fromList(bytes);
+      } finally {
+        client.close(force: true);
+      }
+    }
+
+    return _withRefresh(send);
+  }
+
+  Future<T> _withRefresh<T>(Future<T> Function(String token) send) async {
+    String token;
+    try {
+      token = await _tokenProvider(forceRefresh: false);
+    } on AuthException catch (e) {
+      throw _mapAuthException(e);
+    }
+    try {
+      return await send(token);
+    } on ApiException catch (e) {
+      if (e.statusCode != 401) throw _mapApiException(e);
+      try {
+        final refreshed = await _tokenProvider(forceRefresh: true);
+        return await send(refreshed);
+      } on AuthException catch (authErr) {
+        throw _mapAuthException(authErr);
+      } on ApiException catch (retryErr) {
+        throw _mapApiException(retryErr);
+      } on SocketException catch (retryErr) {
+        throw _mapTransportException(retryErr);
+      } on IOException catch (retryErr) {
+        throw _mapTransportException(retryErr);
+      } on TimeoutException catch (retryErr) {
+        throw _mapTransportException(retryErr);
+      } on FormatException catch (retryErr) {
+        throw _mapTransportException(retryErr);
+      }
+    } on SocketException catch (e) {
+      throw _mapTransportException(e);
+    } on IOException catch (e) {
+      throw _mapTransportException(e);
+    } on TimeoutException catch (e) {
+      throw _mapTransportException(e);
+    } on FormatException catch (e) {
+      throw _mapTransportException(e);
+    }
+  }
+
+  String _safeFileName(String value) =>
+      value.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+
+  String _extractErrorMessage(Map<String, dynamic> body, int statusCode) {
+    final detail = body['detail'];
+    if (detail is String && detail.trim().isNotEmpty) return detail;
+    if (detail is List) {
+      final messages = detail.map(_validationMessage).whereType<String>().toList();
+      if (messages.isNotEmpty) return messages.join('; ');
+    }
+    if (detail is Map<String, dynamic>) {
+      final nested = detail['message'] ?? detail['msg'];
+      if (nested is String && nested.trim().isNotEmpty) return nested;
+    }
+    final message = body['message'];
+    if (message is String && message.trim().isNotEmpty) return message;
+    return 'Request failed with status $statusCode.';
+  }
+
+  String? _validationMessage(dynamic item) {
+    if (item is String && item.trim().isNotEmpty) return item;
+    if (item is Map<String, dynamic>) {
+      final message = item['msg'] ?? item['message'];
+      if (message is String && message.trim().isNotEmpty) return message;
+    }
+    return null;
+  }
+
+  String? _extractErrorCode(Map<String, dynamic> body) {
+    final code = body['code'];
+    return code is String ? code : null;
   }
 
   Future<Map<String, dynamic>> _request({
@@ -201,5 +382,17 @@ class AuthenticatedApiClient {
           statusCode: e.statusCode,
         );
     }
+  }
+
+  BackendApiException _mapTransportException(Object error) {
+    final isTimeout = error is TimeoutException;
+    return BackendApiException(
+      kind: isTimeout
+          ? BackendApiErrorKind.timeout
+          : BackendApiErrorKind.network,
+      message: isTimeout
+          ? 'Request timed out. Please try again.'
+          : 'Unable to reach the server. Please check your connection.',
+    );
   }
 }

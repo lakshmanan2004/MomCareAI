@@ -1,6 +1,15 @@
 import 'package:flutter/foundation.dart';
 
-enum VitalKind { weight, bloodPressure, bloodSugar, heartRate }
+import '../../../core/security/account_session_cleanup.dart';
+
+enum VitalKind {
+  weight,
+  bloodPressure,
+  bloodSugar,
+  heartRate,
+  temperature,
+  other,
+}
 
 enum HealthRecordCategory {
   labReports,
@@ -171,12 +180,18 @@ class RecordAttachment {
     required this.fileType,
     this.localPath,
     this.bytes,
+    this.contentType,
+    this.sizeBytes,
+    this.storagePath,
   });
 
   final String fileName;
   final String fileType;
   final String? localPath;
   final Uint8List? bytes;
+  final String? contentType;
+  final int? sizeBytes;
+  final String? storagePath;
 
   bool get isImage {
     final upper = fileType.toUpperCase();
@@ -186,6 +201,8 @@ class RecordAttachment {
         upper == 'PNG' ||
         upper == 'WEBP';
   }
+
+  bool get isRemote => storagePath != null && storagePath!.isNotEmpty;
 }
 
 class MedicalRecordItem {
@@ -270,6 +287,7 @@ class VitalReadingEntry {
     required this.value,
     required this.unit,
     required this.recordedAt,
+    this.notes = '',
   });
 
   final String id;
@@ -277,12 +295,14 @@ class VitalReadingEntry {
   final String value;
   final String unit;
   final DateTime recordedAt;
+  final String notes;
 
   VitalReadingEntry copyWith({
     VitalKind? kind,
     String? value,
     String? unit,
     DateTime? recordedAt,
+    String? notes,
   }) {
     return VitalReadingEntry(
       id: id,
@@ -290,6 +310,7 @@ class VitalReadingEntry {
       value: value ?? this.value,
       unit: unit ?? this.unit,
       recordedAt: recordedAt ?? this.recordedAt,
+      notes: notes ?? this.notes,
     );
   }
 }
@@ -383,7 +404,13 @@ class DoctorQuestionItem {
 class LocalHealthTrackingStore extends ChangeNotifier {
   LocalHealthTrackingStore();
 
-  static final LocalHealthTrackingStore instance = LocalHealthTrackingStore();
+  static final LocalHealthTrackingStore instance = _createInstance();
+
+  static LocalHealthTrackingStore _createInstance() {
+    final store = LocalHealthTrackingStore();
+    AccountSessionCleanup.register(store, store.clearForAccountChange);
+    return store;
+  }
 
   final List<VitalReadingEntry> _vitalReadings = [];
   final List<MoodJournalEntry> _moodEntries = [];
@@ -395,6 +422,7 @@ class LocalHealthTrackingStore extends ChangeNotifier {
   final List<ExerciseSessionEntry> _exerciseSessions = [];
   final List<AppointmentItem> _appointments = [];
   final List<DoctorQuestionItem> _doctorQuestions = [];
+  int _accountGeneration = 0;
   int _waterTargetGlasses = 8;
   AppointmentReminderOption _defaultAppointmentReminder =
       AppointmentReminderOption.minutes30;
@@ -402,7 +430,9 @@ class LocalHealthTrackingStore extends ChangeNotifier {
   DateTime? _activeKickSessionStart;
   List<DateTime> _activeKickTimestamps = [];
 
-  List<VitalReadingEntry> get vitalReadings => List.unmodifiable(_vitalReadings);
+  List<VitalReadingEntry> get vitalReadings =>
+      List.unmodifiable(_vitalReadings);
+  int get accountGeneration => _accountGeneration;
   List<MoodJournalEntry> get moodEntries => List.unmodifiable(_moodEntries);
   List<KickSessionRecord> get kickSessions => List.unmodifiable(_kickSessions);
   List<MedicalRecordItem> get medicalRecords =>
@@ -424,14 +454,15 @@ class LocalHealthTrackingStore extends ChangeNotifier {
 
   AppointmentItem? get nearestUpcomingAppointment {
     final now = DateTime.now();
-    final upcoming = _appointments
-        .where(
-          (a) =>
-              a.status == AppointmentStatus.upcoming &&
-              !a.dateTime.isBefore(DateTime(now.year, now.month, now.day)),
-        )
-        .toList()
-      ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
+    final upcoming =
+        _appointments
+            .where(
+              (a) =>
+                  a.status == AppointmentStatus.upcoming &&
+                  !a.dateTime.isBefore(DateTime(now.year, now.month, now.day)),
+            )
+            .toList()
+          ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
     return upcoming.isEmpty ? null : upcoming.first;
   }
 
@@ -541,6 +572,20 @@ class LocalHealthTrackingStore extends ChangeNotifier {
 
   void deleteMedicalRecord(String id) {
     _medicalRecords.removeWhere((e) => e.id == id);
+    notifyListeners();
+  }
+
+  void replaceMedicalRecords(Iterable<MedicalRecordItem> records) {
+    _medicalRecords
+      ..clear()
+      ..addAll(records);
+    notifyListeners();
+  }
+
+  void replaceVitalReadings(Iterable<VitalReadingEntry> readings) {
+    _vitalReadings
+      ..clear()
+      ..addAll(readings);
     notifyListeners();
   }
 
@@ -708,6 +753,17 @@ class LocalHealthTrackingStore extends ChangeNotifier {
   }
 
   void clearAllForTest() {
+    clearForAccountChange();
+  }
+
+  /// Removes all in-memory health data before another account can use the app.
+  /// This is intentionally separate from backend persistence: the backend is
+  /// the source of truth and a failed reload must never expose this store's
+  /// previous user's data.
+  void clearForAccountChange() {
+    // Invalidate any health request that started under the previous account.
+    // A screen must compare its captured generation before applying a result.
+    _accountGeneration++;
     _vitalReadings.clear();
     _moodEntries.clear();
     _kickSessions.clear();

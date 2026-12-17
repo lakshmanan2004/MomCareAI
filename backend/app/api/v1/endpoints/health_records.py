@@ -43,7 +43,7 @@ async def list_health_records(
     end_date: date | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
     cursor: str | None = Query(default=None),
-    current_user: dict = Depends(require_role("mom")),
+    current_user: dict = Depends(require_role("mom", "dad")),
 ):
     result = HealthRecordService.list_records(
         current_user=current_user,
@@ -62,11 +62,14 @@ async def list_health_records(
 @router.get("/{record_id}")
 async def get_health_record(
     record_id: str,
-    current_user: dict = Depends(require_role("mom")),
+    current_user: dict = Depends(require_role("mom", "dad")),
 ):
+    record = HealthRecordService.get_readable_record(record_id, current_user)
+    if current_user.get("role") == "dad":
+        record = {**record, "owner_uid": None, "family_id": None}
     return {
         "success": True,
-        "record": HealthRecordService.get_record(record_id, current_user),
+        "record": record,
     }
 
 
@@ -120,7 +123,7 @@ async def upload_health_record_attachment(
 @router.get("/{record_id}/attachment")
 async def download_health_record_attachment(
     record_id: str,
-    current_user: dict = Depends(require_role("mom")),
+    current_user: dict = Depends(require_role("mom", "dad")),
 ):
     content, content_type, safe_name = HealthRecordService.download_attachment(
         record_id,

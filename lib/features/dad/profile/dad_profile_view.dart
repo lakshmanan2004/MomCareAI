@@ -173,10 +173,8 @@ class _DadProfileViewState extends State<DadProfileView> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _EditDadProfileSheet(
-        palette: palette,
-        initialState: _state,
-      ),
+      builder: (context) =>
+          _EditDadProfileSheet(palette: palette, initialState: _state),
     );
     if (updated != null && mounted) {
       if (_useBackendStore) {
@@ -192,9 +190,8 @@ class _DadProfileViewState extends State<DadProfileView> {
           _syncFromStore();
         } on BackendApiException catch (e) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(e.message)),
-          );
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(e.message)));
         }
       } else {
         _updateProfileState(updated);
@@ -227,8 +224,18 @@ class _DadProfileViewState extends State<DadProfileView> {
               _updateProfileState(next);
             }
           },
+          onSignOut: _signOut,
         ),
       ),
+    );
+  }
+
+  Future<void> _signOut() async {
+    await AuthController.instance.logout();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const PortalSelectionScreen()),
+      (route) => false,
     );
   }
 
@@ -440,8 +447,9 @@ class _DadProfileViewState extends State<DadProfileView> {
                         value: _state.completionProgress,
                         minHeight: 6,
                         backgroundColor: palette.trackColor,
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(palette.accentColor),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          palette.accentColor,
+                        ),
                       ),
                     ),
                   ],
@@ -592,8 +600,10 @@ class _DadProfileViewState extends State<DadProfileView> {
               DadGlassCard(
                 palette: palette,
                 borderRadius: 24,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 8,
+                ),
                 child: Column(
                   children: [
                     _ProfileShortcutRow(
@@ -603,7 +613,10 @@ class _DadProfileViewState extends State<DadProfileView> {
                       onTap: _openFamilySharing,
                     ),
                     Divider(
-                        height: 1, thickness: 0.7, color: palette.trackColor),
+                      height: 1,
+                      thickness: 0.7,
+                      color: palette.trackColor,
+                    ),
                     _ProfileShortcutRow(
                       palette: palette,
                       icon: Icons.settings_outlined,
@@ -611,7 +624,10 @@ class _DadProfileViewState extends State<DadProfileView> {
                       onTap: _openSettings,
                     ),
                     Divider(
-                        height: 1, thickness: 0.7, color: palette.trackColor),
+                      height: 1,
+                      thickness: 0.7,
+                      color: palette.trackColor,
+                    ),
                     _ProfileShortcutRow(
                       palette: palette,
                       icon: Icons.swap_horiz_rounded,
@@ -741,8 +757,9 @@ class _EditDadProfileSheetState extends State<_EditDadProfileSheet> {
   @override
   void initState() {
     super.initState();
-    _nameController =
-        TextEditingController(text: widget.initialState.displayName);
+    _nameController = TextEditingController(
+      text: widget.initialState.displayName,
+    );
     _emailController = TextEditingController(text: widget.initialState.email);
     _phoneController = TextEditingController(text: widget.initialState.phone);
     _cityController = TextEditingController(text: widget.initialState.city);

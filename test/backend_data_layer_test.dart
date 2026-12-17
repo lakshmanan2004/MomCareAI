@@ -1,9 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:momcareai/core/data/backend_models.dart';
 import 'package:momcareai/core/data/backend_repositories.dart';
 import 'package:momcareai/core/data/family_context_store.dart';
 import 'package:momcareai/core/network/api_client.dart';
 import 'package:momcareai/core/network/authenticated_api_client.dart';
+
+class _QueuedProfileRepository implements UserProfileDataRepository {
+  _QueuedProfileRepository(this.responses);
+
+  final List<Completer<UserProfileModel?>> responses;
+
+  @override
+  Future<UserProfileModel?> fetchProfile() => responses.removeAt(0).future;
+
+  @override
+  Future<UserProfileModel> createProfile(UserProfileCreateRequest request) {
+    throw UnimplementedError();
+  }
+
+  @override
+  Future<UserProfileModel> updateProfile(UserProfileUpdateRequest request) {
+    throw UnimplementedError();
+  }
+}
 
 class _RecordedHttpCall {
   _RecordedHttpCall({
@@ -46,42 +67,45 @@ class _FakeHttpClient implements HttpJsonClient {
 
 void main() {
   group('Backend models serialization & mapping', () {
-    test('UserProfileCreateRequest & UserProfileModel map snake_case cleanly', () {
-      final req = UserProfileCreateRequest(
-        displayName: '  Kavitha ',
-        role: 'mom',
-        dateOfBirth: DateTime(1996, 5, 14),
-        phoneNumber: '+91 9876543210',
-        preferredLanguage: 'ta',
-        city: 'Chennai',
-        contactName: 'Arun',
-        relationship: 'Husband',
-        contactPhone: '+91 9876500000',
-      );
-      final json = req.toJson();
-      expect(json['display_name'], 'Kavitha');
-      expect(json['date_of_birth'], '1996-05-14');
-      expect(json['preferred_language'], 'ta');
-      expect(json['city'], 'Chennai');
-      expect(json['contact_name'], 'Arun');
+    test(
+      'UserProfileCreateRequest & UserProfileModel map snake_case cleanly',
+      () {
+        final req = UserProfileCreateRequest(
+          displayName: '  Kavitha ',
+          role: 'mom',
+          dateOfBirth: DateTime(1996, 5, 14),
+          phoneNumber: '+91 9876543210',
+          preferredLanguage: 'ta',
+          city: 'Chennai',
+          contactName: 'Arun',
+          relationship: 'Husband',
+          contactPhone: '+91 9876500000',
+        );
+        final json = req.toJson();
+        expect(json['display_name'], 'Kavitha');
+        expect(json['date_of_birth'], '1996-05-14');
+        expect(json['preferred_language'], 'ta');
+        expect(json['city'], 'Chennai');
+        expect(json['contact_name'], 'Arun');
 
-      final model = UserProfileModel.fromJson({
-        'uid': 'mom-1',
-        'email': 'mom@example.com',
-        'display_name': 'Kavitha',
-        'role': 'mom',
-        'family_id': 'fam-1',
-        'date_of_birth': '1996-05-14',
-        'preferred_language': 'ta',
-        'city': 'Chennai',
-        'created_at': '2026-12-16T00:00:00Z',
-        'updated_at': '2026-12-16T00:00:00Z',
-      });
-      expect(model.uid, 'mom-1');
-      expect(model.familyId, 'fam-1');
-      expect(model.dateOfBirth, DateTime(1996, 5, 14));
-      expect(model.preferredLanguage, 'ta');
-    });
+        final model = UserProfileModel.fromJson({
+          'uid': 'mom-1',
+          'email': 'mom@example.com',
+          'display_name': 'Kavitha',
+          'role': 'mom',
+          'family_id': 'fam-1',
+          'date_of_birth': '1996-05-14',
+          'preferred_language': 'ta',
+          'city': 'Chennai',
+          'created_at': '2026-12-16T00:00:00Z',
+          'updated_at': '2026-12-16T00:00:00Z',
+        });
+        expect(model.uid, 'mom-1');
+        expect(model.familyId, 'fam-1');
+        expect(model.dateOfBirth, DateTime(1996, 5, 14));
+        expect(model.preferredLanguage, 'ta');
+      },
+    );
 
     test('PregnancyCreateRequest derives LMP from EDD and omits unsupported fields', () {
       final edd = DateTime(2027, 3, 1);
@@ -161,8 +185,7 @@ void main() {
       expect(httpClient.calls.length, 2);
     });
 
-    test('BackendPregnancyDataRepository preserves localExtras across create and fetch',
-        () async {
+    test('BackendPregnancyDataRepository preserves localExtras across create and fetch', () async {
       final httpClient = _FakeHttpClient();
       httpClient.handler = (call) async {
         return {
@@ -234,63 +257,67 @@ void main() {
       expect(store.errorMessage, isNull);
     });
 
-    test('handles Dad 403 Forbidden on pregnancy_profile sharing gracefully',
-        () async {
-      final httpClient = _FakeHttpClient();
-      httpClient.handler = (call) async {
-        if (call.uri.path.endsWith('/users/profile')) {
-          return {
-            'uid': 'dad-1',
-            'display_name': 'Arun',
-            'role': 'dad',
-            'family_id': 'fam-1',
-            'created_at': '2026-12-16T00:00:00Z',
-            'updated_at': '2026-12-16T00:00:00Z',
-          };
-        }
-        if (call.uri.path.endsWith('/families/fam-1')) {
-          return {
-            'family_id': 'fam-1',
-            'mom_uid': 'mom-1',
-            'dad_uid': 'dad-1',
-            'status': 'active',
-            'created_at': '2026-12-16T00:00:00Z',
-          };
-        }
-        if (call.uri.path.endsWith('/families/fam-1/sharing')) {
-          return {
-            'success': true,
-            'permissions': {'pregnancy_profile': false},
-          };
-        }
-        if (call.uri.path.endsWith('/families/fam-1/pregnancy')) {
-          throw const ApiException(
-            message: 'Mom has not allowed pregnancy profile sharing.',
-            statusCode: 403,
-          );
-        }
-        return {};
-      };
+    test(
+      'handles Dad 403 Forbidden on pregnancy_profile sharing gracefully',
+      () async {
+        final httpClient = _FakeHttpClient();
+        httpClient.handler = (call) async {
+          if (call.uri.path.endsWith('/users/profile')) {
+            return {
+              'uid': 'dad-1',
+              'display_name': 'Arun',
+              'role': 'dad',
+              'family_id': 'fam-1',
+              'created_at': '2026-12-16T00:00:00Z',
+              'updated_at': '2026-12-16T00:00:00Z',
+            };
+          }
+          if (call.uri.path.endsWith('/families/fam-1')) {
+            return {
+              'family_id': 'fam-1',
+              'mom_uid': 'mom-1',
+              'dad_uid': 'dad-1',
+              'status': 'active',
+              'created_at': '2026-12-16T00:00:00Z',
+            };
+          }
+          if (call.uri.path.endsWith('/families/fam-1/sharing')) {
+            return {
+              'success': true,
+              'permissions': {'pregnancy_profile': false},
+            };
+          }
+          if (call.uri.path.endsWith('/families/fam-1/pregnancy')) {
+            throw const ApiException(
+              message: 'Mom has not allowed pregnancy profile sharing.',
+              statusCode: 403,
+            );
+          }
+          return {};
+        };
 
-      final client = AuthenticatedApiClient(
-        httpClient: httpClient,
-        baseUrl: 'http://10.0.2.2:8000/api/v1',
-        tokenProvider: ({bool forceRefresh = false}) async => 'dad-token',
-      );
-      final store = FamilyContextStore(
-        userRepository: BackendUserProfileDataRepository(apiClient: client),
-        familyRepository: BackendFamilyDataRepository(apiClient: client),
-        pregnancyRepository: BackendPregnancyDataRepository(apiClient: client),
-        sharingRepository: BackendSharingDataRepository(apiClient: client),
-      );
+        final client = AuthenticatedApiClient(
+          httpClient: httpClient,
+          baseUrl: 'http://10.0.2.2:8000/api/v1',
+          tokenProvider: ({bool forceRefresh = false}) async => 'dad-token',
+        );
+        final store = FamilyContextStore(
+          userRepository: BackendUserProfileDataRepository(apiClient: client),
+          familyRepository: BackendFamilyDataRepository(apiClient: client),
+          pregnancyRepository: BackendPregnancyDataRepository(
+            apiClient: client,
+          ),
+          sharingRepository: BackendSharingDataRepository(apiClient: client),
+        );
 
-      await store.loadAll();
+        await store.loadAll();
 
-      expect(store.hasLoaded, isTrue);
-      expect(store.errorMessage, isNull);
-      expect(store.isPregnancySharedWithDad, isFalse);
-      expect(store.pregnancyProfile, isNull);
-    });
+        expect(store.hasLoaded, isTrue);
+        expect(store.errorMessage, isNull);
+        expect(store.isPregnancySharedWithDad, isFalse);
+        expect(store.pregnancyProfile, isNull);
+      },
+    );
 
     test('deduplicates concurrent loadAll calls', () async {
       final httpClient = _FakeHttpClient();
@@ -320,5 +347,50 @@ void main() {
       await Future.wait([store.loadAll(), store.loadAll()]);
       expect(httpClient.calls.length, 1);
     });
+
+    test(
+      'late profile load cannot repopulate family context after account reset',
+      () async {
+        final momAResponse = Completer<UserProfileModel?>();
+        final momBResponse = Completer<UserProfileModel?>();
+        final store = FamilyContextStore(
+          userRepository: _QueuedProfileRepository([
+            momAResponse,
+            momBResponse,
+          ]),
+          familyRepository: InMemoryFamilyDataRepository(),
+          pregnancyRepository: InMemoryPregnancyDataRepository(),
+          sharingRepository: InMemorySharingDataRepository(),
+        );
+        final momARequest = store.loadAll();
+
+        store.reset();
+        final momBRequest = store.loadAll();
+        momBResponse.complete(
+          UserProfileModel(
+            uid: 'mom-b',
+            displayName: 'Mom B',
+            role: 'mom',
+            createdAt: DateTime.utc(2026, 12, 17),
+            updatedAt: DateTime.utc(2026, 12, 17),
+          ),
+        );
+        await momBRequest;
+        momAResponse.complete(
+          UserProfileModel(
+            uid: 'mom-a',
+            displayName: 'Mom A',
+            role: 'mom',
+            createdAt: DateTime.utc(2026, 12, 16),
+            updatedAt: DateTime.utc(2026, 12, 16),
+          ),
+        );
+        await momARequest;
+
+        expect(store.userProfile?.uid, 'mom-b');
+        expect(store.userProfile?.displayName, 'Mom B');
+        expect(store.hasLoaded, isTrue);
+      },
+    );
   });
 }

@@ -166,7 +166,7 @@ class HealthRecordUpdate(BaseModel):
 
 class HealthRecordResponse(BaseModel):
     record_id: str
-    owner_uid: str
+    owner_uid: str | None = None
     family_id: str | None = None
     title: str
     category: HealthRecordCategory

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Persisted authentication session metadata (never stores plaintext passwords).
 class PersistedAuthSession {
@@ -109,8 +110,7 @@ class PersistedAuthSession {
 
 /// Abstract token storage contract.
 ///
-/// Can be backed by hardware-backed secure storage (`flutter_secure_storage`)
-/// in production Android builds without modifying callers.
+/// Uses the platform's secure storage for persisted sessions.
 abstract class TokenStorage {
   Future<PersistedAuthSession?> readSession();
   Future<void> saveSession(PersistedAuthSession session);
@@ -135,15 +135,20 @@ class InMemoryTokenStorage implements TokenStorage {
   }
 }
 
-/// Local session storage that persists only when `rememberMe` is enabled.
-///
-/// Stores session tokens (never plaintext passwords) in an app-scoped local
-/// file, with an in-memory fallback on web or restricted filesystems.
+/// Persists remembered sessions in platform secure storage. Non-remembered
+/// sessions are shared across repository instances in this process only.
 class LocalAuthTokenStorage implements TokenStorage {
-  LocalAuthTokenStorage({this.fileName = 'momcare_auth_session.json'});
+  LocalAuthTokenStorage({
+    this.fileName = 'momcare_auth_session.json',
+    FlutterSecureStorage? secureStorage,
+  }) : _secureStorage = secureStorage ?? const FlutterSecureStorage();
 
   final String fileName;
-  PersistedAuthSession? _memorySession;
+  final FlutterSecureStorage _secureStorage;
+  static const _secureStorageKey = 'momcare_auth_session';
+  static PersistedAuthSession? _processSession;
+
+  bool get _isFlutterTest => Platform.environment['FLUTTER_TEST'] == 'true';
 
   File _sessionFile() {
     return File(
@@ -153,13 +158,17 @@ class LocalAuthTokenStorage implements TokenStorage {
 
   @override
   Future<PersistedAuthSession?> readSession() async {
-    if (_memorySession != null) return _memorySession;
-    if (kIsWeb) return null;
+    final inProcess = _processSession;
+    if (inProcess != null) return inProcess;
 
     try {
-      final file = _sessionFile();
-      if (!file.existsSync()) return null;
-      final content = file.readAsStringSync();
+      final content = _isFlutterTest
+          ? _readLegacySessionFile()
+          : await _readSecureSessionWithLegacyMigration();
+      // A login/logout may have changed identity while secure storage was
+      // being read. Never replace a newer in-process session with stale data.
+      final current = _processSession;
+      if (current != null) return current;
       if (content.trim().isEmpty) return null;
       final decoded = jsonDecode(content);
       if (decoded is! Map<String, dynamic>) return null;
@@ -167,41 +176,90 @@ class LocalAuthTokenStorage implements TokenStorage {
       if (!session.rememberMe || session.idToken.isEmpty) {
         return null;
       }
-      _memorySession = session;
+      _processSession = session;
       return session;
     } catch (_) {
       return null;
     }
   }
 
+  Future<String> _readSecureSessionWithLegacyMigration() async {
+    final secureContent = await _secureStorage.read(key: _secureStorageKey);
+    if (secureContent != null && secureContent.trim().isNotEmpty) {
+      return secureContent;
+    }
+
+    // Migrate a remembered session from older app builds which kept JSON in
+    // the system temp directory. The legacy file is removed after secure save.
+    final legacyContent = _readLegacySessionFile();
+    if (legacyContent.trim().isEmpty) return '';
+    final decoded = jsonDecode(legacyContent);
+    if (decoded is! Map<String, dynamic>) return '';
+    final legacySession = PersistedAuthSession.fromJson(decoded);
+    if (!legacySession.rememberMe || legacySession.idToken.isEmpty) return '';
+
+    await _secureStorage.write(
+      key: _secureStorageKey,
+      value: jsonEncode(legacySession.toJson()),
+    );
+    _deleteLegacySessionFile();
+    return jsonEncode(legacySession.toJson());
+  }
+
+  String _readLegacySessionFile() {
+    if (kIsWeb) return '';
+    final file = _sessionFile();
+    return file.existsSync() ? file.readAsStringSync() : '';
+  }
+
+  void _deleteLegacySessionFile() {
+    if (kIsWeb) return;
+    final file = _sessionFile();
+    if (file.existsSync()) file.deleteSync();
+  }
+
   @override
   Future<void> saveSession(PersistedAuthSession session) async {
-    _memorySession = session;
-    if (kIsWeb) return;
+    _processSession = session;
 
     try {
-      final file = _sessionFile();
-      if (!session.rememberMe) {
-        if (file.existsSync()) {
-          file.deleteSync();
+      if (_isFlutterTest) {
+        if (!session.rememberMe) {
+          _deleteLegacySessionFile();
+          return;
         }
+        _sessionFile().writeAsStringSync(
+          jsonEncode(session.toJson()),
+          flush: true,
+        );
         return;
       }
-      file.writeAsStringSync(jsonEncode(session.toJson()), flush: true);
+      if (!session.rememberMe) {
+        await _secureStorage.delete(key: _secureStorageKey);
+        _deleteLegacySessionFile();
+        return;
+      }
+      await _secureStorage.write(
+        key: _secureStorageKey,
+        value: jsonEncode(session.toJson()),
+      );
+      _deleteLegacySessionFile();
     } catch (_) {
-      // In-memory session remains active for current launch.
+      // Keep the session available for this launch, but never fall back to
+      // writing authentication tokens as plaintext in production.
     }
   }
 
   @override
   Future<void> clearSession() async {
-    _memorySession = null;
-    if (kIsWeb) return;
+    _processSession = null;
 
     try {
-      final file = _sessionFile();
-      if (file.existsSync()) {
-        file.deleteSync();
+      if (_isFlutterTest) {
+        _deleteLegacySessionFile();
+      } else {
+        await _secureStorage.delete(key: _secureStorageKey);
+        _deleteLegacySessionFile();
       }
     } catch (_) {
       // Ignore cleanup errors.

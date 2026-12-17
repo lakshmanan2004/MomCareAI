@@ -57,10 +57,16 @@ async def chat_with_assistant(
     current_user: dict = Depends(require_role("mom", "dad")),
 ):
     _enforce_rate_limit(current_user["uid"])
+    pregnancy_week, pregnancy_context = AIService.get_verified_pregnancy_context(
+        current_user["uid"], current_user["role"]
+    )
+    # Do not let a client-supplied week masquerade as verified profile data.
+    trusted_request = request.model_copy(update={"pregnancy_week": pregnancy_week})
     return AIService.send_message(
         uid=current_user["uid"],
         portal_role=current_user["role"],
-        request=request,
+        request=trusted_request,
+        pregnancy_context=pregnancy_context,
     )
 
 

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
@@ -9,6 +11,8 @@ import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
 import '../profile/mom_profile_models.dart';
 import 'health_tracking_store.dart';
+import 'backend_health_models.dart';
+import 'health_repositories.dart';
 
 /// Complete Pregnancy Tracker screen with Pregnancy Overview, Health Vitals
 /// (Weight, Blood Pressure, Blood Sugar, Heart Rate), and Progress History.
@@ -18,11 +22,13 @@ class PregnancyTrackerScreen extends StatefulWidget {
     this.store,
     this.pregnancyInfo,
     this.familyContextStore,
+    this.vitalsRepository,
   });
 
   final LocalHealthTrackingStore? store;
   final MomPregnancyInfo? pregnancyInfo;
   final FamilyContextStore? familyContextStore;
+  final VitalsRepository? vitalsRepository;
 
   @override
   State<PregnancyTrackerScreen> createState() => _PregnancyTrackerScreenState();
@@ -40,19 +46,40 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
   FamilyContextStore get _familyStore =>
       widget.familyContextStore ?? FamilyContextStore.shared;
 
+  VitalsRepository get _vitalsRepository =>
+      widget.vitalsRepository ?? BackendVitalsRepository();
+
+  List<VitalReadingEntry>? _backendReadings;
+  String? _vitalsError;
+  int _observedAccountGeneration = 0;
+  String? _observedUid;
+
+  bool get _shouldUseVitalsBackend =>
+      widget.vitalsRepository != null ||
+      Platform.environment['FLUTTER_TEST'] != 'true';
+
   @override
   void initState() {
     super.initState();
+    _observedAccountGeneration = _store.accountGeneration;
+    _observedUid = AuthController.instance.currentUser?.uid;
+    _store.addListener(_onHealthStoreChanged);
+    AuthController.instance.addListener(_onAuthChanged);
     if (_useBackendStore) {
       _familyStore.addListener(_onFamilyStoreChanged);
       if (!_familyStore.hasLoaded && !_familyStore.isLoading) {
         _familyStore.loadAll();
       }
     }
+    if (_shouldUseVitalsBackend) {
+      _loadVitals();
+    }
   }
 
   @override
   void dispose() {
+    _store.removeListener(_onHealthStoreChanged);
+    AuthController.instance.removeListener(_onAuthChanged);
     if (_useBackendStore) {
       _familyStore.removeListener(_onFamilyStoreChanged);
     }
@@ -61,6 +88,57 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
 
   void _onFamilyStoreChanged() {
     if (mounted) setState(() {});
+  }
+
+  void _onHealthStoreChanged() {
+    final generation = _store.accountGeneration;
+    if (!mounted) return;
+    if (generation == _observedAccountGeneration) {
+      if (_shouldUseVitalsBackend) {
+        setState(() => _backendReadings = _store.vitalReadings);
+      }
+      return;
+    }
+    _observedAccountGeneration = generation;
+    setState(() {
+      _backendReadings = const [];
+      _vitalsError = null;
+    });
+  }
+
+  void _onAuthChanged() {
+    final uid = AuthController.instance.currentUser?.uid;
+    if (uid == _observedUid || !mounted) return;
+    _observedUid = uid;
+    if (uid == null) {
+      setState(() {
+        _backendReadings = const [];
+        _vitalsError = null;
+      });
+      return;
+    }
+    if (_shouldUseVitalsBackend) _loadVitals();
+    if (_useBackendStore) _familyStore.loadAll(forceRefresh: true);
+  }
+
+  Future<void> _loadVitals() async {
+    final requestGeneration = _store.accountGeneration;
+    try {
+      final readings = await _vitalsRepository.fetchVitals();
+      if (!mounted || requestGeneration != _store.accountGeneration) return;
+      _store.replaceVitalReadings(readings);
+      setState(() {
+        _backendReadings = readings;
+        _vitalsError = null;
+      });
+    } catch (error) {
+      if (!mounted || requestGeneration != _store.accountGeneration) return;
+      _store.replaceVitalReadings(const []);
+      setState(() {
+        _backendReadings = const [];
+        _vitalsError = error.toString();
+      });
+    }
   }
 
   Future<void> _editDueDate(PregnancyProfileModel profile) async {
@@ -85,6 +163,8 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
       VitalKind.bloodPressure => isTamil ? 'இரத்த அழுத்தம்' : 'Blood Pressure',
       VitalKind.bloodSugar => isTamil ? 'இரத்த சர்க்கரை' : 'Blood Sugar',
       VitalKind.heartRate => isTamil ? 'இதயத் துடிப்பு' : 'Heart Rate',
+      VitalKind.temperature => isTamil ? 'உடல் வெப்பநிலை' : 'Temperature',
+      VitalKind.other => isTamil ? 'மற்ற அளவீடு' : 'Other',
     };
   }
 
@@ -94,6 +174,8 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
       VitalKind.bloodPressure => 'mmHg',
       VitalKind.bloodSugar => 'mg/dL',
       VitalKind.heartRate => 'bpm',
+      VitalKind.temperature => '°F',
+      VitalKind.other => '',
     };
   }
 
@@ -103,6 +185,8 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
       VitalKind.bloodPressure => Icons.favorite_border_rounded,
       VitalKind.bloodSugar => Icons.water_drop_outlined,
       VitalKind.heartRate => Icons.monitor_heart_outlined,
+      VitalKind.temperature => Icons.thermostat_outlined,
+      VitalKind.other => Icons.health_and_safety_outlined,
     };
   }
 
@@ -132,10 +216,67 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
     );
 
     if (saved == null) return;
-    if (existing != null) {
-      _store.updateVitalReading(saved);
-    } else {
-      _store.addVitalReading(saved);
+    try {
+      final persisted = _shouldUseVitalsBackend
+          ? existing == null
+              ? await _vitalsRepository.createVital(
+                  VitalPayload(
+                    kind: saved.kind,
+                    value: saved.value,
+                    unit: saved.unit,
+                    recordedAt: saved.recordedAt,
+                  ),
+                )
+              : await _vitalsRepository.updateVital(
+                  saved.id,
+                  VitalPayload(
+                    kind: saved.kind,
+                    value: saved.value,
+                    unit: saved.unit,
+                    recordedAt: saved.recordedAt,
+                  ),
+                )
+          : saved;
+      if (existing != null) {
+        _store.updateVitalReading(persisted);
+      } else {
+        _store.addVitalReading(persisted);
+      }
+      if (_backendReadings != null) {
+        final next = [..._backendReadings!];
+        final index = next.indexWhere((entry) => entry.id == persisted.id);
+        if (index == -1) {
+          next.insert(0, persisted);
+        } else {
+          next[index] = persisted;
+        }
+        setState(() => _backendReadings = next);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to save vital reading: $error')),
+      );
+    }
+  }
+
+  Future<void> _deleteVital(VitalReadingEntry entry) async {
+    try {
+      if (_shouldUseVitalsBackend) {
+        await _vitalsRepository.deleteVital(entry.id);
+      }
+      _store.deleteVitalReading(entry.id);
+      if (_backendReadings != null) {
+        setState(() {
+          _backendReadings =
+              _backendReadings!.where((item) => item.id != entry.id).toList();
+        });
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to delete vital reading: $error')),
+      );
     }
   }
 
@@ -190,7 +331,9 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
           child: AnimatedBuilder(
             animation: _store,
             builder: (context, _) {
-              final readings = _store.vitalReadings;
+              final readings = _shouldUseVitalsBackend
+                  ? (_backendReadings ?? const <VitalReadingEntry>[])
+                  : _store.vitalReadings;
               return SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
                 child: Center(
@@ -200,6 +343,26 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _buildOverviewCard(palette, l10n),
+                        if (_vitalsError != null && _shouldUseVitalsBackend) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Unable to sync vital readings. Session data is still available.',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: palette.subtitleColor,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _loadVitals,
+                                child: const Text('Retry'),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 22),
                         Text(
                           l10n.healthVitalsLabel,
@@ -357,8 +520,7 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
                                             size: 18,
                                             color: Color(0xFFD9385A),
                                           ),
-                                          onPressed: () => _store
-                                              .deleteVitalReading(entry.id),
+                                          onPressed: () => _deleteVital(entry),
                                         ),
                                       ],
                                     ),

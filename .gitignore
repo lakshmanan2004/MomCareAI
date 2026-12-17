@@ -59,6 +59,7 @@ __pycache__/
 *.pyo
 .venv/
 venv/
+backend/.venv_broken/
 .pytest_cache/
 
 # Flutter / Dart
@@ -76,6 +77,7 @@ build/
 # Firebase credentials
 *service-account*.json
 firebase-credentials.json
+firebase.local.json
 
 # Logs
 *.log

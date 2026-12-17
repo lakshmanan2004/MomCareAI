@@ -98,6 +98,7 @@ async def get_current_user(
         "email_verified": decoded_token.get(
             "email_verified", False
         ),
+        "auth_time": decoded_token.get("auth_time"),
     }
 
 def require_role(*allowed_roles: str):
@@ -126,6 +127,7 @@ def require_role(*allowed_roles: str):
         return {
             **current_user,
             "role": user_role,
+            "family_id": user_profile.get("family_id"),
         }
 
     return role_checker

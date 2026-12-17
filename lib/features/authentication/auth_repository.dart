@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../core/security/token_storage.dart';
 import 'auth_models.dart';
 import 'backend_auth_api.dart';
@@ -10,9 +12,9 @@ class AuthRepository {
     FirebaseAuthGateway? firebaseGateway,
     BackendAuthApi? backendApi,
     TokenStorage? tokenStorage,
-  })  : _firebaseGateway = firebaseGateway ?? FirebaseRestAuthGateway(),
-        _backendApi = backendApi ?? FastApiBackendAuthApi(),
-        _tokenStorage = tokenStorage ?? LocalAuthTokenStorage();
+  }) : _firebaseGateway = firebaseGateway ?? FirebaseRestAuthGateway(),
+       _backendApi = backendApi ?? FastApiBackendAuthApi(),
+       _tokenStorage = tokenStorage ?? LocalAuthTokenStorage();
 
   final FirebaseAuthGateway _firebaseGateway;
   final BackendAuthApi _backendApi;
@@ -36,7 +38,8 @@ class AuthRepository {
             );
 
       final profile = await _backendApi.getUserProfile(idToken: tokens.idToken);
-      final role = profile?.role ??
+      final role =
+          profile?.role ??
           (saved.role != null ? AuthPortalRoleX.fromApi(saved.role) : null);
 
       final updatedSession = saved.copyWith(
@@ -47,7 +50,8 @@ class AuthRepository {
         expiresAtEpochMs: tokens.expiresAtEpochMs,
         emailVerified: tokens.emailVerified,
         role: role?.apiValue,
-        displayName: profile?.displayName ?? tokens.displayName ?? saved.displayName,
+        displayName:
+            profile?.displayName ?? tokens.displayName ?? saved.displayName,
         profileCompleted: profile != null || saved.profileCompleted,
       );
       await _tokenStorage.saveSession(updatedSession);
@@ -105,7 +109,8 @@ class AuthRepository {
       role: resolvedRole.apiValue,
       displayName: profile?.displayName ?? tokens.displayName,
       profileCompleted: profile != null,
-      pregnancySetupCompleted: profile != null && resolvedRole == AuthPortalRole.dad,
+      pregnancySetupCompleted:
+          profile != null && resolvedRole == AuthPortalRole.dad,
     );
     await _tokenStorage.saveSession(session);
 
@@ -161,7 +166,8 @@ class AuthRepository {
       final sendResult = await _backendApi.sendVerificationEmail(
         idToken: tokens.idToken,
       );
-      if (!sendResult.emailVerified && sendResult.deliveryMethod == 'dev_link') {
+      if (!sendResult.emailVerified &&
+          sendResult.deliveryMethod == 'dev_link') {
         await _firebaseGateway.sendEmailVerification(idToken: tokens.idToken);
       }
     } on AuthException {
@@ -290,7 +296,8 @@ class AuthRepository {
     }
 
     final existing = await _backendApi.getUserProfile(idToken: session.idToken);
-    final profile = existing ??
+    final profile =
+        existing ??
         await _backendApi.createUserProfile(
           idToken: session.idToken,
           displayName: displayName,
@@ -337,42 +344,72 @@ class AuthRepository {
   }
 
   Future<String> getValidIdToken({bool forceRefresh = false}) async {
-    var session = await _requireActiveSession();
-    if ((forceRefresh || session.isExpired) && session.refreshToken.isNotEmpty) {
+    final session = await _requireActiveSession();
+    if ((forceRefresh || session.isExpired) &&
+        session.refreshToken.isNotEmpty) {
       final refreshed = await _firebaseGateway.refreshIdToken(
         refreshToken: session.refreshToken,
       );
-      session = session.copyWith(
+      final activeSession = await _tokenStorage.readSession();
+      if (activeSession == null ||
+          activeSession.uid != session.uid ||
+          activeSession.refreshToken != session.refreshToken) {
+        throw const AuthException(
+          message: 'The active account changed. Please retry your request.',
+          code: 'SESSION_CHANGED',
+          isExpiredSession: true,
+        );
+      }
+      final refreshedSession = session.copyWith(
         idToken: refreshed.idToken,
         refreshToken: refreshed.refreshToken,
         expiresAtEpochMs: refreshed.expiresAtEpochMs,
         emailVerified: refreshed.emailVerified,
       );
-      await _tokenStorage.saveSession(session);
+      await _tokenStorage.saveSession(refreshedSession);
+      return refreshedSession.idToken;
     }
     return session.idToken;
   }
 
   Future<void> logout() async {
+    PersistedAuthSession? session;
     try {
-      final session = await _tokenStorage.readSession();
-      if (session != null && session.idToken.isNotEmpty) {
-        var activeToken = session.idToken;
-        if (session.isExpired && session.refreshToken.isNotEmpty) {
+      session = await _tokenStorage.readSession();
+    } catch (_) {}
+
+    try {
+      await _firebaseGateway.signOut();
+    } catch (_) {}
+    try {
+      await _tokenStorage.clearSession();
+    } catch (_) {}
+
+    // Keep the UI logout local-first. Firebase refresh-token revocation is a
+    // best-effort request and must not leave Mom's private screens visible
+    // while a slow or unavailable API is being contacted.
+    if (session != null && session.idToken.isNotEmpty) {
+      unawaited(_revokeBackendSession(session));
+    }
+  }
+
+  Future<void> _revokeBackendSession(PersistedAuthSession session) async {
+    try {
+      var idToken = session.idToken;
+      if (session.isExpired && session.refreshToken.isNotEmpty) {
+        try {
           final refreshed = await _firebaseGateway.refreshIdToken(
             refreshToken: session.refreshToken,
           );
-          activeToken = refreshed.idToken;
+          idToken = refreshed.idToken;
+        } catch (_) {
+          // Try revocation with the last stored token as a best effort.
         }
-        await _backendApi.logout(idToken: activeToken);
       }
+      await _backendApi.logout(idToken: idToken);
     } catch (_) {
-      // Never block local sign-out if network or token revocation fails.
-    } finally {
-      try {
-        await _firebaseGateway.signOut();
-      } catch (_) {}
-      await _tokenStorage.clearSession();
+      // Local sign-out has already completed; retrying remote revocation must
+      // never restore a local session or keep private UI open.
     }
   }
 
