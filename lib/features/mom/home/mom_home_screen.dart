@@ -504,8 +504,13 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                                     constraints.maxWidth,
                                   ),
                                 ),
-                                const _KeepAliveTabPage(
-                                  child: BabyDevelopmentView(),
+                                _KeepAliveTabPage(
+                                  child: BabyDevelopmentView(
+                                    // Authenticated dashboards are the source
+                                    // of truth; retain the preview default
+                                    // only when no live pregnancy is loaded.
+                                    initialWeek: _data?.overview.currentWeek ?? 24,
+                                  ),
                                 ),
                                 _KeepAliveTabPage(
                                   child: MomHealthView(

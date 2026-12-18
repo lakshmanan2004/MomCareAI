@@ -4,6 +4,28 @@ Last updated: 2026-12-18
 
 ## Current continuation verification (2026-12-18)
 
+## Wellness food guidance improvement (2026-12-18)
+
+- Authenticated wellness summaries now show broad educational food ideas (vegetables, beans/lentils, and fruit) with a clear care-team disclaimer instead of an empty card. No condition-specific or personalized medical claims were introduced.
+- Verification: Flutter analysis clean; nutrition/health regression tests passed (10 tests); diff check passed.
+
+## Pregnancy comparison consistency correction (2026-12-18)
+
+- Live inspection found Week 12 displayed “lime” on the Mom dashboard but “plum” in Baby Development. The shared pregnancy comparison mapping now uses the Baby Development Week 12 reference (“plum”) in both places.
+- Verification: Flutter analysis clean; pregnancy/dashboard/Baby Development tests passed (20 tests); diff check passed.
+
+## Live Baby Development synchronization correction (2026-12-18)
+
+- Live emulator inspection exposed a real defect: authenticated Mom dashboard showed Week 12, while `BabyDevelopmentView` defaulted to hardcoded Week 24.
+- Fixed the Mom portal to pass the authenticated dashboard week into Baby Development and refresh the selected educational week when the live pregnancy context changes. Preview-only screens retain their explicit sample week.
+- Flutter analysis passed; focused Baby Development/Mom dashboard/pregnancy tests passed (10 tests); debug APK built successfully. A fresh emulator install requires the local ignored Firebase dart-defines for login; no account data was changed during this check.
+
+## Live emulator synchronization check (2026-12-18)
+
+- The installed Mom app was launched on the Android emulator and its live dashboard displayed Week 12, 6 days and 190 days remaining.
+- The authenticated Firestore record for the tested Mom account currently contains LMP 2026-09-19 and EDD 2027-06-26; backend pregnancy calculation independently returned Week 12, day 6, and 190 remaining days. The live dashboard and backend are synchronized for this record.
+- Earlier observations of EDD 2027-06-16 were stale account data from before the current record update; no date was modified during this check.
+
 ## Pregnancy date selection clarity (2026-12-18)
 
 - Pregnancy setup date cards now show the selected date directly inside the LMP or EDD card, reducing ambiguity about which date was picked. Existing validation and date-picker behavior are unchanged.

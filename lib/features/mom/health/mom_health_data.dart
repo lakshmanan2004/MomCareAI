@@ -210,12 +210,31 @@ class MomHealthDataSource {
         MoodOption(id: 'anxious', emoji: '😟', label: 'Anxious'),
         MoodOption(id: 'low', emoji: '😢', label: 'Low'),
       ],
-      // Do not promote the unauthenticated preview's curated food claims into
-      // an authenticated medical summary. Personalized nutrition requires
-      // clinician-reviewed data and is intentionally represented as empty.
-      nutritionHighlights: const [],
+      // Keep these as broad educational ideas, not personalized medical
+      // advice. Condition-specific recommendations belong in the AI
+      // assistant with clinician guidance.
+      nutritionHighlights: [
+        NutritionHighlightItem(
+          code: 'V',
+          name: 'Vegetables',
+          benefit: 'Fibre & variety',
+          badgeColor: Color(0xFF1F9D63),
+        ),
+        NutritionHighlightItem(
+          code: 'P',
+          name: 'Beans & lentils',
+          benefit: 'Plant protein',
+          badgeColor: Color(0xFF8C6B3F),
+        ),
+        NutritionHighlightItem(
+          code: 'F',
+          name: 'Fruit',
+          benefit: 'Fibre & hydration',
+          badgeColor: Color(0xFFE47A4C),
+        ),
+      ],
       alsoTryFoods:
-          'General food ideas are educational only. Follow your maternity care team\'s guidance.',
+          'Try a varied plate with vegetables, beans or lentils, whole grains, fruit, and water. General ideas only—follow your maternity care team\'s guidance.',
       avoidFoods: const [],
       isSampleData: false,
       vitalReadings: readings,

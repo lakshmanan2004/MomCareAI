@@ -51,6 +51,22 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant BabyDevelopmentView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialWeek == oldWidget.initialWeek ||
+        widget.initialWeek == _selectedWeek) {
+      return;
+    }
+    final nextWeek = widget.initialWeek.clamp(
+      BabyDevelopmentDataSource.minWeek,
+      BabyDevelopmentDataSource.maxWeek,
+    );
+    if (nextWeek != _selectedWeek) {
+      _loadWeek(nextWeek);
+    }
+  }
+
   void _scrollToSelectedWeek({bool animate = true}) {
     if (!_weekScrollController.hasClients) return;
     final position = _weekScrollController.position;

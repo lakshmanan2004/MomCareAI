@@ -79,7 +79,9 @@ class PregnancyCalculations {
   static String _babySizeForWeek(int week) {
     if (week <= 4) return 'About the size of a poppy seed';
     if (week <= 8) return 'About the size of a raspberry';
-    if (week <= 12) return 'About the size of a lime';
+    // Keep the dashboard comparison aligned with the Baby Development
+    // educational reference table for the same gestational week.
+    if (week <= 12) return 'About the size of a plum';
     if (week <= 16) return 'About the size of an avocado';
     if (week <= 20) return 'About the size of a banana';
     if (week <= 24) return 'About the size of an ear of corn';
