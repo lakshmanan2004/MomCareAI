@@ -7,6 +7,7 @@ from app.schemas.pregnancy import PregnancyProfileResponse
 from app.services.family_tasks import list_tasks
 from app.services.notifications import notifications
 from app.services.appointment_service import AppointmentService
+from app.services.reminder_service import ReminderService
 from app.services.pregnancy_service import PregnancyService
 
 
@@ -29,8 +30,11 @@ def dashboard(user, offset):
         vitals = [{k: row.get(k) for k in ("vital_type", "numeric_value", "systolic", "diastolic", "unit", "recorded_at")}
                   for row in VitalsRepository.list_vitals(user["uid"], limit=3)["vitals"]]
     tasks = list_tasks(user)
+    reminders = [{"id": a["id"], "remind_at": a["remind_at"]} for a in upcoming if a.get("remind_at")]
+    if user["role"] == "mom":
+        reminders.extend(ReminderService.list_for(user["uid"]))
     return {"tasks": tasks, **notifications(user, tasks, appointments), "success": True, "role": user["role"], "uid": user["uid"],
             "pregnancy": pregnancy, "appointments": appointments,
             "next_appointment": upcoming[0] if upcoming else None,
-            "reminders": [{"id": a["id"], "remind_at": a["remind_at"]} for a in upcoming if a.get("remind_at")],
+            "reminders": reminders,
             "latest_vitals": vitals}

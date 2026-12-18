@@ -40,7 +40,21 @@ class BackendMomProfileRepository implements MomProfileRepository {
     if (model.familyId?.isNotEmpty == true) {
       final store = familyContextStore ?? FamilyContextStore.shared;
       await store.loadAll(forceRefresh: true);
-      final pregnancy = store.pregnancyProfile;
+      var pregnancy = store.pregnancyProfile;
+      // A dashboard refresh can legitimately return without the pregnancy
+      // payload during a transient auth/network failure. Read the durable
+      // family record directly so the profile sheet never turns a persisted
+      // LMP into a misleading "Not set" value.
+      if (pregnancy == null) {
+        try {
+          pregnancy = await BackendPregnancyDataRepository(
+            apiClient: _apiClient,
+          ).fetchPregnancy(model.familyId!);
+        } catch (_) {
+          // Preserve the existing empty state when the authoritative record
+          // is genuinely unavailable; do not fabricate dates locally.
+        }
+      }
       if (pregnancy != null && pregnancy.familyId == model.familyId) {
         mapped = mapped.copyWith(pregnancyInfo: MomPregnancyInfo(
           lmpDate: pregnancy.lastMenstrualPeriod, dueDate: pregnancy.expectedDueDate,

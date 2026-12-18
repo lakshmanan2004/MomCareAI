@@ -263,6 +263,15 @@ class AuthService:
                 detail="Failed to revoke authentication session.",
             )
 
+        # A logged-out device must not continue receiving family notifications.
+        # Token cleanup is best-effort so an unavailable Firestore does not turn
+        # a successful Firebase session revocation into a misleading failure.
+        try:
+            from app.repositories.device_token_repository import DeviceTokenRepository
+            DeviceTokenRepository.revoke_all(uid)
+        except Exception:
+            pass
+
         return {
             "success": True,
             "message": "Logged out successfully.",

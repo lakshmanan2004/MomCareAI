@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/language_controller.dart';
 import '../../mom/ai_assistant/mom_markdown_text.dart';
-import '../home/dad_dashboard_data.dart';
 import '../home/dad_dashboard_palette.dart';
 import '../home/widgets/dad_glass_card.dart';
 import 'dad_assistant_models.dart';
@@ -198,8 +197,9 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
     final lang = AppLanguageController.language.value;
     final ctx = DadAssistantContext(
       pregnancyWeek: widget.pregnancyWeek,
-      expectedDeliveryDate: widget.expectedDeliveryDate ??
-          DadDashboardDataSource.sample.expectedDueDateLabel,
+      // Do not fill an authenticated context with preview/sample dates. The
+      // backend derives the authorized date from the family pregnancy profile.
+      expectedDeliveryDate: widget.expectedDeliveryDate,
       language: lang,
       dadDisplayName: widget.dadDisplayName,
     );

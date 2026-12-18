@@ -44,6 +44,8 @@ class FamilyContextStore extends ChangeNotifier {
   List<Map<String, dynamic>> get tasks => _tasks;
   List<Map<String, dynamic>> _notifications = const [];
   List<Map<String, dynamic>> get notifications => _notifications;
+  List<Map<String, dynamic>> _reminders = const [];
+  List<Map<String, dynamic>> get reminders => _reminders;
   Map<String, dynamic> _preferences = const {};
   Map<String, dynamic> get notificationPreferences => _preferences;
   AppointmentItem? _sharedVisit;
@@ -68,6 +70,8 @@ class FamilyContextStore extends ChangeNotifier {
     }
     _tasks = (data['tasks'] as List).cast<Map<String, dynamic>>();
     _notifications = (data['notifications'] as List)
+        .cast<Map<String, dynamic>>();
+    _reminders = (data['reminders'] as List? ?? const [])
         .cast<Map<String, dynamic>>();
     _preferences = data['preferences'] as Map<String, dynamic>;
     final mom = profile.role == 'mom';
@@ -160,6 +164,7 @@ class FamilyContextStore extends ChangeNotifier {
     _sharedVisit = null;
     _tasks = const [];
     _notifications = const [];
+    _reminders = const [];
     _preferences = const {};
     _recentVitals = const [];
     _isLoading = true;
@@ -346,6 +351,7 @@ class FamilyContextStore extends ChangeNotifier {
     _sharedVisit = null;
     _tasks = const [];
     _notifications = const [];
+    _reminders = const [];
     _preferences = const {};
     _recentVitals = const [];
     _isLoading = false;

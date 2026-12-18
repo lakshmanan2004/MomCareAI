@@ -175,7 +175,6 @@ class MomHealthDataSource {
     VitalsRepository repository,
   ) async {
     final readings = await repository.fetchVitals();
-    final curated = await loadHealthSummary();
     const definitions = <({String id, String title, String unit, VitalKind kind})>[
       (id: 'weight', title: 'Weight', unit: 'kg', kind: VitalKind.weight),
       (id: 'bp', title: 'Blood pressure', unit: '', kind: VitalKind.bloodPressure),
@@ -211,9 +210,13 @@ class MomHealthDataSource {
         MoodOption(id: 'anxious', emoji: '😟', label: 'Anxious'),
         MoodOption(id: 'low', emoji: '😢', label: 'Low'),
       ],
-      nutritionHighlights: curated.nutritionHighlights,
-      alsoTryFoods: curated.alsoTryFoods,
-      avoidFoods: curated.avoidFoods,
+      // Do not promote the unauthenticated preview's curated food claims into
+      // an authenticated medical summary. Personalized nutrition requires
+      // clinician-reviewed data and is intentionally represented as empty.
+      nutritionHighlights: const [],
+      alsoTryFoods:
+          'General food ideas are educational only. Follow your maternity care team\'s guidance.',
+      avoidFoods: const [],
       isSampleData: false,
       vitalReadings: readings,
     );

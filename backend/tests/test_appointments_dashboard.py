@@ -10,6 +10,7 @@ from app.repositories.pregnancy_repository import PregnancyRepository
 from app.repositories.sharing_repository import SharingRepository
 from app.repositories.user_repository import UserRepository
 from app.repositories.vitals_repository import VitalsRepository
+from app.repositories.reminder_repository import ReminderRepository
 
 
 @pytest.fixture
@@ -26,6 +27,7 @@ def setup(monkeypatch):
     permissions = {"appointments": False}
     monkeypatch.setattr(SharingRepository, "get_permissions", lambda fid: permissions)
     monkeypatch.setattr(PregnancyRepository, "get_profile", lambda fid: None)
+    monkeypatch.setattr(ReminderRepository, "all", lambda uid: [])
     monkeypatch.setattr(VitalsRepository, "list_vitals", lambda uid, limit: {"vitals": []})
     records = {}
     monkeypatch.setattr(AppointmentRepository, "all",

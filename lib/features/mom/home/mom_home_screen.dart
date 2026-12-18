@@ -1,4 +1,6 @@
 import '../notifications/family_activity_screen.dart';
+
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -46,10 +48,7 @@ import 'widgets/mom_portal_header.dart';
 /// Main Mom Portal Dashboard with Liquid Glass UI, floating bottom navigation,
 /// interactive wellness tracking, and live Light/Dark mode switching.
 class MomHomeScreen extends StatefulWidget {
-  const MomHomeScreen({
-    super.key,
-    this.familyContextStore,
-  });
+  const MomHomeScreen({super.key, this.familyContextStore});
 
   final FamilyContextStore? familyContextStore;
 
@@ -57,14 +56,15 @@ class MomHomeScreen extends StatefulWidget {
   State<MomHomeScreen> createState() => _MomHomeScreenState();
 }
 
-class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserver {
+class _MomHomeScreenState extends State<MomHomeScreen>
+    with WidgetsBindingObserver {
   List<LiquidGlassNavItem> _localizedNavItems(AppLocalizations l10n) => [
-        LiquidGlassNavItem(label: l10n.navHome, icon: Icons.home_rounded),
-        LiquidGlassNavItem(label: l10n.navBaby, icon: Icons.crib_rounded),
-        LiquidGlassNavItem(label: l10n.navHealth, icon: Icons.favorite_rounded),
-        LiquidGlassNavItem(label: l10n.navAi, icon: Icons.auto_awesome_rounded),
-        LiquidGlassNavItem(label: l10n.navProfile, icon: Icons.person_rounded),
-      ];
+    LiquidGlassNavItem(label: l10n.navHome, icon: Icons.home_rounded),
+    LiquidGlassNavItem(label: l10n.navBaby, icon: Icons.crib_rounded),
+    LiquidGlassNavItem(label: l10n.navHealth, icon: Icons.favorite_rounded),
+    LiquidGlassNavItem(label: l10n.navAi, icon: Icons.auto_awesome_rounded),
+    LiquidGlassNavItem(label: l10n.navProfile, icon: Icons.person_rounded),
+  ];
 
   late final PageController _pageController;
   final ValueNotifier<MomHealthTab> _healthTabNotifier =
@@ -79,7 +79,8 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
   late List<MomWellnessChecklistItem> _checklist;
 
   bool get _useBackendStore =>
-      widget.familyContextStore != null || AuthController.instance.isAuthenticated;
+      widget.familyContextStore != null ||
+      AuthController.instance.isAuthenticated;
 
   FamilyContextStore get _familyStore =>
       widget.familyContextStore ?? FamilyContextStore.shared;
@@ -93,6 +94,10 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
     _checklist = const [];
     if (_useBackendStore) {
       _familyStore.addListener(_onFamilyStoreChanged);
+      LocalHealthTrackingStore.instance.addListener(_onBackendWellnessChanged);
+      LocalMemoriesChecklistStore.instance.addListener(
+        _onBackendWellnessChanged,
+      );
     }
     _loadDashboard();
   }
@@ -109,6 +114,12 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
     WidgetsBinding.instance.removeObserver(this);
     if (_useBackendStore) {
       _familyStore.removeListener(_onFamilyStoreChanged);
+      LocalHealthTrackingStore.instance.removeListener(
+        _onBackendWellnessChanged,
+      );
+      LocalMemoriesChecklistStore.instance.removeListener(
+        _onBackendWellnessChanged,
+      );
     }
     _healthTabNotifier.dispose();
     _pageController.removeListener(_onPageScroll);
@@ -119,6 +130,34 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
   void _onFamilyStoreChanged() {
     if (!mounted || !_useBackendStore) return;
     _applyFamilyStoreState();
+  }
+
+  void _onBackendWellnessChanged() {
+    if (!mounted || !_useBackendStore || _data == null) return;
+    final health = LocalHealthTrackingStore.instance;
+    final checklist = LocalMemoriesChecklistStore.instance.tasks
+        .where((item) => item.category == ChecklistCategory.dailyWellness)
+        .map(
+          (item) => MomWellnessChecklistItem(
+            id: item.id,
+            title: item.title,
+            isDone: item.isCompleted,
+          ),
+        )
+        .toList(growable: false);
+    setState(() {
+      _waterGlasses = health.todayWaterTotalGlasses;
+      _checklist = checklist;
+      _data = MomDashboardData(
+        overview: _data!.overview,
+        quickFeatures: _data!.quickFeatures,
+        dailyTip: _data!.dailyTip,
+        waterGlasses: _waterGlasses,
+        waterGoal: health.waterTargetGlasses,
+        checklist: checklist,
+        isSampleData: false,
+      );
+    });
   }
 
   void _applyFamilyStoreState() {
@@ -159,10 +198,21 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
         ),
         quickFeatures: MomDashboardDataSource.defaultQuickFeatures,
         dailyTip: '',
-        waterGlasses: 0,
-        waterGoal: 8,
-        checklist: const [],
+        waterGlasses: LocalHealthTrackingStore.instance.todayWaterTotalGlasses,
+        waterGoal: LocalHealthTrackingStore.instance.waterTargetGlasses,
+        checklist: LocalMemoriesChecklistStore.instance.tasks
+            .where((item) => item.category == ChecklistCategory.dailyWellness)
+            .map(
+              (item) => MomWellnessChecklistItem(
+                id: item.id,
+                title: item.title,
+                isDone: item.isCompleted,
+              ),
+            )
+            .toList(growable: false),
       );
+      _waterGlasses = _data!.waterGlasses;
+      _checklist = List<MomWellnessChecklistItem>.from(_data!.checklist);
       _status = MomDashboardLoadStatus.ready;
     });
   }
@@ -178,8 +228,10 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
   }
 
   Future<void> _selectDestination(int index) async {
-    if (index == 0 && _useBackendStore) _familyStore.loadAll(forceRefresh: true);
     if (index == _selectedTabIndex) return;
+    if (index == 0 && _useBackendStore) {
+      unawaited(_familyStore.loadAll(forceRefresh: true));
+    }
     setState(() {
       _selectedTabIndex = index;
       _isProgrammaticPageChange = true;
@@ -279,32 +331,38 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
     }
     if (feature.id == 'mood_tracker') {
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const MoodTrackerScreen(),
-        ),
+        MaterialPageRoute<void>(builder: (_) => const MoodTrackerScreen()),
       );
       return;
     }
     if (feature.id == 'kick_counter') {
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const KickCounterScreen(),
-        ),
+        MaterialPageRoute<void>(builder: (_) => const KickCounterScreen()),
       );
       return;
     }
     if (feature.id == 'pregnancy_tracker') {
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const PregnancyTrackerScreen(),
-        ),
+        MaterialPageRoute<void>(builder: (_) => const PregnancyTrackerScreen()),
       );
       return;
     }
     if (feature.id == 'health_records') {
       Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const HealthRecordsScreen()),
+      );
+      return;
+    }
+    if (feature.id == 'baby_development') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const BabyDevelopmentView()),
+      );
+      return;
+    }
+    if (feature.id == 'nutrition_diet') {
+      Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => const HealthRecordsScreen(),
+          builder: (_) => const NutritionDashboardScreen(),
         ),
       );
       return;
@@ -329,11 +387,31 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
   }
 
   void _openNotificationsCenter() {
+    if (AuthController.instance.isAuthenticated) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const FamilyActivityScreen(page: ActivityPage.inbox),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => const NotificationsCenterScreen(),
       ),
     );
+  }
+
+  Future<void> _openFamilyTasks() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => const FamilyActivityScreen(page: ActivityPage.tasks),
+      ),
+    );
+    if (mounted && _useBackendStore) {
+      await _familyStore.loadAll(forceRefresh: true);
+    }
   }
 
   @override
@@ -364,115 +442,120 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: overlayStyle,
         child: Scaffold(
-        backgroundColor: palette.scaffoldBackground,
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final shortestSide = math.min(
-              constraints.maxWidth,
-              constraints.maxHeight,
-            );
+          backgroundColor: palette.scaffoldBackground,
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final shortestSide = math.min(
+                constraints.maxWidth,
+                constraints.maxHeight,
+              );
 
-            return SizedBox.expand(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    stops: const [0.0, 0.48, 1.0],
-                    colors: palette.backgroundGradient,
-                  ),
-                ),
-                child: Stack(
-                  children: [
-                    _buildAmbientBackground(palette, shortestSide),
-                    Column(
-                      children: [
-                        AnimatedBuilder(
-                          animation: LocalNotificationsStore.instance,
-                          builder: (context, _) {
-                            return MomPortalHeader(
-                              palette: palette,
-                              unreadNotificationCount:
-                                  _useBackendStore ? _familyStore.notifications.where((n) => n['read'] != true).length
-                                      : LocalNotificationsStore.instance.unreadCount,
-                              onNotificationsTap: _openNotificationsCenter,
-                              onProfileTap: () => _selectDestination(4),
-                              onThemeToggleTap: () =>
-                                  AppThemeController.toggleBrightness(
-                                brightness,
-                              ),
-                            );
-                          },
-                        ),
-                        Expanded(
-                          child: PageView(
-                            controller: _pageController,
-                            physics: const BouncingScrollPhysics(),
-                            onPageChanged: (index) {
-                              if (!_isProgrammaticPageChange) {
-                                setState(() {
-                                  _selectedTabIndex = index;
-                                });
-                              }
-                            },
-                            children: [
-                              _KeepAliveTabPage(
-                                child: _buildHomeTab(
-                                  palette,
-                                  constraints.maxWidth,
-                                ),
-                              ),
-                              const _KeepAliveTabPage(
-                                child: BabyDevelopmentView(),
-                              ),
-                              _KeepAliveTabPage(
-                                child: MomHealthView(
-                                  tabNotifier: _healthTabNotifier,
-                                ),
-                              ),
-                              _KeepAliveTabPage(
-                                child: MomAssistantView(
-                                  pregnancyContext: _buildMomPregnancyContext(),
-                                ),
-                              ),
-                              const _KeepAliveTabPage(
-                                child: MomProfileView(),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+              return SizedBox.expand(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      stops: const [0.0, 0.48, 1.0],
+                      colors: palette.backgroundGradient,
                     ),
-                    Positioned(
-                      left: 16,
-                      right: 16,
-                      bottom: 0,
-                      child: SafeArea(
-                        top: false,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: ValueListenableBuilder<Locale>(
-                            valueListenable: AppLocaleController.locale,
-                            builder: (context, locale, _) {
-                              final l10n = AppLocalizations(locale);
-                              return LiquidGlassBottomNavBar(
-                                items: _localizedNavItems(l10n),
-                                selectedIndex: _selectedTabIndex,
-                                externalPageProgress: _pageProgress,
-                                onDestinationSelected: _selectDestination,
+                  ),
+                  child: Stack(
+                    children: [
+                      _buildAmbientBackground(palette, shortestSide),
+                      Column(
+                        children: [
+                          AnimatedBuilder(
+                            animation: LocalNotificationsStore.instance,
+                            builder: (context, _) {
+                              return MomPortalHeader(
+                                palette: palette,
+                                unreadNotificationCount: _useBackendStore
+                                    ? _familyStore.notifications
+                                          .where((n) => n['read'] != true)
+                                          .length
+                                    : LocalNotificationsStore
+                                          .instance
+                                          .unreadCount,
+                                onNotificationsTap: _openNotificationsCenter,
+                                onProfileTap: () => _selectDestination(4),
+                                onThemeToggleTap: () =>
+                                    AppThemeController.toggleBrightness(
+                                      brightness,
+                                    ),
                               );
                             },
                           ),
+                          Expanded(
+                            child: PageView(
+                              controller: _pageController,
+                              physics: const BouncingScrollPhysics(),
+                              onPageChanged: (index) {
+                                if (!_isProgrammaticPageChange) {
+                                  setState(() {
+                                    _selectedTabIndex = index;
+                                  });
+                                }
+                              },
+                              children: [
+                                _KeepAliveTabPage(
+                                  child: _buildHomeTab(
+                                    palette,
+                                    constraints.maxWidth,
+                                  ),
+                                ),
+                                const _KeepAliveTabPage(
+                                  child: BabyDevelopmentView(),
+                                ),
+                                _KeepAliveTabPage(
+                                  child: MomHealthView(
+                                    tabNotifier: _healthTabNotifier,
+                                  ),
+                                ),
+                                _KeepAliveTabPage(
+                                  child: MomAssistantView(
+                                    pregnancyContext:
+                                        _buildMomPregnancyContext(),
+                                  ),
+                                ),
+                                const _KeepAliveTabPage(
+                                  child: MomProfileView(),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: 0,
+                        child: SafeArea(
+                          top: false,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: ValueListenableBuilder<Locale>(
+                              valueListenable: AppLocaleController.locale,
+                              builder: (context, locale, _) {
+                                final l10n = AppLocalizations(locale);
+                                return LiquidGlassBottomNavBar(
+                                  items: _localizedNavItems(l10n),
+                                  selectedIndex: _selectedTabIndex,
+                                  externalPageProgress: _pageProgress,
+                                  onDestinationSelected: _selectDestination,
+                                );
+                              },
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
-      ),
       ),
     );
   }
@@ -551,26 +634,69 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
                   ],
                 ),
               ),
-              if (AuthController.instance.isAuthenticated && _familyStore.family?.dadUid != null)
-                ListTile(title: Text(AppLocalizations.of(context).isTamil ? 'குடும்பப் பணிகள்' : 'Family tasks'),
-                  subtitle: _familyStore.tasks.isEmpty ? null : Text('${_familyStore.tasks.where((t) => t['completed'] == true).length}/${_familyStore.tasks.length}'),
-                  leading: const Icon(Icons.checklist), onTap: () => Navigator.push(context,MaterialPageRoute<void>(
-                    builder: (_) => const FamilyActivityScreen(page: ActivityPage.tasks)))),
+              if (AuthController.instance.isAuthenticated &&
+                  _familyStore.family?.dadUid != null)
+                Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                    title: Text(
+                      AppLocalizations.of(context).isTamil
+                          ? 'குடும்பப் பணிகள்'
+                          : 'Family tasks',
+                    ),
+                    subtitle: _familyStore.tasks.isEmpty
+                        ? null
+                        : Text(
+                            '${_familyStore.tasks.where((t) => t['completed'] == true).length}/${_familyStore.tasks.length}',
+                          ),
+                    leading: const Icon(Icons.checklist),
+                    onTap: _openFamilyTasks,
+                  ),
+                ),
               if (_useBackendStore && _familyStore.recentVitals.isNotEmpty)
                 _latestReading(palette, _familyStore.recentVitals.first),
-              if (_useBackendStore && (_data == null || _familyStore.userProfile?.actualDeliveryDate != null))
-                TextButton.icon(icon: const Icon(Icons.event), onPressed: () => Navigator.push(context,
-                  MaterialPageRoute<void>(builder: (_) => const AppointmentsDashboardScreen())),
-                  label: Text(AppLocalizations.of(context).isTamil ? 'சந்திப்புகள்' : 'Appointments')),
+              if (_useBackendStore && _familyStore.reminders.isNotEmpty)
+                Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                    leading: const Icon(Icons.notifications_active_outlined),
+                    title: const Text('Personal reminders'),
+                    subtitle: Text('${_familyStore.reminders.length} upcoming'),
+                    onTap: () {
+                      _healthTabNotifier.value = MomHealthTab.reminders;
+                      _selectDestination(2);
+                    },
+                  ),
+                ),
+              if (_useBackendStore &&
+                  (_data == null ||
+                      _familyStore.userProfile?.actualDeliveryDate != null))
+                TextButton.icon(
+                  icon: const Icon(Icons.event),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const AppointmentsDashboardScreen(),
+                    ),
+                  ),
+                  label: Text(
+                    AppLocalizations.of(context).isTamil
+                        ? 'சந்திப்புகள்'
+                        : 'Appointments',
+                  ),
+                ),
               if (_status == MomDashboardLoadStatus.loading)
                 _buildLoadingState(palette)
               else if (_status == MomDashboardLoadStatus.error)
                 _buildErrorState(palette)
-              else if (_useBackendStore && _familyStore.userProfile?.actualDeliveryDate != null)
+              else if (_useBackendStore &&
+                  _familyStore.userProfile?.actualDeliveryDate != null)
                 ElevatedButton.icon(
                   icon: const Icon(Icons.child_care_rounded),
                   onPressed: _openPostpartum,
-                  label: Text(AppLocalizations.of(context).postpartumDashboardTitle),
+                  label: Text(
+                    AppLocalizations.of(context).postpartumDashboardTitle,
+                  ),
                 )
               else if (_status == MomDashboardLoadStatus.empty || _data == null)
                 _buildEmptyState(palette)
@@ -580,7 +706,8 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
                   animation: LocalHealthTrackingStore.instance,
                   builder: (context, _) {
                     final nextAppt = LocalHealthTrackingStore
-                        .instance.nearestUpcomingAppointment;
+                        .instance
+                        .nearestUpcomingAppointment;
                     if (nextAppt == null) {
                       return const SizedBox.shrink();
                     }
@@ -627,9 +754,12 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
                                     ),
                                   ),
                                   Text(
-                                    nextAppt.reminderAt?.isBefore(DateTime.now()) == true
-                                      ? '${AppLocalizations.of(context).isTamil ? "நினைவூட்டல்" : "Reminder"} · ${nextAppt.doctorName}'
-                                      : '${nextAppt.doctorName} · ${nextAppt.hospitalName}',
+                                    nextAppt.reminderAt?.isBefore(
+                                              DateTime.now(),
+                                            ) ==
+                                            true
+                                        ? '${AppLocalizations.of(context).isTamil ? "நினைவூட்டல்" : "Reminder"} · ${nextAppt.doctorName}'
+                                        : '${nextAppt.doctorName} · ${nextAppt.hospitalName}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -1007,293 +1137,325 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!_useBackendStore) ...[
-        // Daily pregnancy care tip.
-        MomGlassCard(
-          palette: palette,
-          borderRadius: 22,
-          padding: const EdgeInsets.all(18),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: palette.badgeFill,
+          // Daily pregnancy care tip.
+          MomGlassCard(
+            palette: palette,
+            borderRadius: 22,
+            padding: const EdgeInsets.all(18),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: palette.badgeFill,
+                  ),
+                  child: Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 20,
+                    color: palette.accentColor,
+                  ),
                 ),
-                child: Icon(
-                  Icons.auto_awesome_rounded,
-                  size: 20,
-                  color: palette.accentColor,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        AppLocalizations.of(context).dailyCareTipLabel,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: palette.titleColor,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        data.dailyTip,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          height: 1.4,
+                          color: palette.subtitleColor,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          // Water intake tracker.
+          MomGlassCard(
+            palette: palette,
+            borderRadius: 22,
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Text(
-                      AppLocalizations.of(context).dailyCareTipLabel,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: palette.titleColor,
+                    Icon(
+                      Icons.water_drop_rounded,
+                      size: 20,
+                      color: palette.accentColor,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        AppLocalizations.of(context).waterIntakeLabel,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: palette.titleColor,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 5),
                     Text(
-                      data.dailyTip,
+                      '$_waterGlasses / ${data.waterGoal} ${AppLocalizations.of(context).glassesLabel}',
                       style: TextStyle(
                         fontSize: 13.5,
-                        height: 1.4,
-                        color: palette.subtitleColor,
+                        fontWeight: FontWeight.w600,
+                        color: palette.accentColor,
                       ),
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        // Water intake tracker.
-        MomGlassCard(
-          palette: palette,
-          borderRadius: 22,
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.water_drop_rounded,
-                    size: 20,
-                    color: palette.accentColor,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      AppLocalizations.of(context).waterIntakeLabel,
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: palette.titleColor,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    '$_waterGlasses / ${data.waterGoal} ${AppLocalizations.of(context).glassesLabel}',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: palette.accentColor,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: waterProgress,
-                        minHeight: 7,
-                        backgroundColor: palette.trackColor,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          palette.accentColor,
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value: waterProgress,
+                          minHeight: 7,
+                          backgroundColor: palette.trackColor,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            palette.accentColor,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  _SmallRoundButton(
-                    palette: palette,
-                    icon: Icons.remove_rounded,
-                    onTap: () => _updateWater(-1),
-                  ),
-                  const SizedBox(width: 8),
-                  _SmallRoundButton(
-                    palette: palette,
-                    icon: Icons.add_rounded,
-                    onTap: () => _updateWater(1),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        // Daily wellness checklist.
-        MomGlassCard(
-          palette: palette,
-          borderRadius: 22,
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.checklist_rounded,
-                    size: 20,
-                    color: palette.accentColor,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Daily Wellness Checklist',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: palette.titleColor,
-                      ),
+                    const SizedBox(width: 12),
+                    _SmallRoundButton(
+                      palette: palette,
+                      icon: Icons.remove_rounded,
+                      onTap: () => _updateWater(-1),
                     ),
-                  ),
-                  Text(
-                    '$completedChecklist/${_checklist.length}',
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
+                    const SizedBox(width: 8),
+                    _SmallRoundButton(
+                      palette: palette,
+                      icon: Icons.add_rounded,
+                      onTap: () => _updateWater(1),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          // Daily wellness checklist.
+          MomGlassCard(
+            palette: palette,
+            borderRadius: 22,
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.checklist_rounded,
+                      size: 20,
                       color: palette.accentColor,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const PregnancyChecklistScreen(),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Daily Wellness Checklist',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: palette.titleColor,
+                        ),
                       ),
                     ),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    child: Text(
-                      'View All',
+                    Text(
+                      '$completedChecklist/${_checklist.length}',
                       style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
                         color: palette.accentColor,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(
-                  value: checklistProgress,
-                  minHeight: 6,
-                  backgroundColor: palette.trackColor,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    palette.accentColor,
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const PregnancyChecklistScreen(),
+                        ),
+                      ),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        'View All',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: palette.accentColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: checklistProgress,
+                    minHeight: 6,
+                    backgroundColor: palette.trackColor,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      palette.accentColor,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              ..._checklist.map(
-                (item) => InkWell(
-                  onTap: () => _toggleChecklistItem(item.id),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 7),
-                    child: Row(
-                      children: [
-                        Icon(
-                          item.isDone
-                              ? Icons.check_circle_rounded
-                              : Icons.radio_button_unchecked_rounded,
-                          size: 20,
-                          color: item.isDone
-                              ? palette.accentColor
-                              : palette.subtitleColor,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            item.title,
-                            style: TextStyle(
-                              fontSize: 14,
-                              decoration: item.isDone
-                                  ? TextDecoration.lineThrough
-                                  : TextDecoration.none,
-                              color: item.isDone
-                                  ? palette.subtitleColor
-                                  : palette.titleColor,
+                const SizedBox(height: 10),
+                ..._checklist.map(
+                  (item) => InkWell(
+                    onTap: () => _toggleChecklistItem(item.id),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      child: Row(
+                        children: [
+                          Icon(
+                            item.isDone
+                                ? Icons.check_circle_rounded
+                                : Icons.radio_button_unchecked_rounded,
+                            size: 20,
+                            color: item.isDone
+                                ? palette.accentColor
+                                : palette.subtitleColor,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              item.title,
+                              style: TextStyle(
+                                fontSize: 14,
+                                decoration: item.isDone
+                                    ? TextDecoration.lineThrough
+                                    : TextDecoration.none,
+                                color: item.isDone
+                                    ? palette.subtitleColor
+                                    : palette.titleColor,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              AnimatedBuilder(
-                animation: LocalMemoriesChecklistStore.instance,
-                builder: (context, _) {
-                  final store = LocalMemoriesChecklistStore.instance;
-                  return Text(
-                    'Pregnancy Checklist: ${store.overallCompletionPercent}% (${store.completedTaskCount}/${store.tasks.length})',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: palette.subtitleColor,
-                    ),
-                  );
-                },
-              ),
-            ],
+                const SizedBox(height: 8),
+                AnimatedBuilder(
+                  animation: LocalMemoriesChecklistStore.instance,
+                  builder: (context, _) {
+                    final store = LocalMemoriesChecklistStore.instance;
+                    return Text(
+                      'Pregnancy Checklist: ${store.overallCompletionPercent}% (${store.completedTaskCount}/${store.tasks.length})',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: palette.subtitleColor,
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
+          const SizedBox(height: 12),
         ],
         if (_useBackendStore) ...[
           MomGlassCard(
-            palette:palette,
-            borderRadius:22,
-            padding:const EdgeInsets.symmetric(vertical:4),
-            child:Column(children:[
-              AnimatedBuilder(
-                animation:LocalHealthTrackingStore.instance,
-                builder:(context,_){
-                  final health=LocalHealthTrackingStore.instance;
-                  final labels=AppLocalizations.of(context);
-                  return ListTile(
-                    leading:Icon(Icons.water_drop_outlined,color:palette.accentColor),
-                    title:Text(labels.waterIntakeLabel),
-                    subtitle:Text('${health.todayWaterTotalGlasses} / ${health.waterTargetGlasses} ${labels.glassesLabel}'),
-                    trailing:IconButton(
-                      tooltip:labels.isTamil?'ஒரு டம்ளர் சேர்க்கவும்':'Add one glass',
-                      onPressed:()=>health.addWaterEntry(),
-                      icon:const Icon(Icons.add_circle_outline),
-                    ),
-                    onTap:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const NutritionDashboardScreen())),
-                  );
-                },
-              ),
-              AnimatedBuilder(
-                animation:LocalMemoriesChecklistStore.instance,
-                builder:(context,_){
-                  final store=LocalMemoriesChecklistStore.instance;
-                  return ListTile(
-                    leading:Icon(Icons.checklist,color:palette.accentColor),
-                    title:Text(AppLocalizations.of(context).isTamil?'கர்ப்பகாலப் பட்டியல்':'Pregnancy checklist'),
-                    subtitle:Text('${store.completedTaskCount} / ${store.tasks.length}'),
-                    trailing:const Icon(Icons.chevron_right),
-                    onTap:()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const PregnancyChecklistScreen())),
-                  );
-                },
-              ),
-            ]),
+            palette: palette,
+            borderRadius: 22,
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              children: [
+                AnimatedBuilder(
+                  animation: LocalHealthTrackingStore.instance,
+                  builder: (context, _) {
+                    final health = LocalHealthTrackingStore.instance;
+                    final labels = AppLocalizations.of(context);
+                    return Material(
+                      type: MaterialType.transparency,
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.water_drop_outlined,
+                          color: palette.accentColor,
+                        ),
+                        title: Text(labels.waterIntakeLabel),
+                        subtitle: Text(
+                          '${health.todayWaterTotalGlasses} / ${health.waterTargetGlasses} ${labels.glassesLabel}',
+                        ),
+                        trailing: IconButton(
+                          tooltip: labels.isTamil
+                              ? 'ஒரு டம்ளர் சேர்க்கவும்'
+                              : 'Add one glass',
+                          onPressed: () => health.addWaterEntry(),
+                          icon: const Icon(Icons.add_circle_outline),
+                        ),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const NutritionDashboardScreen(),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                AnimatedBuilder(
+                  animation: LocalMemoriesChecklistStore.instance,
+                  builder: (context, _) {
+                    final store = LocalMemoriesChecklistStore.instance;
+                    return Material(
+                      type: MaterialType.transparency,
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.checklist,
+                          color: palette.accentColor,
+                        ),
+                        title: Text(
+                          AppLocalizations.of(context).isTamil
+                              ? 'கர்ப்பகாலப் பட்டியல்'
+                              : 'Pregnancy checklist',
+                        ),
+                        subtitle: Text(
+                          '${store.completedTaskCount} / ${store.tasks.length}',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const PregnancyChecklistScreen(),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height:12),
+          const SizedBox(height: 12),
         ],
         // Pregnancy Memories shortcut card.
         AnimatedBuilder(
@@ -1337,7 +1499,11 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
                           ),
                         ),
                         Text(
-                          _useBackendStore ? (AppLocalizations.of(context).isTamil?'$count நினைவுகள்':'Memories · $count') : '$count saved in this session',
+                          _useBackendStore
+                              ? (AppLocalizations.of(context).isTamil
+                                    ? '$count நினைவுகள்'
+                                    : 'Memories · $count')
+                              : '$count saved in this session',
                           style: TextStyle(
                             fontSize: 12.5,
                             color: palette.subtitleColor,
@@ -1415,10 +1581,7 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.child_care_rounded,
-                      color: palette.accentColor,
-                    ),
+                    Icon(Icons.child_care_rounded, color: palette.accentColor),
                     const SizedBox(height: 8),
                     Text(
                       AppLocalizations.of(context).postpartumDashboardTitle,
@@ -1491,10 +1654,10 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
                         Text(
                           pending > 0
                               ? (AppLocalizations.of(context).isTamil
-                                  ? 'அடுத்த சந்திப்புக்கு $pending கேள்விகள்'
-                                  : '$pending questions to ask on your next visit')
+                                    ? 'அடுத்த சந்திப்புக்கு $pending கேள்விகள்'
+                                    : '$pending questions to ask on your next visit')
                               : AppLocalizations.of(context)
-                                  .doctorQuestionsSubtitle,
+                                    .doctorQuestionsSubtitle,
                           style: TextStyle(
                             fontSize: 12,
                             color: palette.subtitleColor,
@@ -1540,10 +1703,14 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
     );
   }
 
-  Widget _latestReading(MomDashboardPalette palette, Map<String,dynamic> row) {
+  Widget _latestReading(MomDashboardPalette palette, Map<String, dynamic> row) {
     final tamil = AppLocalizations.of(context).isTamil;
-    final value = row['numeric_value'] ?? (row['systolic'] != null ? "${row['systolic']}/${row['diastolic']}" : '');
-    final kind = switch(row['vital_type']) {
+    final value =
+        row['numeric_value'] ??
+        (row['systolic'] != null
+            ? "${row['systolic']}/${row['diastolic']}"
+            : '');
+    final kind = switch (row['vital_type']) {
       'weight' => tamil ? 'எடை' : 'Weight',
       'blood_pressure' => tamil ? 'ரத்த அழுத்தம்' : 'Blood pressure',
       'blood_sugar' => tamil ? 'ரத்த சர்க்கரை' : 'Blood sugar',
@@ -1571,31 +1738,56 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
         final picked = await showDatePicker(
           context: context,
           helpText: tamil ? 'குழந்தை பிறந்த தேதி' : 'When was your baby born?',
-          firstDate: store.pregnancyProfile?.lastMenstrualPeriod ?? DateTime(1900),
+          firstDate:
+              store.pregnancyProfile?.lastMenstrualPeriod ?? DateTime(1900),
           lastDate: today,
           initialDate: today,
         );
-        if (!mounted || picked == null || account != store.userProfile?.uid) return;
+        if (!mounted || picked == null || account != store.userProfile?.uid) {
+          return;
+        }
         final date = '${picked.day}/${picked.month}/${picked.year}';
         final confirmed = await showDialog<bool>(
-          context: context, builder: (ctx) => AlertDialog(
-            title: Text(tamil ? '$date அன்று குழந்தை பிறந்ததா?' : 'Was your baby born on $date?'),
-            content: Text(tamil ? 'கர்ப்பப் பதிவுகள் பாதுகாக்கப்படும். பிறப்புக்குப் பிந்தைய பராமரிப்பு தொடங்கும்.'
-              : 'We’ll keep your pregnancy history and switch to postpartum care.'),
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(
+              tamil
+                  ? '$date அன்று குழந்தை பிறந்ததா?'
+                  : 'Was your baby born on $date?',
+            ),
+            content: Text(
+              tamil
+                  ? 'கர்ப்பப் பதிவுகள் பாதுகாக்கப்படும். பிறப்புக்குப் பிந்தைய பராமரிப்பு தொடங்கும்.'
+                  : 'We’ll keep your pregnancy history and switch to postpartum care.',
+            ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tamil ? 'ரத்து' : 'Cancel')),
-              TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tamil ? 'பிறப்பை உறுதி செய்' : 'Confirm birth')),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(tamil ? 'ரத்து' : 'Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(tamil ? 'பிறப்பை உறுதி செய்' : 'Confirm birth'),
+              ),
             ],
           ),
         );
-        if (!mounted || confirmed != true || account != store.userProfile?.uid) return;
+        if (!mounted ||
+            confirmed != true ||
+            account != store.userProfile?.uid) {
+          return;
+        }
         try {
           await store.confirmDelivery(picked);
         } catch (_) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tamil
-              ? 'தேதியைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.'
-              : 'We couldn’t confirm the birth. Check the date and try again.')));
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  tamil ? 'தேதியைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.' : 'We couldn’t confirm the birth. Check the date and try again.',
+                ),
+              ),
+            );
           }
           return;
         }
@@ -1606,9 +1798,11 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
       LocalPostpartumStore.instance.setDeliveryDate(delivered);
     }
     if (!mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => const PostpartumDashboardScreen(),
-    ));
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const PostpartumDashboardScreen(),
+      ),
+    );
   }
 
   Widget _buildEmptyState(MomDashboardPalette palette) {
@@ -1651,8 +1845,14 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
             ),
           ),
           if (_useBackendStore)
-            TextButton(onPressed: _openPostpartum, child: Text(
-              AppLocalizations.of(context).isTamil ? 'குழந்தை பிறந்துவிட்டது' : 'My baby has arrived')),
+            TextButton(
+              onPressed: _openPostpartum,
+              child: Text(
+                AppLocalizations.of(context).isTamil
+                    ? 'குழந்தை பிறந்துவிட்டது'
+                    : 'My baby has arrived',
+              ),
+            ),
         ],
       ),
     );
@@ -1696,7 +1896,6 @@ class _MomHomeScreenState extends State<MomHomeScreen> with WidgetsBindingObserv
       ),
     );
   }
-
 }
 
 class _SmallRoundButton extends StatelessWidget {

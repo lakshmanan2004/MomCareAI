@@ -274,6 +274,9 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
                   icon: Icons.event_note_rounded,
                   title: strings.lmpCardTitle,
                   subtitle: strings.lmpCardSubtitle,
+                  selectedDate: _selectedDateOption == PregnancyDateOption.lmp
+                      ? _selectedDate
+                      : null,
                   isSelected: _selectedDateOption == PregnancyDateOption.lmp,
                   onTap: () =>
                       _selectDateOption(PregnancyDateOption.lmp, strings),
@@ -284,6 +287,9 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
                   icon: Icons.calendar_month_rounded,
                   title: strings.eddCardTitle,
                   subtitle: strings.eddCardSubtitle,
+                  selectedDate: _selectedDateOption == PregnancyDateOption.edd
+                      ? _selectedDate
+                      : null,
                   isSelected: _selectedDateOption == PregnancyDateOption.edd,
                   onTap: () =>
                       _selectDateOption(PregnancyDateOption.edd, strings),
@@ -474,6 +480,7 @@ class PregnancyOptionCard extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
+    this.selectedDate,
     required this.isSelected,
     required this.onTap,
   });
@@ -482,6 +489,7 @@ class PregnancyOptionCard extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? subtitle;
+  final DateTime? selectedDate;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -556,6 +564,17 @@ class PregnancyOptionCard extends StatelessWidget {
                         ),
                       ),
                     ],
+                    if (selectedDate != null) ...[
+                      const SizedBox(height: 5),
+                      Text(
+                        'Selected: ${_formatOptionDate(selectedDate!)}',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: palette.accentColor,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -574,5 +593,14 @@ class PregnancyOptionCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  String _formatOptionDate(DateTime date) {
+    const months = <String>[
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${date.day.toString().padLeft(2, '0')} '
+        '${months[date.month - 1]} ${date.year}';
   }
 }

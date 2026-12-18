@@ -13,12 +13,6 @@ def appointments(user: dict = Depends(require_role("mom", "dad"))):
     return {"appointments": AppointmentService.list_for(user)}
 
 
-@router.get("/reminders")
-def reminders(user: dict = Depends(require_role("mom"))):
-    return {"reminders": [{"appointment_id": a["id"], "remind_at": a["remind_at"]}
-                          for a in AppointmentService.list_for(user) if a.get("remind_at")]}
-
-
 @router.post("/appointments", status_code=201)
 def create(request: Appointment, user: dict = Depends(require_role("mom"))):
     return {"appointment": AppointmentService.save(user["uid"], request)}

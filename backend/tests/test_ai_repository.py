@@ -37,6 +37,9 @@ class _FakeDocumentRef:
             raise KeyError("Missing document")
         self._store[self._doc_id] = {**self._store[self._doc_id], **data}
 
+    def delete(self):
+        self._store.pop(self._doc_id, None)
+
 
 class _FakeQuery:
     def __init__(self, store: dict, filters: list[tuple[str, str, object]] | None = None):

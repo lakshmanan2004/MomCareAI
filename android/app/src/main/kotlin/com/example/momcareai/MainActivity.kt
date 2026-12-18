@@ -25,12 +25,16 @@ class MainActivity : FlutterActivity() {
     private fun renderPage(bytes: ByteArray, number: Int): Map<String, Any> {
         val temp = File.createTempFile("page-", ".pdf", cacheDir)
         try {
+            // Write the complete protected copy before opening PdfRenderer. The
+            // previous order opened/deleted the file before writing, which made
+            // rendering fail and left callers with metadata-only previews.
             FileOutputStream(temp).use { stream ->
-                ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-                    // Only the open descriptors can access the file while it contains data.
-                    check(temp.delete())
-                    stream.write(bytes)
+                stream.write(bytes)
+                stream.flush()
+            }
+            ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
                     PdfRenderer(fd).use { document ->
+                        require(number in 0 until document.pageCount)
                         document.openPage(number).use { page ->
                             val scale = 1600.0 / maxOf(page.width, page.height, 1)
                             val bitmap = Bitmap.createBitmap(
@@ -49,7 +53,6 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }
-                }
             }
         } finally {
             if (temp.exists()) temp.delete()

@@ -1,4 +1,6 @@
 import '../../../core/network/authenticated_api_client.dart';
+import '../../../core/notifications/notification_scheduler.dart';
+import '../../authentication/auth_controller.dart';
 import 'health_tracking_store.dart';
 
 class AppointmentRepository {
@@ -17,11 +19,19 @@ class AppointmentRepository {
 
   void apply(int revision, int generation, List<dynamic> items) {
     if (_store.accountGeneration != generation || _revision != revision) return;
-    _store.replaceAppointments(
-      items
-          .map((e) => AppointmentItem.fromJson(e as Map<String, dynamic>))
-          .toList(),
-    );
+    final appointments = items
+        .map((e) => AppointmentItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+    _store.replaceAppointments(appointments);
+    final uid = AuthController.instance.currentUser?.uid;
+    if (uid != null) {
+      for (final appointment in appointments) {
+        if (appointment.reminderAt != null &&
+            appointment.status == AppointmentStatus.upcoming) {
+          _scheduleLocal(uid, appointment);
+        }
+      }
+    }
   }
 
   Future<void> refresh() async {
@@ -48,6 +58,24 @@ class AppointmentRepository {
       saved,
       ..._store.appointments.where((a) => a.id != saved.id),
     ]);
+    final uid = AuthController.instance.currentUser?.uid;
+    if (uid != null &&
+        saved.reminderAt != null &&
+        saved.status == AppointmentStatus.upcoming) {
+      await _scheduleLocal(uid, saved);
+    }
+  }
+
+  Future<void> _scheduleLocal(String uid, AppointmentItem appointment) async {
+    try {
+      await NotificationScheduler.instance.schedule(
+        scope: uid,
+        key: appointment.id,
+        title: 'MomCare appointment reminder',
+        body: 'You have an upcoming appointment.',
+        at: appointment.reminderAt!,
+      );
+    } catch (_) {}
   }
 
   Future<void> delete(String id) async {
@@ -58,5 +86,11 @@ class AppointmentRepository {
     _store.replaceAppointments(
       _store.appointments.where((a) => a.id != id).toList(),
     );
+    final uid = AuthController.instance.currentUser?.uid;
+    if (uid != null) {
+      try {
+        await NotificationScheduler.instance.cancel(scope: uid, key: id);
+      } catch (_) {}
+    }
   }
 }

@@ -33,4 +33,22 @@ class AppointmentService:
                 raise HTTPException(404, "Appointment not found.")
         elif not AppointmentRepository.create(uid, data):
             raise HTTPException(409, "This appointment was already saved. Refresh and try again.")
+        # Appointment persistence is authoritative; remote delivery is best effort.
+        try:
+            from app.repositories.user_repository import UserRepository
+            from app.repositories.family_repository import FamilyRepository
+            from app.services.fcm_sender import send_to_user
+            profile = UserRepository.get_user(uid) or {}
+            family = FamilyRepository.get_family(profile.get("family_id")) if profile.get("family_id") else None
+            dad_uid = (family or {}).get("dad_uid")
+            if dad_uid and SharingService.get_permissions(profile["family_id"], {"uid": dad_uid}).get("appointments"):
+                send_to_user(
+                    dad_uid,
+                    category="appointments",
+                    title="Appointment update",
+                    body="A shared appointment was updated.",
+                    data={"route": "home", "event_id": f"appointment:{appointment.id}"},
+                )
+        except Exception:
+            pass
         return data

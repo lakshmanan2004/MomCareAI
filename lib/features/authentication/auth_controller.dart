@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../app/localization/app_locale_controller.dart';
 import '../../core/security/account_session_cleanup.dart';
+import '../../core/notifications/firebase_messaging_service.dart';
 import 'auth_models.dart';
 import 'auth_repository.dart';
 
@@ -42,6 +45,7 @@ class AuthController extends ChangeNotifier {
       // so invalidate account-bound caches before activating a restored user.
       _clearAccountScopedData();
       if (_currentUser == null) return null;
+      unawaited(FirebaseMessagingService.instance.initialize());
       return resolveNextDestination(_currentUser!);
     } catch (_) {
       _currentUser = null;
@@ -67,6 +71,7 @@ class AuthController extends ChangeNotifier {
     );
     _clearAccountScopedData();
     _currentUser = user;
+    unawaited(FirebaseMessagingService.instance.initialize());
     notifyListeners();
     return resolveNextDestination(user, fallbackRole: selectedRole);
   }
@@ -85,6 +90,7 @@ class AuthController extends ChangeNotifier {
     );
     _clearAccountScopedData();
     _currentUser = user;
+    unawaited(FirebaseMessagingService.instance.initialize());
     notifyListeners();
     return resolveNextDestination(user, fallbackRole: selectedRole);
   }
@@ -126,6 +132,7 @@ class AuthController extends ChangeNotifier {
 
   Future<void> logout() async {
     _currentUser = null;
+    await FirebaseMessagingService.instance.logout();
     _clearAccountScopedData();
     notifyListeners();
     // Clear the UI session and account-bound memory before attempting network

@@ -1,6 +1,205 @@
 # MomCare AI Project Status
 
-Last updated: 2026-12-17
+Last updated: 2026-12-18
+
+## Current continuation verification (2026-12-18)
+
+## Pregnancy date selection clarity (2026-12-18)
+
+- Pregnancy setup date cards now show the selected date directly inside the LMP or EDD card, reducing ambiguity about which date was picked. Existing validation and date-picker behavior are unchanged.
+- Verification: Flutter analysis clean; pregnancy setup suite passed (6 tests); diff check passed.
+
+## Pregnancy profile display correction (2026-12-18)
+
+- Fixed `BackendMomProfileRepository.loadProfile()` so a transient dashboard refresh without a pregnancy payload falls back to the durable authenticated family pregnancy record. Persisted LMP values are no longer rendered as a misleading “Not set” state.
+- The change does not fabricate or overwrite dates. Targeted profile/pregnancy regression tests passed (9 tests); Flutter analysis passed.
+
+## Android Firebase and FCM configuration checkpoint (2026-12-18)
+
+- `android/app/google-services.json` is present locally and its registered Android package matches the Flutter `applicationId` `com.example.momcareai`. The file contents and credentials are not included in this report.
+- Kotlin DSL Gradle configuration now declares Google Services plugin `4.6.0` in `android/settings.gradle.kts` and applies `com.google.gms.google-services` in `android/app/build.gradle.kts`. Existing Flutter/Android build settings and Firebase SDK dependencies were preserved; no Analytics dependency was added.
+- `**/google-services.json` is excluded by `.gitignore`; `git check-ignore` confirmed the app configuration is ignored. No production data or billing configuration was changed.
+- Firebase initialization and authenticated FCM token lifecycle remain guarded in `FirebaseMessagingService`: initialization is attempted only with native configuration available, token registration/refresh uses the authenticated backend, and logout revokes the account's device tokens. Backend ownership and revoke tests are included in the full suite.
+- Verification evidence: Flutter analysis PASS; Flutter suite PASS (179 tests); backend suite PASS (153 tests); `git diff --check` PASS; clean debug APK build PASS after clearing generated Gradle artifacts; emulator install/launch PASS with no fatal Android exception in the sampled log.
+- Actual authenticated device-token generation and remote push delivery were not claimed from this non-interactive launch. They remain a device/live-provider verification item because token delivery requires an authenticated emulator session and an operational sender.
+- Remaining Firebase Admin sender requirements: configure the backend's Firebase Admin service-account credentials and project ID through the existing secret/environment mechanism (never Flutter or source control), implement/enable the authorized event sender using registered token ownership and notification preferences, remove invalid tokens, and verify remote delivery/deep-link behavior on a signed-in test device. The local service-account file is not exposed or copied into the app.
+
+## FCM authenticated-provider verification checkpoint (2026-12-18)
+
+- An isolated synthetic Mom session registered exactly one Android token. The token's owner UID was confirmed to exist in Firebase Auth, and the token was unique to that account; token values and UIDs were not printed.
+- One Firebase Admin SDK `dry_run=True` request passed. This verifies provider acceptance and effective sender permission, not device delivery.
+- Added `backend/app/services/fcm_sender.py` and token-owner listing. The sender enforces account ownership, notification-category preferences, privacy-safe title/body limits, and invalid-token cleanup. Added focused ownership/preference regression tests.
+- One controlled generic notification was sent only to the synthetic account's sole token: provider send returned `sent=1`. Android notification-service inspection did not show a posted notification because the app was foregrounded and the current client has no foreground-display handler. Actual OS receipt and tap routing therefore remain unverified; no real-user notification was sent.
+- Verification after the sender change: backend suite 155 passed; Flutter suite 179 passed; Flutter analysis clean. The remaining device work is to add/verify foreground presentation (or background the app before a repeat explicitly authorized test), then verify notification tap routing.
+
+## FCM foreground and navigation checkpoint (2026-12-18)
+
+- Added `FirebaseMessaging.onMessage` handling with account-session cleanup, duplicate message-ID suppression, and integration with the existing `NotificationScheduler` channel. Foreground payloads are rendered only for an authenticated account, with non-sensitive title/body limits; logout clears listeners and deduplication state.
+- Added terminated-launch handling through `getInitialMessage()` and retained background-tap routing. Navigation rechecks the current authenticated user and routes only to the role-appropriate home surface; no protected resource is opened directly from untrusted payload data.
+- Backend sender/domain safeguards remain active: owner-scoped tokens, notification preferences, family authorization at event creation, and non-fatal delivery failures. Local scheduled reminders are not mirrored by this remote foreground path.
+- Task assignment/completion and Mom appointment create/update paths now invoke the sender best-effort after persistence, with generic privacy-safe content and event IDs; sender failures are swallowed so committed domain operations remain successful. Invitation lifecycle and other family-event producers continue to use durable inbox state and remain candidates for additional event-specific push wiring.
+- Automated/device evidence: Flutter analysis PASS; Flutter suite PASS (179); backend suite PASS (155); debug APK build PASS; emulator install/launch PASS with no fatal exception; `git diff --check` PASS.
+- A second authorized generic message was sent while the synthetic app was backgrounded. Android `dumpsys notification` recorded an FCM notification for `com.example.momcareai` with private visibility, confirming actual OS receipt separately from provider acceptance. Foreground presentation is now implemented but still needs an interactive visual observation; notification-tap routing and terminated/cold-start tap behavior remain physical/manual checks.
+
+## Phase 6 notification infrastructure checkpoint (2026-12-18)
+
+- Stable package compatibility was checked against Flutter 3.50.2 / Dart 3.14.2. The selected local packages are `flutter_local_notifications` 23.2.0, `timezone` 0.11.2, and `firebase_messaging` 17.2.0. Android native Firebase configuration is now present and ignored by Git; REST Firebase Auth remains the existing authentication path.
+- Local scheduling is implemented in `lib/core/notifications/notification_scheduler.dart`. Appointment and standalone reminder repositories now schedule account-scoped, stable device IDs, replace schedules on edits, and cancel them on completion/deletion. Generic notification text avoids pregnancy or medical details by default. Android permission declaration, API 35 notification permission handling, inexact-while-idle scheduling, and account-session cancellation are included.
+- Restart recovery is covered by resynchronizing future appointment and reminder records whenever their authenticated repositories refresh. Durable Firestore/inbox state remains authoritative; denied local permission does not make a reminder appear successfully delivered.
+- Android desugaring and compile SDK requirements for the selected plugin were added without enabling billing. No Firebase Admin credentials were added to Flutter and no production data was changed.
+- Automated verification for this checkpoint: Flutter analysis clean; full Flutter suite target remains 179 tests (result recorded below after completion); backend suite remains 149 passed; `git diff --check` and debug APK build are required gates.
+- Remote FCM, OS-level delivery inspection, notification-tap deep-link navigation, timezone-change/device-restart physical checks, and foreground/background/terminated delivery remain separately queued pending the backend sender and signed-in device run; no simulated push success is claimed. Medication, hydration, wellness, delivery, and postpartum schedules are only created when an explicit persisted reminder exists; no clinical schedule is fabricated.
+
+### Phase 7 handoff
+
+Phase 6 local implementation and automated verification gates are complete. Phase 7 (AI, pregnancy calculations, and wellness safety) is now queued without changing the established pregnancy calculation contract or making unverified clinical claims. The Phase 6 blocked live/device checks remain in the manual verification queue and must not be represented as delivery guarantees.
+
+## Phase 7 AI, pregnancy and wellness checkpoint (2026-12-18)
+
+- The existing Gemini backend integration was retained and hardened; no second AI service or client-side credential was introduced. Authenticated Mom/Dad requests continue through `/ai/chat`, server-derived pregnancy context, Firestore conversation history, role/owner checks, and per-user rate limiting.
+- Verified context now includes pregnancy/postpartum stage, trimester, estimated due date, gestational/remaining days, and bounded baby count when those values are present in the authorized profile. Dad context still passes through the existing sharing-gated pregnancy service; unauthorized profiles produce no medical context.
+- Medical safety instructions now explicitly reject diagnosis/prescribing, urgent-symptom false reassurance, prompt-injection attempts, system-prompt disclosure, credential disclosure, and cross-account data requests. Provider quota/rate exhaustion and unavailable-model errors map to safe user-facing HTTP responses without leaking upstream details.
+- New conversations are persisted only after a successful Gemini response, preventing empty orphan conversations when the provider fails. Existing history remains owner- and portal-scoped.
+- The Dad assistant no longer fills authenticated context with the unauthenticated sample due date. The Flutter Mom/Dad AI adapters remain backend-backed by default; mock services remain test-only.
+- Authenticated wellness summaries no longer reuse the unauthenticated curated food/avoid-list sample. They now show the existing educational disclaimer until clinician-reviewed personalization exists; durable meals, hydration, exercise, mood and checklist records remain available through CareSync.
+- Automated Phase 7 evidence: backend AI tests 23 passed; full backend suite 151 passed; focused Flutter AI/pregnancy suite 30 passed; analysis and diff checks remain required gates. Actual Gemini connectivity was not invoked because it would consume the configured external quota without explicit approval. This is recorded as live-provider BLOCKED, not simulated PASS.
+
+## Phase 8 usability and integration checkpoint (2026-12-18)
+
+- Mom Home quick-access actions for Baby Development and Nutrition now open their functional screens instead of the generic placeholder destination. Existing appointment, health, tracker, AI, memories, delivery and postpartum routes remain unchanged.
+- Authenticated Dad shared-health views continue to render only permission-gated backend records; preview-only Mom/Dad data remains confined to unauthenticated preview paths. Authenticated wellness summaries no longer promote curated preview food/avoid lists.
+- Full localization/accessibility/device review remains a verification activity, not something inferred from widget existence. Untranslated legacy strings, preview-only modules, OS notification deep links, and clinical content review remain explicitly tracked below.
+
+### Current 30-module acceptance matrix
+
+This matrix separates implementation, automated evidence, usability/localization review, and live/device evidence. `PARTIAL` means the code path exists but a release gate remains; it is not a live PASS.
+
+| Module | Frontend / backend | Persistence | Automated | Usability / localization | Live / device | Remaining blocker |
+|---|---|---|---|---|---|---|
+| 1 Splash | COMPLETE / N/A | Local | PASS | Partial | Pending | Full lifecycle device pass |
+| 2 Onboarding | COMPLETE / N/A | Local | PASS | Partial | Pending | Interrupted onboarding review |
+| 3 Language | COMPLETE / N/A | Local | PASS | Partial | Pending | Full string audit |
+| 4 Login | COMPLETE / Firebase REST | Firebase Auth | PASS | Partial | Partial | Production auth journey |
+| 5 Sign up | COMPLETE / Firebase REST | Firebase Auth | PASS | Partial | Pending | Email delivery verification |
+| 6 Verification | COMPLETE / Firebase REST | Firebase Auth | PASS | Partial | Pending | Expiry/device check |
+| 7 Role | COMPLETE / profile API | Firestore | PASS | Partial | Pending | Live role onboarding |
+| 8 Mom profile | COMPLETE / CRUD API | Firestore | PASS | Partial | Partial | Full live edit journey |
+| 9 Pregnancy setup | COMPLETE / pregnancy API | Firestore | PASS | Partial | Partial | Clinical review/device journey |
+| 10 Dad profile | COMPLETE / CRUD API | Firestore | PASS | Partial | Pending | Full live edit journey |
+| 11 Family linking | COMPLETE / family API | Firestore transactions | PASS | Partial | Partial | Invitation delivery/live relink |
+| 12 Mom dashboard | COMPLETE / dashboard API | Firestore + CareSync | PASS | Partial | Partial | Authenticated visual journey |
+| 13 Dad dashboard | COMPLETE / dashboard API | Firestore | PASS | Partial | Partial | Authenticated visual journey |
+| 14 Baby development | COMPLETE / educational local | N/A | PASS | Partial | Pending | Clinical content review |
+| 15 Pregnancy tracker | COMPLETE / vitals API | Firestore | PASS | Partial | Partial | Clinical/device validation |
+| 16 Health records | COMPLETE / CRUD + files | Firestore + Supabase | PASS | Partial | Partial | Full live attachment journey |
+| 17 Nutrition & wellness | COMPLETE / CareSync | Firestore CareSync | PASS | Partial | Partial | Clinical personalization review |
+| 18 Appointments | COMPLETE / CRUD API | Firestore | PASS | Partial | Partial | Device calendar/reminder check |
+| 19 Reminders | COMPLETE / CRUD + local schedule | Firestore | PASS | Partial | Pending | Physical notification delivery |
+| 20 AI assistant | COMPLETE / Gemini API | Firestore conversations | PASS | Partial | Partial | Live authenticated conversation persistence |
+| 21 Family sharing | COMPLETE / sharing API | Firestore | PASS | Partial | Partial | Fresh live revocation journey |
+| 22 Dad tasks | COMPLETE / family API | Firestore | PASS | Partial | Partial | Remote push remains blocked |
+| 23 Memories | COMPLETE / CareSync + files | Firestore + Supabase | PASS | Partial | Partial | Multi-device visual check |
+| 24 Delivery prep | COMPLETE / CareSync | Firestore | PASS | Partial | Partial | Clinical review |
+| 25 Postpartum | COMPLETE / CareSync | Firestore | PASS | Partial | Partial | Clinical/device review |
+| 26 Profile | COMPLETE / profile API | Firestore | PASS | Partial | Pending | Full live edit/delete |
+| 27 Settings | Partial / mixed | Local + profile | PASS | Partial | Pending | Backend coverage for remaining settings |
+| 28 Notifications | COMPLETE / inbox API + local + FCM client/sender | Firestore + device | PASS | Partial | Partial | Interactive foreground/background receipt and tap-routing evidence |
+| 29 Privacy/security | COMPLETE / protected APIs | Firestore + owned cleanup | PASS | Partial | Partial | Live deletion verification |
+| 30 Navigation/polish | Partial / router | Local session | PASS | Partial | Pending | Full route/back/deep-link audit |
+
+### Phase 8 verification
+
+| Check | Result |
+|---|---|
+| Flutter analysis | PASS: no issues found |
+| Full Flutter suite | PASS: 179 tests |
+| Focused navigation regression | PASS: 3 tests |
+| Backend suite | PASS: 151 tests |
+| Debug APK build | PASS |
+| Emulator smoke test | PASS: installed/launched on `emulator-5554`; no fatal Android runtime exception in captured logcat |
+| Git diff check | PASS: whitespace clean; line-ending normalization warning only |
+
+Phase 8 implementation status is COMPLETE for safely implementable local changes. Phase 9 final testing/release preparation is opened. Live Gemini, FCM/deep-link delivery, full localization/accessibility, clinical review, account deletion, and cross-device family journeys remain verification blockers and are not marked PASS from automated tests alone.
+
+## Phase 9 final testing and internal beta checkpoint (2026-12-18)
+
+- Local notification taps now revalidate the active authenticated Mom account and route to the protected Mom home destination. Non-sensitive payloads are used; unauthenticated, Dad, revoked, or account-switched sessions do not navigate. Cold-start tap handling is wired through the existing navigator key. Remote FCM remains BLOCKED because this repository has no approved Firebase Flutter configuration or backend token-delivery service; no fake push path was added.
+- Security/configuration inspection found no committed service-account keys or private credentials. `backend/.env.example` remains the configuration contract; real values were not printed or changed. Android release signing still uses the template debug signing config and therefore is not a production release artifact.
+- Added `docs/INTERNAL_BETA.md` with isolated-account testing, configuration, release-gate, rollback, and recovery instructions. No deployment, billing, migration, or production-data operation was performed.
+- Final automated evidence after Phase 9 changes: Flutter analysis clean; full Flutter suite 179 passed; backend suite 152 passed; debug APK build passed; emulator install/launch passed with no fatal Android runtime exception; navigation regressions passed; `git diff --check` passed.
+- Internal beta readiness: BLOCKED pending approved live-provider verification and manual device sessions. Public production readiness: NOT READY. Outstanding severity remains high for live service/device evidence, medium for FCM/deep-link delivery, accessibility/localization and clinical review, and low for broader polish coverage.
+- Approved live Gemini verification completed with synthetic prompts only: the configured `gemini-2.5-flash` model returned provider `404 NOT_FOUND` because it is no longer available to new users; the local development configuration and example were updated to `gemini-3.5-flash-lite`, after which a direct provider request returned `CONNECTED` and the existing `AIService._call_gemini` wrapper returned a non-empty response. No response, key, or synthetic user data was persisted. This consumes 3 approved requests and confirms provider connectivity/error handling; live authenticated conversation persistence remains a separate Firestore test.
+- Added authenticated device-token lifecycle infrastructure: Firestore-backed token registration/revocation endpoints, UID ownership checks, logout cleanup, account-deletion cleanup, and a Flutter repository adapter. No token is generated or logged by the app until a platform FCM provider is configured. Backend token regression passes; this is infrastructure evidence, not proof of remote delivery.
+- Exact FCM configuration still requiring approval: add the Firebase Flutter project configuration (`google-services.json` for Android and `GoogleService-Info.plist` for iOS), apply the Google Services Gradle/plugin setup, add approved `firebase_core`/`firebase_messaging` versions, and provide a server-side Firebase Admin credential or approved sender configuration for the backend. None of these files or credentials are present in this checkout, and no billing was enabled.
+- Device-token registration now rejects reassignment of an existing token to another UID until the original account revokes it. Current regression evidence after this hardening: backend 153 passed; Flutter 179 passed; Flutter analysis clean; debug APK build and emulator launch remain passing. Live Firebase Auth/Firestore/Supabase account journeys were not run because the available harness performs destructive synthetic cleanup; separate approval is required before creating and deleting live test accounts.
+
+### Consolidated remaining actions and approvals
+
+1. Approve one isolated live-account lifecycle that includes cleanup/deletion, or provide pre-created disposable accounts, before running `backend/tests/phase2_live.py` for Auth, Firestore, Supabase, family, attachment, revocation, and AI conversation persistence evidence.
+2. Approve Firebase native configuration changes: `google-services.json`, `GoogleService-Info.plist`, Google Services Gradle setup, and approved `firebase_core`/`firebase_messaging` versions.
+3. Provide an approved server-side Firebase Admin sender configuration before testing remote FCM delivery. Do not place it in Flutter or source control.
+4. Schedule manual device sessions for notification delivery, cold-start taps, timezone/restart behavior, accessibility, localization, and screen-reader review.
+5. Obtain clinical review for educational baby-development, pregnancy, nutrition, postpartum, and urgent-symptom content before any public release.
+
+### Authorized live synthetic verification (latest run)
+
+- `backend/tests/phase2_live.py --synthetic` completed successfully with three newly-created `qa-<run>` accounts (Mom, Dad, outsider). Before cleanup, the harness asserted each UID prefix, family membership, attachment ownership path, and account-scoped record ownership. It then removed only those three accounts and their synthetic Firestore/Supabase records.
+- Passed live Firebase Auth registration/sign-in/session restoration, profile persistence, solo pregnancy setup, overdue and corrected dates, invitation duplicate/reject/expiry/accept flows, synchronized family profiles, Firestore appointments/reminders/dashboards, task/inbox state, sharing permissions, Mom/Dad/outsider isolation, Supabase private PDF upload/download/retrieval/revocation, unlink/relink without inherited consent, delivery/postpartum gates, CareSync wellness restoration, private memory photo retrieval/removal, and profile avatar persistence/removal.
+- No live AI request was made during this run; the approved Gemini quota was already consumed and no additional request was needed. Live authenticated AI conversation persistence remains queued separately.
+
+### FCM implementation status
+
+- Added official `firebase_core 5.3.0` and `firebase_messaging 17.2.0`, a guarded Flutter messaging lifecycle service, token refresh registration, logout revocation, secure role-checked routing, and backend Firestore token registration/revoke endpoints with ownership enforcement.
+- Build and full Flutter tests pass without native Firebase config because the service fails closed when configuration is absent. Remote delivery is not claimed.
+- Exact missing files/configuration: `android/app/google-services.json`, `ios/Runner/GoogleService-Info.plist`, Google Services Gradle plugin wiring, and the approved server-side FCM sender configuration. The repository has no Flutter Firebase config files; credentials must be supplied through the secure development configuration process and never committed.
+
+- Fixed Android PDF rendering in `android/app/src/main/kotlin/com/example/momcareai/MainActivity.kt`: the protected temporary PDF is now fully written before `PdfRenderer` opens it, page bounds are validated, and the temporary file is always removed.
+- Dad shared-record preview now has a Flutter channel regression that exercises a multi-page rendered result and verifies the `1 / 2` page control. The prior metadata-only behavior is no longer the expected result.
+- `flutter build apk --debug --no-pub` passed. The APK installed successfully on `emulator-5554` and launched without a fatal application exception. This verifies package/build/launch; it is not a visual authenticated PDF inspection.
+- The isolated QA variant (`MOMCARE_ISOLATED_QA=1`, package `com.example.momcareai.phase2qa`) also built, installed, and launched successfully on `emulator-5554` without a fatal exception.
+- `flutter analyze --no-pub` passed with no issues. Full backend suite passed 148 tests with `DEBUG=false`. Full Flutter suite passed 179 tests after the dashboard ListTile assertion fix; the focused Dad sharing suite also passes.
+- After wiring the authenticated wellness summary, the full Flutter suite was rerun: all 179 tests passed. Flutter analysis remained clean, the backend suite remained 148 passed, `git diff --check` passed, and a fresh debug APK build passed.
+- After standalone reminder CRUD was added, Flutter analysis remained clean, the full Flutter suite passed all 179 tests, the backend suite passed 149 tests, and `git diff --check` passed.
+- Final debug APK rebuild after standalone reminders and dashboard propagation passed successfully. No live account or production data was used.
+- The standalone reminder UI edit/completion/delete regression passed in the appointment/reminder Flutter suite (5 tests); analysis remained clean and diff checks passed.
+- The fresh debug APK was installed and launched on `emulator-5554`; logcat contained no fatal application exception. This is a package/runtime smoke check only, not authenticated visual evidence.
+- After the final Mom/Dad refresh and Material-surface changes, the complete Flutter suite again passed all 179 tests, the backend suite passed all 148 tests, `flutter analyze --no-pub` remained clean, and `git diff --check` passed.
+- A final debug APK rebuild after the dashboard changes passed successfully.
+- The dashboard fix wraps interactive `ListTile` widgets in transparent `Material` ancestors, removing six framework assertion failures from the Mom pregnancy backend test.
+- Authenticated Mom dashboard wellness summaries now read the account-scoped wellness and checklist stores after CareSync hydration, including today's water total, configured target, and daily-wellness completion state. Store listeners refresh the summary without reintroducing sample data; unauthenticated preview data remains explicitly marked as sample.
+- Live wellness, delivery, private photo retrieval, denial, and synthetic deletion checks were user-confirmed and the test accounts were removed. No new live account or deletion operation was performed in this continuation.
+
+## Phase 4 completion checkpoint (implementation and automated verification)
+
+- Appointments remain authenticated Mom-owned CRUD records in Firestore, with sharing-gated read-only Dad views, UTC date/reminder handling, idempotent retries, cancellation/rescheduling behavior, dashboard refresh, and deletion cleanup.
+- Standalone reminders are now implemented as Mom-owned Firestore `users/{uid}/reminders` records. `POST`, `GET`, `PATCH`, and `DELETE /reminders` enforce Mom authorization, validate bounded titles/notes and timezone-aware dates, preserve idempotent same-payload retries, reject conflicting duplicates, and are included with appointment reminders in the existing reminders response. Account deletion clears the reminder subcollection.
+- Flutter now has `StandaloneReminderRepository` and an authenticated Personal reminders card in the Health > Reminders tab with create, complete/uncomplete, delete, loading, empty, retry, and save/update/delete error states. Unauthenticated preview screens do not call the backend.
+- Dad tasks and in-app notifications remain backed by family-scoped Firestore state with role/link/privacy enforcement, read/dismiss/preferences controls, and account-scoped refresh. OS scheduling, push delivery and deep links remain intentionally deferred to Phase 6.
+- Memories/checklist, delivery preparation, postpartum, and wellness/nutrition remain backed by versioned Mom-only CareSync sections with revision conflict handling, private photo storage where applicable, account-generation fencing, and deletion cleanup. Nutrition recommendations remain educational and require clinical validation before medical claims.
+- Automated Phase 4 evidence after standalone reminder implementation: backend suite 149 passed; appointment/reminder and CareSync Flutter regressions passed; full Flutter analysis and suite rerun is tracked below. Live provider/device verification and clinical validation remain separate and pending.
+
+## Phase 5 cross-module workflow start
+
+- Dashboard responses now include Mom-owned standalone reminders alongside appointment reminders. `FamilyContextStore` keeps them account-scoped, clears them on reset/logout, and Mom Home exposes a compact Personal reminders entry that routes to Health > Reminders.
+- Date corrections continue to use the shared pregnancy calculation contract in both dashboards; appointment and reminder timestamps remain server-owned UTC values. Family tasks and notification inbox state continue to refresh through the same authenticated dashboard load, preserving link and consent checks.
+- This is implementation evidence only. Cross-device propagation, live unlink/relink revocation, and clinical review remain queued separately.
+- Added a backend regression proving a standalone reminder survives the authenticated Mom dashboard projection; the complete backend suite remains green at 149 tests.
+- Mom and Dad dashboard task cards now refresh the authenticated family store after returning from Family Activity, so Dad completion and Mom assignment counts/inbox state propagate without requiring an app restart. Authenticated notification header taps now open the durable Family Activity inbox; the local notification preview remains unauthenticated-only.
+
+### Phase 5 implementation acceptance
+
+- The ten required workflow families are covered by shared pregnancy calculations, authenticated dashboard projections, backend-owned appointments/reminders/tasks/notifications, CareSync persistence, sharing authorization, and account-generation cleanup. Automated coverage includes pregnancy/date regressions, health and attachment authorization, appointment/reminder CRUD, task/inbox state, CareSync revisions, family revocation, delivery/postpartum gates, and logout/account isolation.
+- Implementation status: COMPLETE for safely implementable cross-module behavior. Automated verification: Flutter 179 passed, backend 149 passed, analysis clean, APK build passed. Live verification and clinical validation remain separately queued; no module is marked live PASS solely from mocks.
+- Phase 6 has been opened for native notification scheduling/permissions and supported push/deep-link integration. The current app has no notification plugin or configured push provider; OS/background delivery therefore remains explicitly unimplemented rather than simulated.
+
+## Phase 3 dashboard integration audit (authoritative continuation)
+
+- Mom authenticated pregnancy cards derive week, additional days, trimester, progress and due date from `FamilyContextStore.pregnancyProfile` and the shared `PregnancyCalculations` contract. Dad uses the same calculation from the sharing-authorized pregnancy profile; no authenticated dashboard uses the local sample source.
+- Mom authenticated summaries use backend dashboard vitals, Family Activity tasks/notifications, CareSync-backed wellness/checklist state, and the server-backed appointment repository. Dad shows only sharing-authorized pregnancy and next-appointment data plus current-family tasks. Private health notes and unrelated-family data are not placed in dashboard state.
+- Refresh behavior is account-scoped and generation-fenced. Initial loads are deduplicated by `FamilyContextStore`; foreground resume and intentional return-to-Home refresh connected backend data. Appointment and wellness store listeners update dependent cards without a second dashboard fetch. Selecting the already-visible Home tab no longer forces an unnecessary request.
+- Empty states are explicit for missing pregnancy setup, no linked family, disabled pregnancy sharing, no upcoming appointment, and no tasks/notifications. Loading and retry/error states are present for Mom and Dad backend loads. The unauthenticated preview remains clearly labeled and is never used for an authenticated session.
+- Cards and quick actions route to functional Baby, Health Records, Nutrition, Appointments, Mood, Kick Counter, Family Activity, Mom Care, AI and Profile modules. The Dad task and appointment summaries now use transparent Material ancestors to keep interactive surfaces accessible and assertion-free.
+- Automated Phase 3 evidence: Flutter analysis clean; focused dashboard/pregnancy tests passed; full Flutter suite 179 passed; backend suite 148 passed; APK build/install/launch smoke check passed. Live authenticated PDF visual inspection and a fresh Mom/Dad synchronization/unlink/relink journey remain queued because they require isolated manual accounts.
 
 ## Family tasks, notifications and private records
 
@@ -95,23 +294,23 @@ This table is a code and automated-test audit. “PARTIALLY WORKING” means the
 | 9 | Pregnancy information setup | Period, due date or skip | Pregnancy CRUD and completion flag | Firestore | Calendar and login regressions | Mom writes, Dad permission required | Live persistence and clinical review pending | No inferred period or mandatory partner | PARTIALLY WORKING |
 | 10 | Dad profile setup | Backend/API path | Profile API | Firestore | Widget/backend mocks | Authenticated API | Live profile CRUD not repeated | N/A | PARTIALLY WORKING |
 | 11 | Family linking / invitation | Authenticated invite, respond and disconnect | Family and invitation API | Firestore transactions | Synthetic API and repository tests | Verified Dad email, owner and membership checks | Live concurrency, invitation delivery and device flows pending | Added solo family, duplicate and expiry checks, stale response guard and unlink | PARTIALLY WORKING |
-| 12 | Mom dashboard | Sample preview fallback | Dashboard endpoint exists | Firestore data available | Widget tests | Endpoint auth | Dashboard reads sample fallback; not fully live-bound | N/A | PARTIALLY WORKING |
-| 13 | Dad dashboard | Sample data source | Dashboard endpoint exists | Firestore data available | Widget tests | Endpoint auth | Dashboard still displays local sample data | N/A | PARTIALLY WORKING |
+| 12 | Mom dashboard | Authenticated pregnancy, vitals, appointments, tasks, notifications and CareSync wellness summary; explicit unauthenticated preview | Dashboard endpoint + versioned care sections | Firestore data available | Backend/widget tests; live provider checks recorded above | Endpoint auth and account generation fencing | Push/background reminders and full authenticated visual journey remain unverified | Removed authenticated zero/empty wellness summary | PARTIALLY WORKING |
+| 13 | Dad dashboard | Authenticated pregnancy, sharing-gated next appointment, tasks and family state; sample source only for unauthenticated preview | Dashboard endpoint | Firestore data available | Backend/widget tests; live family checks recorded above | Role and sharing authorization | Full authenticated PDF/dashboard visual journey remains manual | Removed authenticated sample dashboard path | PARTIALLY WORKING |
 | 14 | Baby development | Educational/local content | None identified | N/A | Widget tests | N/A | Stage content marked placeholder; clinical review needed | N/A | PARTIALLY WORKING |
 | 15 | Pregnancy tracker | Vitals backend wired | Vitals CRUD | Firestore | Mock tests; prior live Mom persistence | Owner scoped | Stage/progression live validation not repeated | Shared calendar calculation and date correction | PARTIALLY WORKING |
 | 16 | Health records | Backend CRUD + attachments | CRUD/list/detail/upload/download/delete | Firestore + Supabase | Mock tests; prior live attachment and isolation checks | Ownership and sharing authorization tested | Live current session not repeated | Account response fencing and Dad read-only authorization | PARTIALLY WORKING |
 | 17 | Nutrition & wellness | Static recommendations/sample ideas | None identified | Local/static | Widget tests | N/A | Not individualized or clinically validated | N/A | PARTIALLY WORKING |
 | 18 | Appointments | Authenticated forms and calendar | CRUD + dashboard | Firestore | API and widget coverage | Mom owns, shared Dad reads | Full device journey pending | Server-backed changes | PARTIALLY WORKING |
-| 19 | Reminders | Visit reminders | Derived schedule and list | Firestore visit timestamp | API tests | Owner only | Background alerts and standalone reminders pending | Reschedule and cancel | PARTIALLY WORKING |
+| 19 | Reminders | Appointment and authenticated standalone reminder CRUD UI | Appointment-derived plus Mom-owned `/reminders` CRUD APIs | Firestore appointment timestamps and user reminder subcollection | Backend CRUD/authorization tests; Flutter reminder/appointment regressions | Mom ownership, bounded payloads, account cleanup | OS/background alerts and push remain Phase 6; live provider verification pending | Added standalone reminder persistence, retry-safe CRUD and cleanup | PARTIALLY WORKING |
 | 20 | AI assistant | Backend Mom/Dad clients | Gemini chat/history routes | Firestore conversation history | Mock tests | Server key, permission-checked context, rate limit | Live Gemini configuration/provider behavior not checked | Context trust fixes present | PARTIALLY WORKING |
 | 21 | Family sharing | Permission UI + API client | Sharing get/patch | Firestore | Mock tests | Permission-checked backend | Live consent-enabled sharing not verified | Read-only Dad controls and synthetic Mom toggle regression | PARTIALLY WORKING |
-| 22 | Dad tasks | Local task UI | No task endpoints identified | Local/sample | Widget tests | N/A | Cross-role task persistence and notifications missing | N/A | NOT IMPLEMENTED |
-| 23 | Memories & checklist | Local stores/sample | No endpoints identified | Local/in-memory | Widget tests | Account cleanup registered | Durable sync and multi-device behavior missing | Account cleanup | PARTIALLY WORKING |
-| 24 | Delivery preparation | Local store | No endpoints identified | Local/in-memory | Widget tests | Account cleanup registered | Durable sync/multi-device behavior missing | Account cleanup | PARTIALLY WORKING |
-| 25 | Postpartum dashboard | Local store; sample vaccination records | No postpartum endpoints identified | Local/in-memory | Widget tests | Account cleanup registered | Persisted transition/history missing; sample vaccine data remains | Account cleanup | PARTIALLY WORKING |
+| 22 | Dad tasks | Authenticated task list/completion/inbox UI | Family-scoped task CRUD and completion endpoints | Firestore family task records | Backend and widget tests; live synthetic task events passed | Current-link and role authorization | OS push delivery remains unavailable; visual live journey pending | Added durable family task events and account-scoped refresh | PARTIALLY WORKING |
+| 23 | Memories & checklist | Authenticated owner store with private photo retrieval | Versioned `/care/memories` persistence and photo endpoint | Firestore care section + private Supabase objects | Backend/Flutter tests; live photo retrieval, denial and deletion passed | Mom ownership and private object authorization | Multi-device visual inspection pending | Durable sync, conflict handling and cleanup | PARTIALLY WORKING |
+| 24 | Delivery preparation | Authenticated owner store and delivery gate | Versioned `/care/delivery` persistence | Firestore care section | Backend/Flutter tests; live restoration passed | Mom-only ownership | Clinical validation and visual journey pending | Durable sync and revision conflict handling | PARTIALLY WORKING |
+| 25 | Postpartum dashboard | Authenticated owner store and birth transition | Versioned `/care/postpartum` persistence | Firestore care section | Backend/Flutter tests; live birth-gate restoration passed | Mom-only ownership | Clinical validation and visual journey pending | Durable sync and cleanup | PARTIALLY WORKING |
 | 26 | Profile | Profile API path | User CRUD | Firestore | Mock tests | Authenticated API | Full live edit/delete path not rechecked | Account cleanup | PARTIALLY WORKING |
 | 27 | Settings | UI present | Partial logout API | Local preferences | Widget tests | Dad sign-out now ends session | Some settings remain local/simulated | Sign-out remediation present | PARTIALLY WORKING |
-| 28 | Notifications | Local store/UI | No delivery endpoints identified | Local/in-memory | Widget tests | Account cleanup registered | Push, scheduling, deep links not identified | Account cleanup | NOT IMPLEMENTED |
+| 28 | Notifications | Authenticated in-app inbox/read/dismiss/preferences UI | Family-scoped notifications and preference endpoints | Firestore-derived inbox state | Backend/Flutter tests; live read/preferences checks passed | Role, family-link and privacy enforcement | OS push/background delivery and deep links remain pending | Durable in-app notification history and preference persistence | PARTIALLY WORKING |
 | 29 | Privacy & security | Authenticated privacy preference loading/saving and real account controls | Authenticated preference, account deletion, and retry endpoints | Firestore user preferences; idempotent deletion request; owned data cleanup | Backend preference, family override, deletion retry and Flutter reauth/widget coverage | Family sharing override; ownership-scoped cleanup; stale preference response fencing | Live provider verification remains blocked; unsupported profile/notification consumers have no corresponding backend module yet | Replaced simulated sign-out/delete; recent-auth reauth and deletion retry; preference persistence and family-sharing enforcement | PARTIALLY WORKING |
 | 30 | Polish/navigation | Router and tab navigation | N/A | Local onboarding state | Navigation/widget tests | Protected API paths covered in tests | Placeholder screens/routes remain; complete deep-link/device audit absent | N/A | PARTIALLY WORKING |
 
@@ -120,21 +319,21 @@ This table is a code and automated-test audit. “PARTIALLY WORKING” means the
 | Check | Result |
 |---|---|
 | `flutter analyze --no-pub` | PASS: no issues found |
-| `flutter test --no-pub --reporter=compact` | PASS: all 164 tests passed after Phase 1 privacy persistence and reauthentication regressions |
+| `flutter test --no-pub --reporter=compact` | PASS: all 179 tests passed after the Android PDF preview and Mom dashboard assertion fixes |
 | `flutter test --no-pub --reporter=compact test/privacy_and_security_test.dart` | PASS: all 4 privacy/security widget tests passed after Phase 1 account-control changes |
-| Backend `python -m pytest -q --tb=short` with `DEBUG=false` | PASS: all 120 tests passed after Phase 1 and initial Phase 2 changes |
+| Backend `python -m pytest -q --tb=short` with `DEBUG=false` | PASS: all 149 tests passed after standalone reminders and Phase 5 dashboard propagation |
 | `git diff --check` | PASS: no whitespace errors; Git emitted only line-ending normalization warnings |
-| Runtime/service checks | BLOCKED: `adb` is unavailable on PATH, so no emulator/device journey could run. Provider credentials are blank in `.env.example`; live Firebase, Gemini, Supabase, and email calls were not attempted. Earlier live checks are recorded separately above. |
+| Runtime/service checks | Fresh debug APK build passed after notification plugin/desugaring changes; authenticated live provider checks and actual notification delivery were not rerun in this continuation. Earlier synthetic Firebase/Firestore/Supabase checks are recorded separately above. |
 
 ### Aggregate and release assessment
 
 - Modules audited: 30, by repository, endpoint, store, UI, and test inspection. No module earns PASS because the complete live workflow was not rerun.
-- Issues identified: at least 12 confirmed integration gaps, including local sample dashboards, absent appointment/reminder/task/postpartum/notification backend APIs, simulation-only family invite actions, and simulated privacy deletion/sign-out UI.
-- Issues fixed in this turn: Phase 1 implementation completed for persisted privacy preferences, family-sharing preference enforcement, reauthentication, typed deletion confirmation, deletion cleanup/retry, and local account cleanup. Initial Phase 2 work adds invitation expiry and rejection. Existing uncommitted remediation was retained.
-- Open severity: High — remaining family unlinking and complete account-deletion lifecycle verification need additional work. Medium — core dashboard/sample fallbacks and family task/reminder/appointment persistence gaps; live external service checks unavailable. Low — placeholder educational/sample content and incomplete device/deep-link coverage.
-- Missing integration/configuration: appointment, reminder, dad-task, notification delivery, memories, delivery, and postpartum persistence APIs are not identified. `.env` and Firebase local config files exist, but their values were deliberately not printed; secret validity and service connectivity remain unverified.
+- Issues identified: at least 12 confirmed integration gaps across the historical audit; the previously missing appointment, reminder, family-task, in-app notification, memories, delivery and postpartum persistence paths are now implemented and covered by the current 149-test backend suite plus Flutter regression coverage.
+- Issues fixed in this continuation: Android PDF page rendering now writes the protected temp file before `PdfRenderer` opens it; Dad preview tests cover multi-page output; Mom dashboard ListTiles now have safe Material ancestors; authenticated Mom wellness summaries now reflect durable CareSync-backed water and checklist state. Existing Phase 2/3 remediation was retained.
+- Open severity: High — authenticated visual PDF inspection and a fresh live Mom/Dad synchronization/unlink/relink journey still require manual isolated-account verification. Medium — OS push/background notification delivery, deep links, full offline recovery and clinical review remain incomplete. Low — placeholder educational/sample content and broader device/accessibility coverage.
+- Missing integration/configuration: OS push/background notification scheduling and production provider validation remain pending. `.env` and Firebase local config files exist, but their values were deliberately not printed; secret validity and service connectivity remain unverified.
 - Production readiness: NOT READY. Release signing/API environment, live service verification, privacy/account-deletion behavior, clinical validation, notification delivery, and the identified persistence gaps need resolution.
-- Modified files this turn: `privacy_dashboard_screen.dart`, `security.py`, `users.py`, `privacy_and_security_test.dart`, `test_user_deletion.py`, and this status report. No migration, dependency, or production configuration change made.
+- Modified files in the current continuation: `android/app/src/main/kotlin/com/example/momcareai/MainActivity.kt` (safe multi-page PDF rendering), `test/dad_health_record_sharing_test.dart` (multi-page channel regression), `lib/features/mom/home/mom_home_screen.dart` (Material assertion fix, authenticated CareSync-backed wellness summary, and duplicate-refresh prevention), `lib/features/dad/home/dad_home_screen.dart` (safe authenticated Material surfaces and duplicate-refresh prevention), `lib/core/notifications/notification_scheduler.dart`, `lib/features/mom/health/appointment_repository.dart`, `lib/features/mom/health/standalone_reminder_repository.dart`, `pubspec.yaml`, `pubspec.lock`, `android/app/build.gradle.kts`, `android/app/src/main/AndroidManifest.xml`, and this status report. Notification dependencies/configuration were added without migrations, credentials, billing, or production data changes.
 
 ### Phase 1 implementation status
 

@@ -9,6 +9,7 @@ from app.services.firebase import initialize_firebase
 from app.api.v1.endpoints.care import router as care_router
 from app.api.v1.endpoints.family_activity import router as activity_router
 from app.api.v1.endpoints.appointments import router as appointments_router
+from app.api.v1.endpoints.reminders import router as reminders_router
 from app.api.v1.endpoints.ai import router as ai_router
 from app.api.v1.endpoints.auth import router as auth_router
 from app.api.v1.endpoints.users import router as users_router
@@ -18,6 +19,7 @@ from app.api.v1.endpoints.sharing import router as sharing_router
 from app.api.v1.endpoints.pregnancy import router as pregnancy_router
 from app.api.v1.endpoints.health_records import router as health_records_router
 from app.api.v1.endpoints.vitals import router as vitals_router
+from app.api.v1.endpoints.device_tokens import router as device_tokens_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -44,6 +46,7 @@ app.add_middleware(
 app.include_router(care_router, prefix=settings.API_V1_PREFIX)
 app.include_router(activity_router, prefix=settings.API_V1_PREFIX)
 app.include_router(appointments_router, prefix=settings.API_V1_PREFIX)
+app.include_router(reminders_router, prefix=settings.API_V1_PREFIX)
 app.include_router(
     auth_router,
     prefix=settings.API_V1_PREFIX,
@@ -83,6 +86,7 @@ app.include_router(
     vitals_router,
     prefix=settings.API_V1_PREFIX,
 )
+app.include_router(device_tokens_router, prefix=settings.API_V1_PREFIX)
 
 @app.get("/")
 async def root():

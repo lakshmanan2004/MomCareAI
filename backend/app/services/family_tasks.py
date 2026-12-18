@@ -78,4 +78,20 @@ def change_task(user, *, title=None, task_id=None, completed=None):
         tx.update(mom, {"family_tasks": {"link": family.get("link_id") or family["dad_uid"], "items": items}})
         return {"tasks": items}
 
-    return save(db.transaction())
+    result = save(db.transaction())
+    # Remote delivery is best-effort and must never roll back a committed task.
+    try:
+        family = FamilyRepository.get_family(user["family_id"]) or {}
+        recipient = family.get("dad_uid") if user["role"] == "mom" else family.get("mom_uid")
+        if recipient:
+            from app.services.fcm_sender import send_to_user
+            send_to_user(
+                recipient,
+                category="tasks",
+                title="Family task update",
+                body="A family task has been updated.",
+                data={"route": "home", "event_id": f"task:{user['family_id']}:{task_id or 'new'}"},
+            )
+    except Exception:
+        pass
+    return result

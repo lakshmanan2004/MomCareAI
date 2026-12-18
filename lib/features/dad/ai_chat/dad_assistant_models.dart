@@ -57,7 +57,9 @@ class DadPromptCategory {
   final List<String> prompts;
 }
 
-/// Optional UI-only pregnancy context prepared for future backend integration.
+/// Display context for the assistant. The backend remains the source of
+/// truth for pregnancy data and revalidates the authorized profile on every
+/// AI request; these fields are never treated as trusted medical facts.
 class DadAssistantContext {
   const DadAssistantContext({
     this.pregnancyWeek,

@@ -59,6 +59,10 @@ class UserRepository:
         for item in document.collection("memory_files").stream():
             memory_media.remove(document, item.id)
         AppointmentRepository.clear(uid)
+        from app.repositories.reminder_repository import ReminderRepository
+        ReminderRepository.clear(uid)
+        from app.repositories.device_token_repository import DeviceTokenRepository
+        DeviceTokenRepository.revoke_all(uid)
         for item in document.collection("care").stream():
             item.reference.delete()
         document.delete()

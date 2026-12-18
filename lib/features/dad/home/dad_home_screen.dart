@@ -1,5 +1,6 @@
-import '../../mom/notifications/notifications_center_screen.dart';
 import '../../mom/notifications/family_activity_screen.dart';
+
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
@@ -165,13 +166,18 @@ class _DadHomeScreenState extends State<DadHomeScreen>
       _isProgrammaticPageChange = false;
     });
     if (index == 0 && _useBackendStore) {
-      _familyStore.loadAll(forceRefresh: true);
+      unawaited(_familyStore.loadAll(forceRefresh: true));
     }
   }
 
   void _showNotificationsSheet(DadDashboardPalette palette) {
     if (AuthController.instance.isAuthenticated) {
-      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const NotificationsCenterScreen()));
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => const FamilyActivityScreen(page: ActivityPage.inbox),
+        ),
+      );
       return;
     }
     showModalBottomSheet<void>(
@@ -221,6 +227,18 @@ class _DadHomeScreenState extends State<DadHomeScreen>
         );
       },
     );
+  }
+
+  Future<void> _openFamilyTasks() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => const FamilyActivityScreen(page: ActivityPage.tasks),
+      ),
+    );
+    if (mounted && _useBackendStore) {
+      await _familyStore.loadAll(forceRefresh: true);
+    }
   }
 
   void _handleQuickAction(DadDashboardPalette palette, String id) {
@@ -1076,15 +1094,28 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                 },
               ),
               const SizedBox(height: 16),
-              if (AuthController.instance.isAuthenticated && _familyStore.family?.dadUid != null)
-                ListTile(title: Text('Family tasks · ${_familyStore.tasks.where((t) => t['completed'] != true).length}'),
-                  leading: const Icon(Icons.checklist), onTap: () => Navigator.push(context,MaterialPageRoute<void>(
-                    builder: (_) => const FamilyActivityScreen(page: ActivityPage.tasks)))),
+              if (AuthController.instance.isAuthenticated &&
+                  _familyStore.family?.dadUid != null)
+                Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                    title: Text(
+                      'Family tasks · ${_familyStore.tasks.where((t) => t['completed'] != true).length}',
+                    ),
+                    leading: const Icon(Icons.checklist),
+                    onTap: _openFamilyTasks,
+                  ),
+                ),
               if (_familyStore.sharedVisit case final visit?)
-                ListTile(
-                  leading: const Icon(Icons.event),
-                  title: Text('${visit.doctorName} · ${visit.hospitalName}'),
-                  subtitle: Text('${MaterialLocalizations.of(context).formatMediumDate(visit.dateTime)} · ${TimeOfDay.fromDateTime(visit.dateTime).format(context)}'),
+                Material(
+                  type: MaterialType.transparency,
+                  child: ListTile(
+                    leading: const Icon(Icons.event),
+                    title: Text('${visit.doctorName} · ${visit.hospitalName}'),
+                    subtitle: Text(
+                      '${MaterialLocalizations.of(context).formatMediumDate(visit.dateTime)} · ${TimeOfDay.fromDateTime(visit.dateTime).format(context)}',
+                    ),
+                  ),
                 ),
               if (stats != null)
                 _buildLiveDadPregnancyCard(palette, stats)
@@ -1164,9 +1195,7 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
                 childAspectRatio: screenWidth < 330 ? 2.6 : 1.35,
-                children: DadDashboardDataSource.quickActions.map((
-                  action,
-                ) {
+                children: DadDashboardDataSource.quickActions.map((action) {
                   return DadGlassCard(
                     palette: palette,
                     padding: const EdgeInsets.all(14),

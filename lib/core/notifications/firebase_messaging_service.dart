@@ -1,0 +1,93 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+
+import '../../app/router/app_router.dart';
+import '../../core/data/care_sync.dart';
+import '../../features/authentication/auth_controller.dart';
+import '../../features/authentication/auth_models.dart';
+import 'device_token_repository.dart';
+import 'notification_scheduler.dart';
+
+/// Optional FCM bridge. It remains inert until native Firebase configuration
+/// is installed; failures are treated as unavailable delivery, never success.
+class FirebaseMessagingService {
+  FirebaseMessagingService._();
+  static final instance = FirebaseMessagingService._();
+
+  final DeviceTokenRepository _tokens = DeviceTokenRepository();
+  StreamSubscription<String>? _refreshSubscription;
+  StreamSubscription<RemoteMessage>? _openSubscription;
+  StreamSubscription<RemoteMessage>? _messageSubscription;
+  final Set<String> _handledMessageIds = <String>{};
+  bool _ready = false;
+
+  Future<bool> initialize() async {
+    if (_ready) return true;
+    try {
+      await Firebase.initializeApp();
+      final messaging = FirebaseMessaging.instance;
+      await messaging.requestPermission(alert: true, badge: true, sound: true);
+      // The current plugin exposes getToken across supported Android SDKs;
+      // retain it until the registered-token API is available in all targets.
+      // ignore: deprecated_member_use
+      final token = await messaging.getToken();
+      final platform = 'android';
+      if (token != null) {
+        await _tokens.register(token: token, platform: platform);
+      }
+      // ignore: deprecated_member_use
+      _refreshSubscription = messaging.onTokenRefresh.listen((next) {
+        unawaited(_tokens.register(token: next, platform: platform));
+      });
+      _messageSubscription = FirebaseMessaging.onMessage.listen(_presentForeground);
+      _openSubscription = FirebaseMessaging.onMessageOpenedApp.listen(_route);
+      final initial = await FirebaseMessaging.instance.getInitialMessage();
+      if (initial != null) _route(initial);
+      _ready = true;
+      return true;
+    } catch (_) {
+      // Missing google-services configuration, denied permission, or network
+      // failure leaves the app fully usable without remote notifications.
+      return false;
+    }
+  }
+
+  Future<void> logout() async {
+    try {
+      await _tokens.revokeAll();
+    } catch (_) {}
+    await _refreshSubscription?.cancel();
+    await _openSubscription?.cancel();
+    await _messageSubscription?.cancel();
+    _refreshSubscription = null;
+    _openSubscription = null;
+    _messageSubscription = null;
+    _handledMessageIds.clear();
+    _ready = false;
+  }
+
+  void _presentForeground(RemoteMessage message) {
+    final id = message.messageId ?? message.data['event_id']?.toString();
+    if (id == null || id.isEmpty || !_handledMessageIds.add(id)) return;
+    final title = message.notification?.title ?? 'MomCare AI';
+    final body = message.notification?.body ?? 'You have a new update.';
+    unawaited(
+      NotificationScheduler.instance.presentRemote(
+        messageId: id,
+        title: title,
+        body: body,
+        category: message.data['category']?.toString(),
+      ),
+    );
+  }
+
+  void _route(RemoteMessage message) {
+    final user = AuthController.instance.currentUser;
+    final navigator = careNavigatorKey.currentState;
+    if (user == null || navigator == null) return;
+    final route = user.role?.apiValue == 'dad' ? AppRoutes.dadHome : AppRoutes.momHome;
+    navigator.pushNamed(route);
+  }
+}

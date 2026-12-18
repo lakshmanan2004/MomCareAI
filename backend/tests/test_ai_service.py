@@ -134,10 +134,10 @@ def test_verified_pregnancy_context_is_derived_from_profile_and_permission(monke
         },
     )
 
-    assert AIService.get_verified_pregnancy_context("mom-1", "mom") == (
-        24,
-        {"trimester": "Second Trimester"},
-    )
+    week, context = AIService.get_verified_pregnancy_context("mom-1", "mom")
+    assert week == 24
+    assert context["stage"] == "pregnancy"
+    assert context["trimester"] == "Second Trimester"
 
     def denied_profile(family_id, user):
         raise HTTPException(status_code=403, detail="sharing disabled")
@@ -241,3 +241,55 @@ def test_empty_or_malformed_gemini_response_raises_502_without_persisting(fake_d
         portal_role="mom",
     )
     assert loaded["total_messages"] == 0
+
+
+def test_verified_context_includes_due_date_and_postpartum_stage(monkeypatch):
+    monkeypatch.setattr(
+        UserRepository,
+        "get_user",
+        lambda uid: {"family_id": "family-1"},
+    )
+    monkeypatch.setattr(
+        "app.services.ai_service.PregnancyService.get_profile",
+        lambda family_id, user: {
+            "expected_due_date": "2027-01-20",
+            "pregnancy_progress": {
+                "pregnancy_week": 24,
+                "remaining_days": 112,
+                "gestational_days": 168,
+            },
+        },
+    )
+    week, context = AIService.get_verified_pregnancy_context("mom-1", "mom")
+    assert week == 24
+    assert context["estimated_due_date"] == "2027-01-20"
+    assert context["remaining_days"] == 112
+    assert context["stage"] == "pregnancy"
+
+    monkeypatch.setattr(
+        "app.services.ai_service.PregnancyService.get_profile",
+        lambda family_id, user: {"actual_delivery_date": "2026-12-01"},
+    )
+    week, context = AIService.get_verified_pregnancy_context("mom-1", "mom")
+    assert week is None
+    assert context == {
+        "stage": "postpartum",
+        "actual_delivery_date": "2026-12-01",
+    }
+
+
+def test_provider_quota_is_mapped_without_leaking_provider_details(fake_db, monkeypatch):
+    _mock_gemini_client(
+        monkeypatch,
+        lambda **kwargs: (_ for _ in ()).throw(
+            RuntimeError("RESOURCE_EXHAUSTED quota for test-secret-gemini-key")
+        ),
+    )
+    with pytest.raises(HTTPException) as exc:
+        AIService.send_message(
+            uid="mom-1",
+            portal_role="mom",
+            request=AIChatRequest(message="Hello", language="en"),
+        )
+    assert exc.value.status_code == 429
+    assert "test-secret-gemini-key" not in exc.value.detail

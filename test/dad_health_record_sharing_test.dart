@@ -1,5 +1,6 @@
-import 'dart:typed_data';
+import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:momcareai/core/data/backend_models.dart';
@@ -106,6 +107,23 @@ void main() {
   testWidgets('Dad attachment button downloads through the authorized repo', (
     tester,
   ) async {
+    const pdfChannel = MethodChannel('momcareai/pdf');
+    final renderedPixel = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    );
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      pdfChannel,
+      (call) async => <String, dynamic>{
+        'count': 2,
+        'image': Uint8List.fromList(renderedPixel),
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        pdfChannel,
+        null,
+      );
+    });
     final store = _store(healthRecordsShared: true);
     final repository = _RecordsRepository();
     await store.loadAll();
@@ -124,10 +142,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.downloadCalls, 1);
-    expect(
-      find.text('This document can’t be previewed here.'),
-      findsOneWidget,
-    );
+    expect(find.text('1 / 2'), findsOneWidget);
     await store.updateSharing('family-1', const SharingPermissionsModel());
     await tester.pumpAndSettle();
     expect(find.text('Open scan.pdf'), findsNothing);
