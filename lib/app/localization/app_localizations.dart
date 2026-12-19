@@ -135,6 +135,70 @@ class AppLocalizations {
   String get keyMilestonesLabel =>
       isTamil ? 'முக்கிய மைல்கற்கள்' : 'Key Milestones';
 
+  // Baby Development detail labels and educational content.
+  String get yourBabyLabel => isTamil ? 'உங்கள் குழந்தை' : 'Your baby';
+  String trimesterLabel(int week) {
+    if (!isTamil) return week <= 13 ? '1st trimester' : (week <= 27 ? '2nd trimester' : '3rd trimester');
+    return week <= 13 ? 'முதல் மூன்று மாதம்' : (week <= 27 ? 'இரண்டாம் மூன்று மாதம்' : 'மூன்றாம் மூன்று மாதம்');
+  }
+  String get weekShortLabel => isTamil ? 'வா.' : 'Wk';
+  String get educationalEstimateLabel => isTamil ? 'கல்வி மதிப்பீடு' : 'Educational Estimate';
+  String get bookmarkLabel => isTamil ? 'இந்த வாரத்தை சேமி' : 'Bookmark week';
+  String get removeBookmarkLabel => isTamil ? 'சேமித்த வாரத்தை நீக்கு' : 'Remove bookmark';
+  String sizeOfLabel(String size) => isTamil ? '$size அளவு' : 'Size of a $size';
+  String get lengthLabel => isTamil ? 'நீளம்' : 'Length';
+  String get weightLabel => isTamil ? 'எடை' : 'Weight';
+  String get thisWeekBabyLabel => isTamil ? 'இந்த வாரம் குழந்தையின் வளர்ச்சி' : 'This week baby is...';
+  String get momsBodyThisWeekLabel => isTamil ? 'இந்த வாரம் அம்மாவின் உடலில்' : "Mom's body this week";
+  String loadingWeekLabel(int week) => isTamil ? '$week-ஆம் வார விவரங்கள் ஏற்றப்படுகின்றன...' : 'Loading Week $week...';
+  String get noDevelopmentDetailsLabel => isTamil ? 'இந்த வாரத்திற்கான வளர்ச்சி விவரங்கள் இன்னும் இல்லை.' : 'No development details available for this week yet.';
+  String get unableToLoadWeekLabel => isTamil ? 'வார விவரங்களை ஏற்ற முடியவில்லை' : 'Unable to load week details';
+  String get tryAgainLabel => isTamil ? 'மீண்டும் முயற்சி' : 'Try Again';
+
+  String babyTopicTitle(String id, String fallback) {
+    if (!isTamil) return fallback;
+    return switch (id) {
+      'sensory' => 'உங்கள் குரலைக் கேட்கிறது',
+      'physical' => fallback == 'Growing tiny nails' ? 'சிறிய நகங்கள் வளர்கின்றன' : 'ஆரோக்கியமான எடை அதிகரிப்பு',
+      'sleep' => 'தூக்கம் மற்றும் விழிப்பு',
+      'heartbeat' => 'வலுவான இதயத் துடிப்பு மற்றும் அசைவுகள்',
+      'organs' => 'நுரையீரல் மற்றும் உறுப்புகள் முதிர்கின்றன',
+      'brain' => 'பழக்கமான குரல்களை அறிதல்',
+      'movements' => 'ஒழுங்கான உருளல்கள் மற்றும் நீட்டல்கள்',
+      _ => fallback,
+    };
+  }
+
+  String babyTopicSummary(String id, String fallback) {
+    if (!isTamil) return fallback;
+    return switch (id) {
+      'sensory' => 'உள் காது வளர்ந்து வருகிறது — பேசவும், பாடவும் அல்லது மென்மையான இசையை ஒலிக்கவும்.',
+      'physical' => fallback.startsWith('Fingernails') ? 'கைநகங்கள், கால்நகங்கள் மற்றும் மென்மையான பாதுகாப்பு முடி தொடர்ந்து உருவாகின்றன.' : 'பிறந்த பிறகு உடல் வெப்பத்தைப் பாதுகாக்க தோலுக்குக் கீழ் கொழுப்பு அடுக்குகள் உருவாகின்றன.',
+      'sleep' => 'கருப்பையில் குழந்தையின் ஓய்வு மற்றும் செயல்பாட்டு சுழற்சிகள் மேலும் ஒழுங்காகின்றன.',
+      'heartbeat' => 'தசைகள் வலுப்பெற்று, மென்மையான அசைவுகள் தெளிவான நீட்டல்கள் மற்றும் உதைகளாக மாறுகின்றன.',
+      'organs' => 'பிறப்புக்கான இறுதி தயாரிப்புகளில் நுரையீரலும் செரிமான உறுப்புகளும் முன்னேறுகின்றன.',
+      'brain' => 'மூளை வளர்ச்சி, ஒத்திசைவு, ஒளி உணர்வு மற்றும் ஒலி அறிதலை ஆதரிக்கிறது.',
+      'movements' => 'குழந்தை நிலைபெறும்போது அசைவுகள் வலுவான உருளல்களாக உணரப்படலாம்.',
+      _ => fallback,
+    };
+  }
+
+  String babyBodyChanges(String fallback) {
+    if (!isTamil) return fallback;
+    if (fallback.startsWith('During the 1st')) return 'முதல் மூன்று மாதங்களில் ஹார்மோன் மாற்றங்களால் சோர்வு, வாசனை உணர்வு அதிகரிப்பு, மார்பக மென்மை மற்றும் அவ்வப்போது வாந்தி உணர்வு ஏற்படலாம். மென்மையான ஓய்வும் சமநிலையான சிறு உணவுகளும் உதவலாம்.';
+    if (fallback.startsWith('During the 2nd')) return 'இரண்டாம் மூன்று மாதங்களில் சக்தி சீராகலாம்; வளர்ந்து வரும் வயிற்றால் லேசான கீழ்முதுகு அல்லது தசைநார் இழுப்பு இருக்கலாம். சரியான உட்காரும் நிலையும் போதுமான நீரும் உதவும்.';
+    return 'மூன்றாம் மூன்று மாதங்களில் கூடுதல் எடை மற்றும் குழந்தையின் வளர்ச்சியால் இடுப்பில் அழுத்தம், மூச்சுத்திணறல் அல்லது தூக்க சிரமம் இருக்கலாம். பக்கவாட்டில் ஓய்வும் வழக்கமான கர்ப்ப பரிசோதனைகளும் முக்கியம்.';
+  }
+
+  String babySymptom(String symptom) {
+    if (!isTamil) return symptom;
+    return switch (symptom) {
+      'Fatigue' => 'சோர்வு', 'Nausea' => 'வாந்தி உணர்வு', 'Heightened smell' => 'வாசனை உணர்வு அதிகம்', 'Tenderness' => 'மென்மை',
+      'Backache' => 'முதுகுவலி', 'Leg cramps' => 'கால் தசைப்பிடிப்பு', 'Heartburn' => 'நெஞ்செரிச்சல்', 'More energy' => 'அதிக சக்தி',
+      'Pelvic pressure' => 'இடுப்பு அழுத்தம்', 'Swelling' => 'வீக்கம்', 'Shortness of breath' => 'மூச்சுத்திணறல்', 'Restless sleep' => 'அமைதியற்ற தூக்கம்', _ => symptom,
+    };
+  }
+
   // Mom Health
   String get healthTitle => isTamil ? 'ஆரோக்கியம்' : 'Health';
   String get logButtonLabel => isTamil ? 'பதிவு' : 'Log';

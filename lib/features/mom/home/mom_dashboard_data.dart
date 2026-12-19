@@ -9,6 +9,7 @@ class MomPregnancyOverview {
     required this.totalWeeks,
     required this.trimesterLabel,
     required this.daysRemaining,
+    this.daysPastDue = 0,
     required this.babySizeComparison,
     required this.isSampleData,
     this.expectedDueDate,
@@ -19,6 +20,7 @@ class MomPregnancyOverview {
   final int totalWeeks;
   final String trimesterLabel;
   final int daysRemaining;
+  final int daysPastDue;
   final String babySizeComparison;
   final bool isSampleData;
   final DateTime? expectedDueDate;

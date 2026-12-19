@@ -181,7 +181,7 @@ class _MomProfileViewState extends State<MomProfileView> {
             ),
           ),
           content: Text(
-            'This will overwrite your existing pregnancy week and due date calculation.',
+            'Your saved LMP and estimated due date will be updated exactly as shown.',
             style: TextStyle(color: palette.subtitleColor),
           ),
           actions: [
@@ -207,11 +207,26 @@ class _MomProfileViewState extends State<MomProfileView> {
       );
 
       if (confirmed == true && mounted) {
-        final saved = await _repository.updatePregnancyInfo(updated);
-        if (!mounted) return;
-        setState(() {
-          _data = saved.copyWith(isSampleData: false);
-        });
+        try {
+          final saved = await _repository.updatePregnancyInfo(updated);
+          if (!mounted) return;
+          setState(() {
+            _data = saved.copyWith(isSampleData: false);
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Pregnancy dates saved successfully.')),
+          );
+        } on BackendApiException catch (e) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Couldn\'t save pregnancy dates: ${e.message}')),
+          );
+        } catch (_) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Couldn\'t save pregnancy dates. Please try again.')),
+          );
+        }
       }
     }
   }
@@ -1890,7 +1905,6 @@ class _EditPregnancyInfoSheetState extends State<_EditPregnancyInfoSheet> {
     if (picked != null) {
       setState(() {
         _lmp = picked;
-        if (!_override) { _dueDate = MomPregnancyInfo.dueDateFromLmp(picked); }
       });
     }
   }
@@ -1914,7 +1928,9 @@ class _EditPregnancyInfoSheetState extends State<_EditPregnancyInfoSheet> {
   Widget build(BuildContext context) {
     final palette = widget.palette;
     final preview = MomPregnancyInfo(lmpDate: _lmp, dueDate: _dueDate);
-    final valid = _dueDate != null && (_lmp == null || !_dueDate!.isBefore(DateTime(_lmp!.year, _lmp!.month, _lmp!.day)));
+    final warning = _dateWarning();
+    final dateCheck = _dateCheckResult();
+    final valid = warning == null && _dueDate != null;
     final week = valid ? preview.currentWeek() : null;
     final trimester = valid ? preview.trimesterLabel() : null;
 
@@ -1983,6 +1999,31 @@ class _EditPregnancyInfoSheetState extends State<_EditPregnancyInfoSheet> {
                   ),
                 ),
               ),
+            if (dateCheck != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  dateCheck,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.3,
+                    color: palette.subtitleColor,
+                  ),
+                ),
+              ),
+            if (warning != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  warning,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.35,
+                    color: palette.accentColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: palette.accentColor,
@@ -2001,6 +2042,52 @@ class _EditPregnancyInfoSheetState extends State<_EditPregnancyInfoSheet> {
       ),
     );
   }
+
+  String? _dateWarning() {
+    final today = DateTime.now();
+    final todayOnly = DateTime(today.year, today.month, today.day);
+    final lmp = _lmp == null
+        ? null
+        : DateTime(_lmp!.year, _lmp!.month, _lmp!.day);
+    final due = _dueDate == null
+        ? null
+        : DateTime(_dueDate!.year, _dueDate!.month, _dueDate!.day);
+    if (lmp == null && due == null) {
+      return 'Choose an LMP or estimated due date to continue.';
+    }
+    if (lmp != null && lmp.isAfter(todayOnly)) {
+      return 'The LMP cannot be in the future. Please choose the first day of your last period.';
+    }
+    if (due == null) return 'Choose an estimated due date to continue.';
+    if (lmp != null && !due.isAfter(lmp)) {
+      return 'The due date must be after the LMP. Please check both dates.';
+    }
+    if (due.isBefore(todayOnly)) {
+      return 'This due date has passed. Confirm it with your maternity care team before saving.';
+    }
+    if (due.isAtSameMomentAs(todayOnly)) {
+      return 'The estimated due date is today. Confirm the date with your maternity care team.';
+    }
+    if (lmp != null) {
+      final days = due.difference(lmp).inDays;
+      if (days >= 287) {
+        return 'This estimate is beyond 41 weeks. Please confirm it with your maternity care team.';
+      }
+    }
+    return null;
+  }
+
+  String? _dateCheckResult() {
+    if (_lmp == null || _dueDate == null) return null;
+    final lmp = DateTime(_lmp!.year, _lmp!.month, _lmp!.day);
+    final due = DateTime(_dueDate!.year, _dueDate!.month, _dueDate!.day);
+    final days = due.difference(lmp).inDays;
+    if (days == 280) return 'Date check: valid 280-day LMP estimate.';
+    final delta = days - 280;
+    final direction = delta < 0 ? 'earlier' : 'later';
+    return 'Date check: saved EDD is ${delta.abs()} days $direction than the LMP + 280-day estimate; both saved dates are shown as entered.';
+  }
+
 }
 
 class _AddEmergencyContactDialog extends StatefulWidget {

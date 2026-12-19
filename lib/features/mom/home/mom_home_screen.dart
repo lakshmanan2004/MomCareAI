@@ -192,6 +192,7 @@ class _MomHomeScreenState extends State<MomHomeScreen>
           totalWeeks: 40,
           trimesterLabel: stats.trimesterLabel,
           daysRemaining: stats.daysRemaining,
+          daysPastDue: stats.daysPastDue,
           babySizeComparison: stats.babySizeComparison,
           isSampleData: false,
           expectedDueDate: stats.expectedDueDate,
@@ -258,9 +259,22 @@ class _MomHomeScreenState extends State<MomHomeScreen>
     });
 
     if (_useBackendStore) {
-      await _familyStore.loadAll(forceRefresh: true);
-      if (!mounted) return;
-      _applyFamilyStoreState();
+      try {
+        await _familyStore
+            .loadAll(forceRefresh: true)
+            .timeout(const Duration(seconds: 12));
+        if (!mounted) return;
+        _applyFamilyStoreState();
+      } on TimeoutException {
+        if (!mounted) return;
+        setState(() => _status = MomDashboardLoadStatus.error);
+      } catch (_) {
+        if (!mounted) return;
+        _applyFamilyStoreState();
+        if (_status == MomDashboardLoadStatus.loading) {
+          setState(() => _status = MomDashboardLoadStatus.error);
+        }
+      }
       return;
     }
 
@@ -674,6 +688,8 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                   ),
                 ),
               if (_useBackendStore &&
+                  (_status == MomDashboardLoadStatus.ready ||
+                      _status == MomDashboardLoadStatus.empty) &&
                   (_data == null ||
                       _familyStore.userProfile?.actualDeliveryDate != null))
                 TextButton.icon(
@@ -696,12 +712,9 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                 _buildErrorState(palette)
               else if (_useBackendStore &&
                   _familyStore.userProfile?.actualDeliveryDate != null)
-                ElevatedButton.icon(
-                  icon: const Icon(Icons.child_care_rounded),
-                  onPressed: _openPostpartum,
-                  label: Text(
-                    AppLocalizations.of(context).postpartumDashboardTitle,
-                  ),
+                _buildPostpartumHomeCard(
+                  palette,
+                  _familyStore.userProfile!.actualDeliveryDate!,
                 )
               else if (_status == MomDashboardLoadStatus.empty || _data == null)
                 _buildEmptyState(palette)
@@ -897,7 +910,11 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${overview.daysRemaining} days until due date',
+                      overview.daysPastDue > 0
+                          ? '${overview.daysPastDue} days past estimated due date'
+                          : overview.daysRemaining == 0
+                          ? 'Today is the estimated due date'
+                          : '${overview.daysRemaining} days until due date',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
@@ -1858,6 +1875,84 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                     : 'My baby has arrived',
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPostpartumHomeCard(
+    MomDashboardPalette palette,
+    DateTime deliveryDate,
+  ) {
+    final tamil = AppLocalizations.of(context).isTamil;
+    final localDate = deliveryDate.toLocal();
+    final daysSinceBirth = DateTime.now()
+        .difference(DateTime(localDate.year, localDate.month, localDate.day))
+        .inDays
+        .clamp(0, 9999);
+
+    return MomGlassCard(
+      palette: palette,
+      borderRadius: 24,
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: palette.badgeFill,
+                ),
+                child: Icon(Icons.child_care_rounded, color: palette.accentColor),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tamil ? 'பிரசவத்திற்குப் பிந்தைய பராமரிப்பு' : 'Postpartum care',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: palette.titleColor,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      tamil
+                          ? 'உங்கள் குழந்தை பிறந்தது · நாள் $daysSinceBirth'
+                          : 'Your baby arrived · Day $daysSinceBirth',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: palette.subtitleColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            tamil
+                ? 'பிறந்த தேதி: ${formatRecordDate(localDate)}'
+                : 'Birth date: ${formatRecordDate(localDate)}',
+            style: TextStyle(fontSize: 13, color: palette.subtitleColor),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.favorite_outline_rounded),
+              onPressed: _openPostpartum,
+              label: Text(AppLocalizations.of(context).postpartumDashboardTitle),
+            ),
+          ),
         ],
       ),
     );

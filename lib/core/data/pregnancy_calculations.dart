@@ -8,6 +8,7 @@ class CalculatedPregnancyStats {
     required this.daysRemaining,
     required this.trimesterLabel,
     required this.babySizeComparison,
+    this.daysPastDue = 0,
   });
 
   final DateTime? lastMenstrualPeriod;
@@ -19,6 +20,7 @@ class CalculatedPregnancyStats {
   final int daysRemaining;
   final String trimesterLabel;
   final String babySizeComparison;
+  final int daysPastDue;
 }
 
 /// Timezone-safe gestational calculations derived from persisted pregnancy dates.
@@ -46,7 +48,7 @@ class PregnancyCalculations {
     if (rawRemaining > 280 ||
         (lmp != null &&
             (_calendar(lmp).isAfter(today) ||
-                _calendar(lmp).isAfter(_calendar(edd))))) {
+                !_calendar(edd).isAfter(_calendar(lmp))))) {
       throw ArgumentError('Please check your dates.');
     }
     final gestationalDays = 280 - rawRemaining;
@@ -71,23 +73,22 @@ class PregnancyCalculations {
       currentWeek: currentWeek,
       dayInWeek: dayInWeek,
       daysRemaining: daysRemaining,
+      daysPastDue: rawRemaining < 0 ? -rawRemaining : 0,
       trimesterLabel: trimesterLabel,
       babySizeComparison: _babySizeForWeek(currentWeek),
     );
   }
 
   static String _babySizeForWeek(int week) {
-    if (week <= 4) return 'About the size of a poppy seed';
-    if (week <= 8) return 'About the size of a raspberry';
-    // Keep the dashboard comparison aligned with the Baby Development
-    // educational reference table for the same gestational week.
-    if (week <= 12) return 'About the size of a plum';
-    if (week <= 16) return 'About the size of an avocado';
-    if (week <= 20) return 'About the size of a banana';
-    if (week <= 24) return 'About the size of an ear of corn';
-    if (week <= 28) return 'About the size of an eggplant';
-    if (week <= 32) return 'About the size of a squash';
-    if (week <= 36) return 'About the size of a papaya';
-    return 'About the size of a watermelon';
+    if (week <= 6) return 'About the size of a tiny seed';
+    if (week <= 10) return 'About the size of a strawberry';
+    if (week <= 14) return 'About the size of a peach';
+    if (week <= 18) return 'About the size of a sweet pepper';
+    if (week <= 22) return 'About the size of a papaya';
+    if (week <= 26) return 'About the size of an ear of corn';
+    if (week <= 30) return 'About the size of a cabbage';
+    if (week <= 34) return 'About the size of a cantaloupe';
+    if (week <= 37) return 'About the size of a honeydew';
+    return 'About the size of a small watermelon';
   }
 }

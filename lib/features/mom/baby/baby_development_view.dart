@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
@@ -155,15 +157,14 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
   }
 
   Widget _buildPageTitleAndWeekControls(MomDashboardPalette palette) {
-    final trimester = _selectedWeek <= 13
-        ? '1st trimester'
-        : (_selectedWeek <= 27 ? '2nd trimester' : '3rd trimester');
+    final l10n = AppLocalizations.of(context);
+    final trimester = l10n.trimesterLabel(_selectedWeek);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Your baby',
+          l10n.yourBabyLabel,
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w500,
@@ -252,7 +253,7 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            'Wk',
+                            l10n.weekShortLabel,
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -399,7 +400,8 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
-                              'Educational Estimate',
+                              AppLocalizations.of(context)
+                                  .educationalEstimateLabel,
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
@@ -411,7 +413,9 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
                     ),
                   ),
                   IconButton(
-                    tooltip: isBookmarked ? 'Remove bookmark' : 'Bookmark week',
+                    tooltip: isBookmarked
+                        ? AppLocalizations.of(context).removeBookmarkLabel
+                        : AppLocalizations.of(context).bookmarkLabel,
                     visualDensity: VisualDensity.compact,
                     onPressed: () => _toggleBookmark(data.week),
                     icon: Icon(
@@ -431,7 +435,7 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Week ${data.week}',
+                    '${AppLocalizations.of(context).weekLabel} ${data.week}',
                           style: TextStyle(
                             fontSize: 28,
                             fontWeight: FontWeight.w700,
@@ -441,7 +445,8 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Size of a ${data.sizeComparison.toLowerCase()}',
+                          AppLocalizations.of(context)
+                              .sizeOfLabel(data.sizeComparison.toLowerCase()),
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
@@ -452,7 +457,7 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
                     ),
                   ),
                   const SizedBox(width: 14),
-                  _AbstractBabyIllustration(palette: palette),
+                  _AbstractBabyIllustration(palette: palette, week: data.week),
                 ],
               ),
               const SizedBox(height: 14),
@@ -462,7 +467,7 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
                   Expanded(
                     child: _MetricPill(
                       palette: palette,
-                      label: 'Length',
+                      label: AppLocalizations.of(context).lengthLabel,
                       value: data.estimatedLength,
                     ),
                   ),
@@ -470,7 +475,7 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
                   Expanded(
                     child: _MetricPill(
                       palette: palette,
-                      label: 'Weight',
+                      label: AppLocalizations.of(context).weightLabel,
                       value: data.estimatedWeight,
                     ),
                   ),
@@ -499,7 +504,7 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
         ),
         const SizedBox(height: 22),
         Text(
-          'This week baby is...',
+          AppLocalizations.of(context).thisWeekBabyLabel,
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
@@ -544,7 +549,8 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                topic.title,
+                                AppLocalizations.of(context)
+                                    .babyTopicTitle(topic.id, topic.title),
                                 style: TextStyle(
                                   fontSize: 14.5,
                                   fontWeight: FontWeight.w700,
@@ -553,7 +559,8 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
                               ),
                               const SizedBox(height: 3),
                               Text(
-                                topic.summary,
+                                AppLocalizations.of(context)
+                                    .babyTopicSummary(topic.id, topic.summary),
                                 style: TextStyle(
                                   fontSize: 13,
                                   height: 1.4,
@@ -579,7 +586,7 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
         ),
         const SizedBox(height: 22),
         Text(
-          'Mom\'s body this week',
+          AppLocalizations.of(context).momsBodyThisWeekLabel,
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
@@ -596,7 +603,8 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                data.momBodyChanges,
+                AppLocalizations.of(context)
+                    .babyBodyChanges(data.momBodyChanges),
                 style: TextStyle(
                   fontSize: 13.5,
                   height: 1.48,
@@ -619,7 +627,7 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: Text(
-                          symptom,
+                          AppLocalizations.of(context).babySymptom(symptom),
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -784,7 +792,7 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
           ),
           const SizedBox(height: 12),
           Text(
-            'Loading Week $_selectedWeek...',
+            AppLocalizations.of(context).loadingWeekLabel(_selectedWeek),
             style: TextStyle(fontSize: 14, color: palette.subtitleColor),
           ),
         ],
@@ -797,7 +805,7 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
       palette: palette,
       padding: const EdgeInsets.all(24),
       child: Text(
-        'No development details available for this week yet.',
+        AppLocalizations.of(context).noDevelopmentDetailsLabel,
         textAlign: TextAlign.center,
         style: TextStyle(fontSize: 14, color: palette.subtitleColor),
       ),
@@ -811,7 +819,7 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
       child: Column(
         children: [
           Text(
-            'Unable to load week details',
+            AppLocalizations.of(context).unableToLoadWeekLabel,
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
@@ -822,7 +830,7 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
           TextButton(
             onPressed: () => _loadWeek(_selectedWeek),
             child: Text(
-              'Try Again',
+              AppLocalizations.of(context).tryAgainLabel,
               style: TextStyle(color: palette.accentColor),
             ),
           ),
@@ -880,63 +888,116 @@ class _MetricPill extends StatelessWidget {
   }
 }
 
-class _AbstractBabyIllustration extends StatelessWidget {
-  const _AbstractBabyIllustration({required this.palette});
+class _AbstractBabyIllustration extends StatefulWidget {
+  const _AbstractBabyIllustration({required this.palette, required this.week});
 
   final MomDashboardPalette palette;
+  final int week;
+
+  @override
+  State<_AbstractBabyIllustration> createState() =>
+      _AbstractBabyIllustrationState();
+}
+
+class _AbstractBabyIllustrationState extends State<_AbstractBabyIllustration>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final growth = (0.94 + (widget.week / 40).clamp(0.0, 1.0) * 0.10);
     return SizedBox(
       width: 82,
       height: 82,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Container(
-            width: 82,
-            height: 82,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: palette.trackColor,
-              border: Border.all(
-                color: palette.accentColor.withValues(alpha: 0.25),
-                width: 1.4,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final wave = Curves.easeInOut.transform(_controller.value);
+          final pulse = 1.0 + (0.045 * math.sin(_controller.value * math.pi * 2));
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              Transform.scale(
+                scale: 0.78 + (wave * 0.25),
+                child: Container(
+                  width: 82,
+                  height: 82,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: palette.accentColor.withValues(
+                        alpha: (0.24 * (1 - wave)).clamp(0.0, 1.0),
+                      ),
+                      width: 1.4,
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: palette.badgeFill,
-            ),
-            child: Icon(
-              Icons.favorite_rounded,
-              size: 28,
-              color: palette.accentColor,
-            ),
-          ),
-          Positioned(
-            right: 4,
-            top: 6,
-            child: Container(
-              width: 22,
-              height: 22,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: palette.scaffoldBackground,
-                border: Border.all(color: palette.glassBorder, width: 1),
+              Container(
+                width: 82,
+                height: 82,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: palette.trackColor,
+                  border: Border.all(
+                    color: palette.accentColor.withValues(alpha: 0.25),
+                    width: 1.4,
+                  ),
+                ),
               ),
-              child: Icon(
-                Icons.auto_awesome_rounded,
-                size: 12,
-                color: palette.accentColor,
+              Transform.scale(
+                scale: growth * pulse,
+                child: Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: palette.badgeFill,
+                  ),
+                  child: Icon(
+                    Icons.favorite_rounded,
+                    size: 28,
+                    color: palette.accentColor,
+                  ),
+                ),
               ),
-            ),
-          ),
-        ],
+              Positioned(
+                right: 4,
+                top: 6,
+                child: Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: palette.scaffoldBackground,
+                    border: Border.all(color: palette.glassBorder, width: 1),
+                  ),
+                  child: Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 12,
+                    color: palette.accentColor,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

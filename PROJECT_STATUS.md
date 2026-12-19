@@ -433,6 +433,32 @@ This is a working engineering status, not a production-readiness declaration. St
 3. Audit all other Mom/Dad feature persistence, ownership, account-bound caches, and offline/local-only stores; update this file after each milestone.
 4. Complete Gemini, localization, data deletion, security, and deployment reviews; set up a production API URL and release signing only from owner-approved configuration.
 
+## Pregnancy date validation remediation (2026-12-19)
+
+Implementation is complete for the safely executable date-contract corrections. Flutter and backend now reject an expected due date that is equal to or earlier than the LMP, calculate the EDD from 280 calendar days, expose `days_past_due`, and keep overdue messaging distinct from estimated days remaining. The setup date pickers no longer arbitrarily prevent older valid dates (two-year LMP and one-year EDD windows); impossible/future dates continue to be rejected by validation. Mom dashboard due messaging consumes the shared calculation, and the existing Baby Development week synchronization remains intact.
+
+Regression coverage added/updated:
+
+- Flutter exact-date table covers 19 Sep 2026, 18 Dec 2026, 1 Jan 2027, 29 Feb 2028, and 31 Dec 2026, plus equal/earlier EDD rejection and overdue-day calculations.
+- Backend covers the same calendar mappings, equal LMP/EDD rejection, and `days_past_due` response shape.
+- Appointment calendar regression was made viewport-safe by ensuring the selected day is visible before tapping (the prior test was date/viewport flaky, not a production failure).
+
+Verification for this milestone:
+
+| Check | Result | Evidence |
+|---|---|---|
+| `flutter analyze --no-pub` | PASS | No issues found. |
+| Full Flutter tests | PASS | 181 tests passed. |
+| Backend tests | PASS | 161 passed with `$env:DEBUG='true'`; direct shell run without the override remains blocked by inherited `DEBUG=WARN`. |
+| `git diff --check` | PASS | No whitespace errors. |
+| Debug APK | PASS | `flutter build apk --debug --no-pub --dart-define-from-file=firebase.local.json`; APK produced successfully. |
+
+Remaining acceptance items are intentionally separate from implementation: clinical review of educational pregnancy/wellness content, live provider/device verification where not already recorded, supported-language completeness, production API/release signing, and manual accessibility review. No production data, billing, credentials, or destructive live operations were used.
+
+## Postpartum return-home fix (2026-12-19)
+
+Returning from Postpartum previously left the authenticated Mom home with only an appointments link and a single postpartum button. This was caused by the dashboard intentionally replacing the pregnancy overview with a minimal `actualDeliveryDate != null` branch. The branch now renders a clear postpartum summary card with birth date, postpartum day count, and a functional Postpartum Care action. Pregnancy estimates remain hidden after confirmed delivery, while appointments and account-scoped records remain available. Flutter analysis and the Mom dashboard widget tests pass after this change; a debug APK was rebuilt successfully. Emulator installation was not uniquely targeted because multiple devices were connected, so physical visual confirmation remains queued.
+
 ## Constraints
 
 - Keep Firebase on Spark and Supabase on Free; do not enable billing or migrate storage.
@@ -450,3 +476,45 @@ Preserve Phase 1 and refine existing flows. Apply these checks to every change a
 - [ ] In every phase and Phase 8 localization, personalize Mom and Dad journeys in all supported languages. Use calm everyday language without jargon, alarm or medical certainty. Reuse profile data, minimize required inputs, calculate derived values, reveal advanced options on demand and give each screen a clear primary action. Avoid clutter, excess cards, long forms and complicated navigation.
 - [ ] Preserve the caring companion design with readable type, accessible contrast, comfortable touch targets and consistent spacing. Check friendly loading, empty, offline and error states, retain input on recoverable errors and confirm sensitive or irreversible actions.
 - [ ] Phase 9 final functional and usability gate is pending. Record pass, failure or justified non-applicability for each check above per module in the 30-row inventory, by role and language. Repeat date regressions on both platforms, permission revocation, account switching, device journeys and persistence checks. Separate automated evidence from live results.
+
+### Synthetic postpartum reset (2026-12-19)
+
+After user confirmation that the account was synthetic, a guarded Firebase Admin operation verified the requested email and Mom role, then removed only that account's `actual_delivery_date` and the matching family pregnancy-profile field. No unrelated account or record was modified. The emulator app was force-stopped and relaunched to reload pregnancy mode.
+
+### Tamil Baby Development localization (2026-12-19)
+
+The Baby Development screen had English literals in its authenticated Tamil view. Centralized Tamil/English strings now cover trimester labels, week controls, educational estimate, size/length/weight labels, topic titles and summaries, Mom body guidance, symptoms, loading/error/empty states, and bookmark tooltips. Flutter analysis passed and Baby Development plus pregnancy setup regressions passed (10 tests).
+
+### Pregnancy profile feedback and persistence (2026-12-19)
+
+The profile pregnancy editor now visibly warns about missing dates, future LMPs, due dates that are equal to/earlier than LMP, past/today due dates, and estimates at or beyond 41 weeks. Invalid combinations disable saving. Successful backend saves show confirmation; backend failures show a retryable error instead of silently closing. Existing profile loading already reads the durable family pregnancy record when the dashboard payload omits it, so onboarding LMP/EDD values are not replaced by placeholders. Mom profile, dashboard, and pregnancy regressions passed after the change.
+
+The authenticated Mom dashboard backend load now has a 12-second timeout and transitions to its retry/error state instead of leaving the loading progress indicator indefinitely when the API or emulator network is unavailable.
+
+The editor now preserves the onboarding/profile LMP and EDD exactly as entered when the LMP picker is changed; it does not silently replace the saved EDD. It shows a concise date-check result when the pair matches the 280-day estimate or when the entered pair differs, while only invalid test conditions block saving. The confirmation text is intentionally simple. Analysis and Mom profile tests pass.
+
+Onboarding now shows the automatically calculated EDD immediately after an LMP is selected (`LMP + 280 calendar days`). The user can edit that EDD within the onboarding flow; an edited value is carried through the review step and persisted as the expected due date, while resetting returns to the calculated date. The review step displays both the entered LMP and the resulting EDD. Flutter analysis and the pregnancy setup suite (6 tests) pass.
+
+Fixed an interaction defect where tapping the EDD card after entering an LMP switched to standalone-EDD mode and opened a stale/default date (the reported June 17 value). With an LMP selected, the EDD card now displays and edits the calculated/overridden EDD; standalone EDD mode is used only when no LMP was selected. For an LMP of 20 Oct 2026, the calculated EDD is 27 Jul 2027. Analysis and pregnancy setup tests remain passing.
+
+The onboarding selected-date summary now displays pregnancy month, completed week, and additional days instead of only the raw calendar date. Updated widget expectations reflect the new user-facing result.
+
+The LMP date picker now opens on the current month/day by default. The user can navigate backward or forward through the permitted date range and select the actual LMP; an existing selected LMP remains the initial date when editing. Analysis and pregnancy setup tests pass.
+
+LMP/EDD linkage feedback now reports the exact signed day difference between an edited EDD and the LMP + 280-day estimate while preserving both entered dates. Profile date checks report the same earlier/later difference. This keeps clinician corrections possible without hiding the relationship between the two inputs.
+
+When both LMP and an edited EDD are present but do not match the standard linked calculation, onboarding now hides the potentially misleading Month/Week/Days stage summary. It retains the entered dates and exact validation difference. EDD-only dating still shows its derived stage. Analysis and onboarding tests pass.
+
+Removed the duplicate standalone EDD option card when LMP mode is active. The linked EDD is now shown once in the calculated EDD card with one Edit/Reset action; the standalone EDD card remains available only when the user chooses EDD without an LMP. Updated onboarding regression coverage passes.
+
+Restored the alternate `Estimated Due Date (EDD)` option card at the user's request. It remains visible alongside the linked calculated EDD card; when LMP mode is active, tapping it edits the linked EDD rather than switching to an unrelated stale date. Standalone EDD selection remains available when no LMP is selected.
+
+Clarification: the large linked EDD preview card was then removed as requested. The alternate `Estimated Due Date (EDD)` option card is the sole visible EDD card; in LMP mode it displays the calculated/edited date and opens the linked EDD editor. EDD-only mode continues to use the same card.
+
+Unified baby-size labels across Mom Home and Baby Development. Week 8 now uses the same `strawberry` label in both surfaces (the previous dashboard `raspberry` label came from a separate table). Baby Development now has a gentle one-shot radar-ring pulse and week-scaled heart growth around the illustration; it does not run indefinitely, so widget tests settle normally. Analysis and Baby Development/date tests pass.
+
+The Mom Home `Appointments` shortcut was previously rendered while the authenticated dashboard was still loading, which made the loading card appear appointment-specific. It now appears only after the dashboard reaches ready/empty state; loading and error states no longer show that shortcut. Analysis and Mom dashboard tests pass.
+
+Authenticated Nutrition & Wellness now renders a non-empty generic “Avoid for now” food-safety list (alcohol; raw/undercooked animal foods; unpasteurised products; high-mercury fish; unsafe/unwashed food). It remains educational, not personalized medical advice, and retains the maternity-care-team disclaimer. The list is aligned with CDC/FDA food-safety guidance and Mom Health tests pass.
+
+The user rejected static authenticated nutrition content. The authenticated backend summary has therefore been returned to an empty avoid list and the UI hides that section when no backend/AI guidance exists. The unauthenticated preview fixture remains unchanged for widget-preview tests; no authenticated food list is fabricated.

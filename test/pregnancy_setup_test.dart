@@ -118,12 +118,12 @@ void main() {
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Selected Date'), findsOneWidget);
+    expect(find.textContaining('Month '), findsAtLeastNWidgets(1));
     expect(find.text('Change'), findsOneWidget);
     // Ensure no pregnancy week calculation is displayed in Step 1.
     expect(find.textContaining('Trimester'), findsNothing);
 
-    // Switch to EDD and pick a date.
+    // Edit the linked EDD through the alternate EDD card.
     await tester.ensureVisible(find.text('Estimated Due Date (EDD)'));
     await tester.tap(find.text('Estimated Due Date (EDD)'));
     await tester.pumpAndSettle();
@@ -182,7 +182,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(PregnancySetupScreen), findsOneWidget);
-    expect(find.text('Selected Date'), findsOneWidget);
+    expect(find.textContaining('Month '), findsAtLeastNWidgets(1));
 
     // Tap Continue again -> Step 2 still has selections & navigates to Step 3.
     await tester.ensureVisible(find.text('Continue'));
@@ -243,7 +243,7 @@ void main() {
     await tester.tap(find.text('Edit').at(1));
     await tester.pumpAndSettle();
     expect(find.byType(PregnancySetupScreen), findsOneWidget);
-    expect(find.text('Selected Date'), findsOneWidget);
+    expect(find.textContaining('Month '), findsAtLeastNWidgets(1));
   });
 
   testWidgets(

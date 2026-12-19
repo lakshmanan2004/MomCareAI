@@ -14,6 +14,7 @@ void main() {
       expect(stats.currentWeek, days ~/ 7);
       expect(stats.dayInWeek, days % 7);
       expect(stats.daysRemaining, days > 280 ? 0 : 280 - days);
+      expect(stats.daysPastDue, days > 280 ? days - 280 : 0);
       expect(stats.progress, days > 280 ? 1 : days / 280);
       expect(
         stats.trimesterLabel,
@@ -25,6 +26,40 @@ void main() {
       );
     });
   }
+  test('LMP uses the 280-calendar-day EDD table across year boundaries', () {
+    final cases = <DateTime, DateTime>{
+      DateTime(2026, 9, 19): DateTime(2027, 6, 26),
+      DateTime(2026, 12, 18): DateTime(2027, 9, 24),
+      DateTime(2027, 1, 1): DateTime(2027, 10, 8),
+      DateTime(2028, 2, 29): DateTime(2028, 12, 5),
+      DateTime(2026, 12, 31): DateTime(2027, 10, 7),
+    };
+    for (final entry in cases.entries) {
+      final stats = PregnancyCalculations.calculate(
+        lastMenstrualPeriod: entry.key,
+        referenceDate: entry.key,
+      );
+      expect(stats.expectedDueDate, entry.value);
+    }
+  });
+
+  test('equal or earlier due dates are rejected', () {
+    final lmp = DateTime(2026, 12, 18);
+    expect(
+      () => PregnancyCalculations.calculate(
+        lastMenstrualPeriod: lmp,
+        expectedDueDate: lmp,
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      () => PregnancyCalculations.calculate(
+        lastMenstrualPeriod: lmp,
+        expectedDueDate: DateTime(2026, 12, 17),
+      ),
+      throwsArgumentError,
+    );
+  });
   test('Adjusted date drives age without fabricating a period', () {
     final due = DateTime(2024, 12, 12);
     final request = PregnancyCreateRequest.fromSetupDates(expectedDueDate: due);

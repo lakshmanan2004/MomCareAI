@@ -25,7 +25,7 @@ class PregnancyService:
         if not expected_due_date and not last_menstrual_period:
             raise HTTPException(400, "Please enter a date.")
         due = expected_due_date or PregnancyService.calculate_expected_due_date(last_menstrual_period)
-        if (last_menstrual_period and due < last_menstrual_period) or (due - today).days > 280:
+        if (last_menstrual_period and due <= last_menstrual_period) or (due - today).days > 280:
             raise HTTPException(400, "Please check your estimated due date.")
         days = 280 + (today - due).days
         weeks, extra = divmod(days, 7)
@@ -33,6 +33,7 @@ class PregnancyService:
             "gestational_days": days, "pregnancy_week": weeks, "day_in_week": extra,
             "remaining_days": max(0, 280 - days), "progress": min(1.0, days / 280),
             "trimester": 1 if weeks < 14 else 2 if weeks < 28 else 3,
+            "days_past_due": max(0, (today - due).days),
         }
 
     @staticmethod

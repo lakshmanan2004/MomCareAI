@@ -125,7 +125,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // Select tomorrow's day number in calendar
-      await tester.tap(find.text('${tomorrow.day}').first);
+      final dayFinder = find.text('${tomorrow.day}').first;
+      await tester.ensureVisible(dayFinder);
+      await tester.tap(dayFinder);
       await tester.pumpAndSettle();
       expect(find.text('Dr. Kavitha'), findsOneWidget);
     },

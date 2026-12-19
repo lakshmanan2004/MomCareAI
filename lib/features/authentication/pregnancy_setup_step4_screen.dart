@@ -2,6 +2,7 @@ import 'private_profile_photo.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/data/backend_models.dart';
+import '../../core/data/pregnancy_calculations.dart';
 import '../../core/data/family_context_store.dart';
 import '../../core/network/authenticated_api_client.dart';
 import 'auth_controller.dart';
@@ -20,11 +21,13 @@ class PregnancyStep1Summary {
     required this.dateOption,
     required this.selectedDate,
     required this.expectingType,
+    this.dueDateOverride,
   });
 
   final PregnancyDateOption dateOption;
   final DateTime selectedDate;
   final PregnancyExpectingType expectingType;
+  final DateTime? dueDateOverride;
 }
 
 /// Step 4 of Pregnancy Information Setup: Review & Confirmation (UI-only).
@@ -142,7 +145,9 @@ class _PregnancySetupStep4ScreenState extends State<PregnancySetupStep4Screen> {
         final isLmp = widget.step1Data.dateOption == PregnancyDateOption.lmp;
         final req = PregnancyCreateRequest.fromSetupDates(
           lmpDate: isLmp ? widget.step1Data.selectedDate : null,
-          expectedDueDate: isLmp ? null : widget.step1Data.selectedDate,
+          expectedDueDate: isLmp
+              ? widget.step1Data.dueDateOverride
+              : widget.step1Data.selectedDate,
           localExtras: PregnancySetupExtras(
             pregnancyType: widget.step1Data.expectingType.name,
             pregnancyConfirmation: widget.step2Data.confirmation?.name,
@@ -327,20 +332,20 @@ class _PregnancySetupStep4ScreenState extends State<PregnancySetupStep4Screen> {
                     children: [
                       Text(
                         dateTypeLabel,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: palette.subtitleColor,
-                        ),
+                        style: TextStyle(fontSize: 12.5, color: palette.subtitleColor),
                       ),
                       const SizedBox(height: 3),
                       Text(
                         _formatDate(widget.step1Data.selectedDate),
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: palette.titleColor,
-                        ),
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: palette.titleColor),
                       ),
+                      if (widget.step1Data.dateOption == PregnancyDateOption.lmp) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          '${strings.dueDateLabel}: ${_formatDate(widget.step1Data.dueDateOverride ?? PregnancyCalculations.shift(widget.step1Data.selectedDate, 280))}',
+                          style: TextStyle(fontSize: 13, color: palette.titleColor),
+                        ),
+                      ],
                     ],
                   ),
                 ),

@@ -235,6 +235,8 @@ class MomHealthDataSource {
       ],
       alsoTryFoods:
           'Try a varied plate with vegetables, beans or lentils, whole grains, fruit, and water. General ideas only—follow your maternity care team\'s guidance.',
+      // No hardcoded food list in authenticated mode. A future backend/AI
+      // response must provide any pregnancy-stage-specific guidance.
       avoidFoods: const [],
       isSampleData: false,
       vitalReadings: readings,

@@ -31,10 +31,10 @@ class PregnancyProfileCreate(BaseModel):
         if (
             self.expected_due_date
             and self.last_menstrual_period
-            and self.expected_due_date < self.last_menstrual_period
+            and self.expected_due_date <= self.last_menstrual_period
         ):
             raise ValueError(
-                "Expected due date cannot be before the last menstrual period."
+                "Expected due date must be after the last menstrual period."
             )
 
         return self
@@ -56,6 +56,7 @@ class PregnancyProgressResponse(BaseModel):
     remaining_days: int
     day_in_week: int
     trimester: int
+    days_past_due: int = 0
     progress: float
 
 

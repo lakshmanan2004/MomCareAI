@@ -5,6 +5,7 @@ import 'auth_glass_widgets.dart';
 import 'auth_models.dart';
 import 'auth_strings.dart';
 import 'auth_navigation.dart';
+import '../../core/data/pregnancy_calculations.dart';
 import 'pregnancy_setup_step2_screen.dart';
 import 'pregnancy_setup_step4_screen.dart';
 
@@ -40,6 +41,7 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
 
   PregnancyDateOption? _selectedDateOption;
   DateTime? _selectedDate;
+  DateTime? _dueDateOverride;
   PregnancyExpectingType? _selectedExpectingType;
   PregnancyStep2Draft? _step2Draft;
 
@@ -88,6 +90,7 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
       _selectedDateOption = option;
       if (optionChanged) {
         _selectedDate = null;
+        _dueDateOverride = null;
       }
       _dateValidationError = null;
     });
@@ -103,8 +106,8 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
     final isLmp = option == PregnancyDateOption.lmp;
 
     final firstDate = isLmp
-        ? today.subtract(const Duration(days: 294))
-        : today.subtract(const Duration(days: 30));
+        ? today.subtract(const Duration(days: 730))
+        : today.subtract(const Duration(days: 365));
     final lastDate = isLmp
         ? today
         : DateTime(today.year, today.month, today.day + 280);
@@ -114,7 +117,7 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
             !_selectedDate!.isAfter(lastDate)
         ? _selectedDate!
         : (isLmp
-              ? today.subtract(const Duration(days: 70))
+              ? today
               : today.add(const Duration(days: 180)));
 
     final picked = await showDatePicker(
@@ -143,6 +146,76 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
   String _formatReadableDate(DateTime date) {
     return '${date.day.toString().padLeft(2, '0')} '
         '${_months[date.month - 1]} ${date.year}';
+  }
+
+  String? _pregnancyStageSummary(AuthStrings strings) {
+    final selected = _selectedDate;
+    if (selected == null || _selectedDateOption == null) return null;
+    // Do not show a misleading pregnancy age when both dates were entered but
+    // the edited EDD no longer matches the LMP-based 280-day contract.
+    if (_selectedDateOption == PregnancyDateOption.lmp &&
+        _dueDateOverride != null) {
+      return null;
+    }
+    try {
+      final stats = PregnancyCalculations.calculate(
+        lastMenstrualPeriod: _selectedDateOption == PregnancyDateOption.lmp
+            ? selected
+            : null,
+        expectedDueDate: _selectedDateOption == PregnancyDateOption.edd
+            ? selected
+            : (_dueDateOverride ?? PregnancyCalculations.shift(selected, 280)),
+      );
+      final month = (stats.gestationalDays / 30.44).floor() + 1;
+      return strings.isTamil
+          ? 'மாதம் $month · வாரம் ${stats.currentWeek} · ${stats.dayInWeek} நாட்கள்'
+          : 'Month $month · Week ${stats.currentWeek} · ${stats.dayInWeek} days';
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  String? _eddLinkSummary(AuthStrings strings) {
+    if (_selectedDateOption != PregnancyDateOption.lmp ||
+        _selectedDate == null ||
+        _dueDateOverride == null) {
+      return null;
+    }
+    final calculated = PregnancyCalculations.shift(_selectedDate!, 280);
+    final delta = _dueDateOverride!.difference(calculated).inDays;
+    if (delta == 0) return null;
+    final direction = delta < 0
+        ? (strings.isTamil ? 'முன்னதாக' : 'earlier')
+        : (strings.isTamil ? 'பின்னதாக' : 'later');
+    final days = delta.abs();
+    return strings.isTamil
+        ? 'LMP + 280 கணிப்பை விட $days நாட்கள் $direction. இரண்டு தேதிகளும் சேமிக்கப்படும்.'
+        : 'EDD is $days days $direction than the LMP + 280-day estimate. Both dates will be saved.';
+  }
+
+  Future<void> _editDueDateFromLmp(AuthStrings strings) async {
+    final lmp = _selectedDate;
+    if (_selectedDateOption != PregnancyDateOption.lmp || lmp == null) return;
+    final calculated = PregnancyCalculations.shift(lmp, 280);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _dueDateOverride ?? calculated,
+      firstDate: lmp.add(const Duration(days: 1)),
+      lastDate: lmp.add(const Duration(days: 365)),
+      helpText: strings.isTamil ? 'EDD-ஐத் திருத்தவும்' : 'Edit estimated due date',
+    );
+    if (picked == null || !mounted) return;
+    final normalized = DateTime(picked.year, picked.month, picked.day);
+    if (!normalized.isAfter(lmp)) {
+      setState(() => _dateValidationError = strings.isTamil
+          ? 'EDD, LMP தேதிக்குப் பிறகு இருக்க வேண்டும்.'
+          : 'The due date must be after the LMP.');
+      return;
+    }
+    setState(() {
+      _dueDateOverride = normalized == calculated ? null : normalized;
+      _dateValidationError = null;
+    });
   }
 
   Future<void> _handleContinue(AuthStrings strings) async {
@@ -175,6 +248,7 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
         dateOption: _selectedDateOption!,
         selectedDate: _selectedDate!,
         expectingType: _selectedExpectingType!,
+        dueDateOverride: _dueDateOverride,
       );
       final result = await Navigator.of(context)
           .push<PregnancySetupStep2Result>(
@@ -281,6 +355,54 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
                   onTap: () =>
                       _selectDateOption(PregnancyDateOption.lmp, strings),
                 ),
+                if (_selectedDateOption == PregnancyDateOption.edd &&
+                    _dueDateOverride != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.inputFill,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: palette.glassBorder),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${strings.dueDateLabel}: ${_formatReadableDate(_dueDateOverride ?? PregnancyCalculations.shift(_selectedDate!, 280))}',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: palette.titleColor,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => _editDueDateFromLmp(strings),
+                          child: Text(
+                            _dueDateOverride == null
+                                ? (strings.isTamil ? 'திருத்து' : 'Edit')
+                                : (strings.isTamil ? 'மீட்டமை' : 'Reset'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_eddLinkSummary(strings) != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _eddLinkSummary(strings)!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.3,
+                        color: palette.subtitleColor,
+                      ),
+                    ),
+                  ],
+                ],
                 const SizedBox(height: 10),
                 PregnancyOptionCard(
                   palette: palette,
@@ -289,11 +411,32 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
                   subtitle: strings.eddCardSubtitle,
                   selectedDate: _selectedDateOption == PregnancyDateOption.edd
                       ? _selectedDate
-                      : null,
+                      : (_selectedDateOption == PregnancyDateOption.lmp &&
+                              _selectedDate != null
+                          ? (_dueDateOverride ??
+                              PregnancyCalculations.shift(_selectedDate!, 280))
+                          : null),
                   isSelected: _selectedDateOption == PregnancyDateOption.edd,
-                  onTap: () =>
-                      _selectDateOption(PregnancyDateOption.edd, strings),
+                  onTap: () {
+                    if (_selectedDateOption == PregnancyDateOption.lmp &&
+                        _selectedDate != null) {
+                      _editDueDateFromLmp(strings);
+                    } else {
+                      _selectDateOption(PregnancyDateOption.edd, strings);
+                    }
+                  },
                 ),
+                if (_eddLinkSummary(strings) != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _eddLinkSummary(strings)!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.3,
+                      color: palette.subtitleColor,
+                    ),
+                  ),
+                ],
                 TextButton(
                   onPressed: _skipping ? null : () => _skipDates(strings),
                   child: Text(
@@ -340,7 +483,8 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  strings.selectedDateLabel,
+                                  _pregnancyStageSummary(strings) ??
+                                      strings.selectedDateLabel,
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w600,
@@ -350,7 +494,8 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
                                 const SizedBox(height: 2),
                                 Text(
                                   _selectedDate != null
-                                      ? _formatReadableDate(_selectedDate!)
+                                      ? (_pregnancyStageSummary(strings) ??
+                                          _formatReadableDate(_selectedDate!))
                                       : strings.selectDateButton,
                                   style: TextStyle(
                                     fontSize: 15,

@@ -18,7 +18,8 @@ def test_leap_and_trimester_boundaries(days):
     result = PregnancyService.calculate_pregnancy_progress(start, today=start + timedelta(days=days))
     assert result == dict(gestational_days=days, pregnancy_week=days // 7, day_in_week=days % 7,
                           remaining_days=max(0, 280 - days), progress=min(1, days / 280),
-                          trimester=1 if days < 98 else 2 if days < 196 else 3)
+                          trimester=1 if days < 98 else 2 if days < 196 else 3,
+                          days_past_due=max(0, days - 280))
 
 
 def test_due_only_and_override():
@@ -31,6 +32,32 @@ def test_due_only_and_override():
         PregnancyProfileCreate(expected_due_date="2023-02-29")
     with pytest.raises(HTTPException):
         PregnancyService.calculate_pregnancy_progress(None, due, date(2024, 1, 1))
+
+
+def test_equal_lmp_and_edd_are_rejected():
+    with pytest.raises(ValidationError):
+        PregnancyProfileCreate(
+            last_menstrual_period=date(2026, 9, 19),
+            expected_due_date=date(2026, 9, 19),
+        )
+    with pytest.raises(HTTPException):
+        PregnancyService.calculate_pregnancy_progress(
+            date(2026, 9, 19), date(2026, 9, 19), date(2026, 9, 19)
+        )
+
+
+@pytest.mark.parametrize(
+    ("lmp", "edd"),
+    [
+        (date(2026, 9, 19), date(2027, 6, 26)),
+        (date(2026, 12, 18), date(2027, 9, 24)),
+        (date(2027, 1, 1), date(2027, 10, 8)),
+        (date(2028, 2, 29), date(2028, 12, 5)),
+        (date(2026, 12, 31), date(2027, 10, 7)),
+    ],
+)
+def test_standard_edd_calendar_dates(lmp, edd):
+    assert PregnancyService.calculate_expected_due_date(lmp) == edd
 
 
 def test_update_recalculates_and_preserves_override(monkeypatch):
