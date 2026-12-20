@@ -17,7 +17,7 @@ from app.repositories.reminder_repository import ReminderRepository
 def setup(monkeypatch):
     monkeypatch.setattr("app.core.security.initialize_firebase", lambda: None)
     monkeypatch.setattr("app.core.security.auth.verify_id_token",
-                        lambda token: {"uid": token, "email_verified": True})
+                        lambda token, **_kwargs: {"uid": token, "email_verified": True})
     users = {uid: {"uid": uid, "role": "dad" if uid == "dad" else "mom",
                    "family_id": None if uid == "outside" else "family"}
              for uid in ("mom", "dad", "outside")}

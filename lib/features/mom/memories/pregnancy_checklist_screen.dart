@@ -1,8 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../health/doctor_questions_screen.dart';
+import '../health/exercise_wellness_view.dart';
+import '../health/health_tracking_store.dart';
+import '../health/mood_tracker_screen.dart';
+import '../health/nutrition_diet_view.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
+import '../home/widgets/mom_filter_dropdown.dart';
 import 'memories_checklist_store.dart';
 
 String checklistCategoryLabel(ChecklistCategory cat, bool isTamil) {
@@ -32,17 +38,60 @@ class PregnancyChecklistScreen extends StatefulWidget {
 class _PregnancyChecklistScreenState extends State<PregnancyChecklistScreen> {
   final LocalMemoriesChecklistStore _store =
       LocalMemoriesChecklistStore.instance;
+  final LocalHealthTrackingStore _healthStore =
+      LocalHealthTrackingStore.instance;
 
   ChecklistFilterMode _mode = ChecklistFilterMode.all;
   ChecklistStatusFilter _statusFilter = ChecklistStatusFilter.all;
 
+  @override
+  void initState() {
+    super.initState();
+    _healthStore.addListener(_syncActiveAppointment);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncActiveAppointment();
+    });
+  }
+
+  @override
+  void dispose() {
+    _healthStore.removeListener(_syncActiveAppointment);
+    super.dispose();
+  }
+
+  void _syncActiveAppointment() {
+    _store.setActiveAppointmentKey(_healthStore.nearestUpcomingAppointment?.id);
+  }
+
+  bool? _autoCompletedForTask(ChecklistTaskItem task) =>
+      _store.autoCompletedForTask(task);
+
+  bool _effectiveCompleted(ChecklistTaskItem task) =>
+      _store.isTaskEffectivelyCompleted(task);
+
+  void _openLinkedScreen(String taskId) {
+    final Widget? page = switch (taskId) {
+      'chk_dw_1' || 'chk_dw_2' => const NutritionDashboardScreen(),
+      'chk_dw_3' => const MoodTrackerScreen(),
+      'chk_dw_4' => const ExerciseWellnessScreen(),
+      'chk_ap_3' => const DoctorQuestionsScreen(),
+      _ => null,
+    };
+    if (page == null) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
   List<ChecklistCategory> _visibleCategories() {
     return switch (_mode) {
-      ChecklistFilterMode.all => ChecklistCategory.values,
+      ChecklistFilterMode.all => const [
+          ChecklistCategory.dailyWellness,
+          ChecklistCategory.appointments,
+          ChecklistCategory.personalPreparation,
+          ChecklistCategory.custom,
+        ],
       ChecklistFilterMode.daily => const [ChecklistCategory.dailyWellness],
       ChecklistFilterMode.preparation => const [
           ChecklistCategory.appointments,
-          ChecklistCategory.babyPreparation,
           ChecklistCategory.personalPreparation,
         ],
       ChecklistFilterMode.custom => const [ChecklistCategory.custom],
@@ -97,7 +146,12 @@ class _PregnancyChecklistScreenState extends State<PregnancyChecklistScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  items: ChecklistCategory.values
+                  items: const [
+                    ChecklistCategory.dailyWellness,
+                    ChecklistCategory.appointments,
+                    ChecklistCategory.personalPreparation,
+                    ChecklistCategory.custom,
+                  ]
                       .map(
                         (c) => DropdownMenuItem(
                           value: c,
@@ -207,9 +261,64 @@ class _PregnancyChecklistScreenState extends State<PregnancyChecklistScreen> {
         ),
         child: SafeArea(
           child: AnimatedBuilder(
-            animation: _store,
+            animation: Listenable.merge([_store, _healthStore]),
             builder: (context, _) {
               final allTasks = _store.tasks;
+              final dailyTasks = allTasks
+                  .where((task) => task.category == ChecklistCategory.dailyWellness)
+                  .toList();
+              final preparationTasks = allTasks
+                  .where((task) => task.category != ChecklistCategory.dailyWellness)
+                  .toList();
+              final dailyDone = dailyTasks.where(_effectiveCompleted).length;
+              final preparationDone =
+                  preparationTasks.where(_effectiveCompleted).length;
+              Widget progressRow({
+                required String label,
+                required int done,
+                required int total,
+              }) {
+                final ratio = total == 0 ? 0.0 : done / total;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            label,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: palette.titleColor,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '$done / $total',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: palette.accentColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 7),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: ratio,
+                        minHeight: 8,
+                        backgroundColor: palette.trackColor,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          palette.accentColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              }
               final visibleCategories = _visibleCategories();
 
               return SingleChildScrollView(
@@ -220,7 +329,8 @@ class _PregnancyChecklistScreenState extends State<PregnancyChecklistScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Overall Completion Card
+                        // Progress is split by cadence: daily items reset,
+                        // while preparation items remain completed.
                         MomGlassCard(
                           palette: palette,
                           borderRadius: 24,
@@ -228,106 +338,76 @@ class _PregnancyChecklistScreenState extends State<PregnancyChecklistScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      '${_store.overallCompletionPercent}% Completed',
-                                      style: TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w700,
-                                        color: palette.titleColor,
-                                      ),
-                                    ),
-                                  ),
-                                  Text(
-                                    '${_store.completedTaskCount} / ${allTasks.length} tasks',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: palette.accentColor,
-                                    ),
-                                  ),
-                                ],
+                              progressRow(
+                                label: l10n.dailyChecklistLabel,
+                                done: dailyDone,
+                                total: dailyTasks.length,
                               ),
-                              const SizedBox(height: 10),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: LinearProgressIndicator(
-                                  value: _store.overallCompletionRatio,
-                                  minHeight: 8,
-                                  backgroundColor: palette.trackColor,
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    palette.accentColor,
-                                  ),
-                                ),
+                              const SizedBox(height: 16),
+                              progressRow(
+                                label: l10n.preparationChecklistLabel,
+                                done: preparationDone,
+                                total: preparationTasks.length,
                               ),
                             ],
                           ),
                         ),
                         const SizedBox(height: 12),
 
-                        // Checklist Mode Chips
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (final entry in [
-                                (
-                                  mode: ChecklistFilterMode.all,
-                                  label: l10n.allCategoriesLabel
-                                ),
-                                (
-                                  mode: ChecklistFilterMode.daily,
-                                  label: l10n.dailyChecklistLabel
-                                ),
-                                (
-                                  mode: ChecklistFilterMode.preparation,
-                                  label: l10n.preparationChecklistLabel
-                                ),
-                                (
-                                  mode: ChecklistFilterMode.custom,
-                                  label: l10n.customChecklistLabel
-                                ),
-                              ])
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ChoiceChip(
-                                    label: Text(entry.label),
-                                    selected: _mode == entry.mode,
-                                    onSelected: (_) =>
-                                        setState(() => _mode = entry.mode),
-                                    selectedColor: palette.accentColor
-                                        .withValues(alpha: 0.18),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-
-                        // Status Filter Chips
+                        // Category & Status Filter Dropdowns
                         Row(
                           children: [
-                            for (final st in ChecklistStatusFilter.values)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: Text(switch (st) {
-                                    ChecklistStatusFilter.all =>
-                                      l10n.allCategoriesLabel,
-                                    ChecklistStatusFilter.pending =>
-                                      l10n.pendingLabel,
-                                    ChecklistStatusFilter.completed =>
-                                      l10n.completedLabel,
-                                  }),
-                                  selected: _statusFilter == st,
-                                  onSelected: (_) =>
-                                      setState(() => _statusFilter = st),
-                                  selectedColor: palette.accentColor
-                                      .withValues(alpha: 0.18),
-                                ),
+                            Expanded(
+                              child: MomFilterDropdown<ChecklistFilterMode>(
+                                palette: palette,
+                                label: l10n.isTamil ? 'வகை' : 'Filter',
+                                value: _mode,
+                                options: [
+                                  MomFilterOption(
+                                    value: ChecklistFilterMode.all,
+                                    label: l10n.allCategoriesLabel,
+                                  ),
+                                  MomFilterOption(
+                                    value: ChecklistFilterMode.daily,
+                                    label: l10n.dailyChecklistLabel,
+                                  ),
+                                  MomFilterOption(
+                                    value: ChecklistFilterMode.preparation,
+                                    label: l10n.preparationChecklistLabel,
+                                  ),
+                                  MomFilterOption(
+                                    value: ChecklistFilterMode.custom,
+                                    label: l10n.customChecklistLabel,
+                                  ),
+                                ],
+                                onChanged: (next) =>
+                                    setState(() => _mode = next),
                               ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: MomFilterDropdown<ChecklistStatusFilter>(
+                                palette: palette,
+                                label: l10n.isTamil ? 'நிலை' : 'Status',
+                                value: _statusFilter,
+                                options: [
+                                  MomFilterOption(
+                                    value: ChecklistStatusFilter.all,
+                                    label: l10n.allCategoriesLabel,
+                                  ),
+                                  MomFilterOption(
+                                    value: ChecklistStatusFilter.pending,
+                                    label: l10n.pendingLabel,
+                                  ),
+                                  MomFilterOption(
+                                    value: ChecklistStatusFilter.completed,
+                                    label: l10n.completedLabel,
+                                  ),
+                                ],
+                                onChanged: (next) =>
+                                    setState(() => _statusFilter = next),
+                              ),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 14),
@@ -337,14 +417,20 @@ class _PregnancyChecklistScreenState extends State<PregnancyChecklistScreen> {
                               .where((t) => t.category == category)
                               .toList();
                           final catDone =
-                              catTasksAll.where((t) => t.isCompleted).length;
+                              catTasksAll.where(_effectiveCompleted).length;
                           final catFiltered = catTasksAll.where((t) {
+                            final done = _effectiveCompleted(t);
                             return switch (_statusFilter) {
                               ChecklistStatusFilter.all => true,
-                              ChecklistStatusFilter.pending => !t.isCompleted,
-                              ChecklistStatusFilter.completed => t.isCompleted,
+                              ChecklistStatusFilter.pending => !done,
+                              ChecklistStatusFilter.completed => done,
                             };
                           }).toList();
+
+                          if (category == ChecklistCategory.babyPreparation &&
+                              catTasksAll.isEmpty) {
+                            return const SizedBox.shrink();
+                          }
 
                           if (category == ChecklistCategory.custom &&
                               catTasksAll.isEmpty &&
@@ -396,50 +482,99 @@ class _PregnancyChecklistScreenState extends State<PregnancyChecklistScreen> {
                                       ),
                                     )
                                   else
-                                    ...catFiltered.map(
-                                      (task) => Row(
+                                    ...catFiltered.map((task) {
+                                      final autoState =
+                                          _autoCompletedForTask(task);
+                                      final isAuto = autoState != null;
+                                      final isDone = autoState ?? task.isCompleted;
+                                      return Row(
                                         children: [
                                           Checkbox(
-                                            value: task.isCompleted,
+                                            value: isDone,
                                             activeColor: palette.accentColor,
-                                            onChanged: (_) =>
-                                                _store.toggleTask(task.id),
+                                            onChanged: isAuto
+                                                ? (_) =>
+                                                    _openLinkedScreen(task.id)
+                                                : (_) =>
+                                                    _store.toggleTask(task.id),
                                           ),
                                           Expanded(
-                                            child: Text(
-                                              task.title,
-                                              style: TextStyle(
-                                                fontSize: 13.5,
-                                                decoration: task.isCompleted
-                                                    ? TextDecoration.lineThrough
-                                                    : null,
-                                                color: task.isCompleted
-                                                    ? palette.subtitleColor
-                                                    : palette.titleColor,
+                                            child: InkWell(
+                                              onTap: isAuto
+                                                  ? () =>
+                                                      _openLinkedScreen(task.id)
+                                                  : null,
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    task.title,
+                                                    style: TextStyle(
+                                                      fontSize: 13.5,
+                                                      decoration: isDone
+                                                          ? TextDecoration
+                                                              .lineThrough
+                                                          : null,
+                                                      color: isDone
+                                                          ? palette
+                                                              .subtitleColor
+                                                          : palette.titleColor,
+                                                    ),
+                                                  ),
+                                                  if (isAuto)
+                                                    Text(
+                                                      isDone
+                                                          ? (l10n.isTamil
+                                                              ? 'தானாக கண்காணிக்கப்பட்டது'
+                                                              : 'Auto-tracked')
+                                                          : (l10n.isTamil
+                                                              ? 'பதிவு செய்ய தட்டவும்'
+                                                              : 'Tap to log'),
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        color: palette
+                                                            .accentColor,
+                                                      ),
+                                                    ),
+                                                ],
                                               ),
                                             ),
                                           ),
-                                          IconButton(
-                                            onPressed: () =>
-                                                _openTaskDialog(existing: task),
-                                            icon: Icon(
-                                              Icons.edit_outlined,
-                                              size: 18,
-                                              color: palette.accentColor,
+                                          if (!isAuto) ...[
+                                            IconButton(
+                                              onPressed: () =>
+                                                  _openTaskDialog(
+                                                existing: task,
+                                              ),
+                                              icon: Icon(
+                                                Icons.edit_outlined,
+                                                size: 18,
+                                                color: palette.accentColor,
+                                              ),
                                             ),
-                                          ),
-                                          IconButton(
-                                            onPressed: () =>
-                                                _store.deleteTask(task.id),
-                                            icon: const Icon(
-                                              Icons.delete_outline_rounded,
-                                              size: 18,
-                                              color: Color(0xFFD9385A),
+                                            IconButton(
+                                              onPressed: () =>
+                                                  _store.deleteTask(task.id),
+                                              icon: const Icon(
+                                                Icons.delete_outline_rounded,
+                                                size: 18,
+                                                color: Color(0xFFD9385A),
+                                              ),
                                             ),
-                                          ),
+                                          ] else
+                                            IconButton(
+                                              onPressed: () =>
+                                                  _openLinkedScreen(task.id),
+                                              icon: Icon(
+                                                Icons.open_in_new_rounded,
+                                                size: 17,
+                                                color: palette.accentColor,
+                                              ),
+                                            ),
                                         ],
-                                      ),
-                                    ),
+                                      );
+                                    }),
                                 ],
                               ),
                             ),

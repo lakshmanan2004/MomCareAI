@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../core/network/ai_chat_api_client.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
 import 'health_tracking_store.dart';
@@ -397,6 +398,11 @@ class _KickCounterScreenState extends State<KickCounterScreen> {
                               }).toList(),
                             ),
                           ),
+                        const SizedBox(height: 14),
+                        _AiVitalsTrendCard(
+                          palette: palette,
+                          store: _store,
+                        ),
                       ],
                     ),
                   ),
@@ -405,6 +411,142 @@ class _KickCounterScreenState extends State<KickCounterScreen> {
             },
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AiVitalsTrendCard extends StatefulWidget {
+  const _AiVitalsTrendCard({
+    required this.palette,
+    required this.store,
+  });
+
+  final MomDashboardPalette palette;
+  final LocalHealthTrackingStore store;
+
+  @override
+  State<_AiVitalsTrendCard> createState() => _AiVitalsTrendCardState();
+}
+
+class _AiVitalsTrendCardState extends State<_AiVitalsTrendCard> {
+  bool _loading = false;
+  String? _summary;
+  String? _disclaimer;
+  String? _error;
+
+  Future<void> _generate() async {
+    final isTamil = AppLocalizations.of(context).isTamil;
+    final vitals = widget.store.vitalReadings
+        .take(10)
+        .map((v) => '${v.kind.name}: ${v.value} ${v.unit} (${v.recordedAt.day}/${v.recordedAt.month})')
+        .toList();
+    final kicks = widget.store.kickSessions
+        .take(10)
+        .map((k) => '${k.kickCount} kicks in ${k.duration.inMinutes}m (${k.startedAt.day}/${k.startedAt.month})')
+        .toList();
+    if (vitals.isEmpty && kicks.isEmpty) {
+      setState(() {
+        _error = isTamil
+            ? 'முதலில் அசைவு அல்லது உடல் அளவு பதிவுகளைச் சேர்க்கவும்.'
+            : 'Log at least one kick session or vital reading first.';
+      });
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final res = await AiChatApiClient().generateVitalsTrend(
+        language: isTamil ? 'ta' : 'en',
+        recentVitals: vitals,
+        kickSessions: kicks,
+      );
+      if (!mounted) return;
+      setState(() {
+        _summary = res['summary'] as String? ?? '';
+        _disclaimer = res['disclaimer'] as String?;
+      });
+    } on AiChatApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = isTamil
+            ? 'போக்குச் சுருக்கத்தை உருவாக்க முடியவில்லை.'
+            : 'Unable to generate trend summary right now.';
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final isTamil = AppLocalizations.of(context).isTamil;
+    return MomGlassCard(
+      palette: palette,
+      borderRadius: 22,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, color: palette.accentColor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isTamil ? 'AI போக்குச் சுருக்கம்' : 'AI Trend Summary',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: palette.titleColor,
+                  ),
+                ),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: _loading ? null : _generate,
+                icon: _loading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.auto_awesome_rounded, size: 16),
+                label: Text(isTamil ? 'பார்' : 'Summarize'),
+              ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _error!,
+              style: const TextStyle(fontSize: 12.5, color: Color(0xFFD9385A)),
+            ),
+          ],
+          if (_summary != null && _summary!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              _summary!,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: palette.titleColor,
+              ),
+            ),
+            if (_disclaimer != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _disclaimer!,
+                style: TextStyle(fontSize: 11.5, color: palette.subtitleColor),
+              ),
+            ],
+          ],
+        ],
       ),
     );
   }

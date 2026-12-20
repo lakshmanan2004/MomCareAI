@@ -135,13 +135,14 @@ class _MomHomeScreenState extends State<MomHomeScreen>
   void _onBackendWellnessChanged() {
     if (!mounted || !_useBackendStore || _data == null) return;
     final health = LocalHealthTrackingStore.instance;
-    final checklist = LocalMemoriesChecklistStore.instance.tasks
+    final store = LocalMemoriesChecklistStore.instance;
+    final checklist = store.tasks
         .where((item) => item.category == ChecklistCategory.dailyWellness)
         .map(
           (item) => MomWellnessChecklistItem(
             id: item.id,
             title: item.title,
-            isDone: item.isCompleted,
+            isDone: store.isTaskEffectivelyCompleted(item),
           ),
         )
         .toList(growable: false);
@@ -207,7 +208,8 @@ class _MomHomeScreenState extends State<MomHomeScreen>
               (item) => MomWellnessChecklistItem(
                 id: item.id,
                 title: item.title,
-                isDone: item.isCompleted,
+                isDone: LocalMemoriesChecklistStore.instance
+                    .isTaskEffectivelyCompleted(item),
               ),
             )
             .toList(growable: false),
@@ -313,6 +315,15 @@ class _MomHomeScreenState extends State<MomHomeScreen>
   }
 
   void _updateWater(int delta) {
+    if (_useBackendStore) {
+      final health = LocalHealthTrackingStore.instance;
+      if (delta > 0) {
+        health.addWaterEntry(delta);
+      } else if (delta < 0 && health.todayWaterTotalGlasses > 0) {
+        health.undoLastWaterEntry();
+      }
+      return;
+    }
     final goal = _data?.waterGoal ?? 8;
     setState(() {
       _waterGlasses = (_waterGlasses + delta).clamp(0, goal + 4);
@@ -320,6 +331,10 @@ class _MomHomeScreenState extends State<MomHomeScreen>
   }
 
   void _toggleChecklistItem(String id) {
+    if (_useBackendStore) {
+      LocalMemoriesChecklistStore.instance.toggleTask(id);
+      return;
+    }
     setState(() {
       _checklist = _checklist
           .map(
@@ -1090,7 +1105,10 @@ class _MomHomeScreenState extends State<MomHomeScreen>
         crossAxisCount: crossAxisCount,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        childAspectRatio: crossAxisCount == 3 ? 1.05 : 1.16,
+        // Keep enough vertical room for wrapped titles/descriptions on
+        // devices with larger system font sizes. The previous wide ratio
+        // clipped the second subtitle line on real phones.
+        childAspectRatio: crossAxisCount == 3 ? 0.92 : 0.88,
       ),
       itemBuilder: (context, index) {
         final feature = features[index];
@@ -1116,10 +1134,10 @@ class _MomHomeScreenState extends State<MomHomeScreen>
               Text(
                 AppLocalizations.of(context)
                     .quickFeatureTitle(feature.id, feature.title),
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 14.5,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: palette.titleColor,
                 ),
@@ -1129,7 +1147,7 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                 child: Text(
                   AppLocalizations.of(context)
                       .quickFeatureDesc(feature.id, feature.description),
-                  maxLines: 2,
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12,
@@ -1388,7 +1406,10 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                 ),
                 const SizedBox(height: 8),
                 AnimatedBuilder(
-                  animation: LocalMemoriesChecklistStore.instance,
+                  animation: Listenable.merge([
+                    LocalMemoriesChecklistStore.instance,
+                    LocalHealthTrackingStore.instance,
+                  ]),
                   builder: (context, _) {
                     final store = LocalMemoriesChecklistStore.instance;
                     return Text(
@@ -1446,7 +1467,10 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                   },
                 ),
                 AnimatedBuilder(
-                  animation: LocalMemoriesChecklistStore.instance,
+                  animation: Listenable.merge([
+                    LocalMemoriesChecklistStore.instance,
+                    LocalHealthTrackingStore.instance,
+                  ]),
                   builder: (context, _) {
                     final store = LocalMemoriesChecklistStore.instance;
                     return Material(
@@ -1769,6 +1793,11 @@ class _MomHomeScreenState extends State<MomHomeScreen>
           return;
         }
         final date = '${picked.day}/${picked.month}/${picked.year}';
+        final expectedDue = store.pregnancyProfile?.expectedDueDate;
+        final isEarly = expectedDue != null &&
+            DateTime(picked.year, picked.month, picked.day).isBefore(
+              DateTime(expectedDue.year, expectedDue.month, expectedDue.day),
+            );
         final confirmed = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -1778,9 +1807,13 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                   : 'Was your baby born on $date?',
             ),
             content: Text(
-              tamil
-                  ? 'கர்ப்பப் பதிவுகள் பாதுகாக்கப்படும். பிறப்புக்குப் பிந்தைய பராமரிப்பு தொடங்கும்.'
-                  : 'We’ll keep your pregnancy history and switch to postpartum care.',
+              isEarly
+                  ? (tamil
+                        ? 'கவனம்: இந்தத் தேதி உங்கள் எதிர்பார்க்கப்படும் பிரசவத் தேதியை (${formatRecordDate(expectedDue)}) விட முந்தையது. உண்மையிலேயே குழந்தை பிறந்திருந்தால் மட்டுமே உறுதி செய்யவும்.'
+                        : 'Warning: This date is earlier than your expected due date (${formatRecordDate(expectedDue)}). Only confirm if your baby has actually arrived.')
+                  : (tamil
+                        ? 'கர்ப்பப் பதிவுகள் பாதுகாக்கப்படும். பிறப்புக்குப் பிந்தைய பராமரிப்பு தொடங்கும்.'
+                        : 'We’ll keep your pregnancy history and switch to postpartum care.'),
             ),
             actions: [
               TextButton(
@@ -1953,9 +1986,66 @@ class _MomHomeScreenState extends State<MomHomeScreen>
               label: Text(AppLocalizations.of(context).postpartumDashboardTitle),
             ),
           ),
+          const SizedBox(height: 8),
+          Center(
+            child: TextButton(
+              onPressed: _confirmUndoDelivery,
+              child: Text(
+                tamil
+                    ? 'தவறுதலாகத் தேர்ந்தெடுக்கப்பட்டதா? கர்ப்ப நிலைக்குத் திரும்புக'
+                    : 'Selected by mistake? Switch back to Pregnancy',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: palette.subtitleColor,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
+  }
+
+  Future<void> _confirmUndoDelivery() async {
+    final tamil = AppLocalizations.of(context).isTamil;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          tamil ? 'கர்ப்ப நிலைக்குத் திரும்பவா?' : 'Switch back to Pregnancy?',
+        ),
+        content: Text(
+          tamil
+              ? 'உங்கள் பிரசவத் தேதி அழிக்கப்பட்டு கர்ப்பக் கால முகப்பு மீண்டும் காட்டப்படும்.'
+              : 'This clears the recorded birth date and restores your pregnancy dashboard.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(tamil ? 'ரத்து' : 'Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(tamil ? 'திரும்புக' : 'Switch back'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await _familyStore.clearDelivery();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tamil
+                ? 'மாற்றத்தைச் சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.'
+                : 'Unable to switch back right now. Please try again.',
+          ),
+        ),
+      );
+    }
   }
 
   Widget _buildErrorState(MomDashboardPalette palette) {

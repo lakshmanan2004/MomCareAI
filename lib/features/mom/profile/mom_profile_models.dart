@@ -4,6 +4,8 @@ enum MomProfileLoadStatus { loading, ready, empty, error }
 
 enum MomAppLanguage { english, tamil }
 
+enum DoctorVisitFrequency { none, weekly, monthly }
+
 class MomPersonalInfo {
   const MomPersonalInfo({
     required this.fullName,
@@ -188,6 +190,8 @@ class MomAppPreferences {
     this.weeklyBabyUpdates = true,
     this.quietHoursEnabled = false,
     this.timezone = 'Asia/Kolkata',
+    this.doctorVisitFrequency = DoctorVisitFrequency.none,
+    this.doctorVisitStartDate,
   });
 
   final MomAppLanguage language;
@@ -195,6 +199,8 @@ class MomAppPreferences {
   final bool weeklyBabyUpdates;
   final bool quietHoursEnabled;
   final String timezone;
+  final DoctorVisitFrequency doctorVisitFrequency;
+  final DateTime? doctorVisitStartDate;
 
   MomAppPreferences copyWith({
     MomAppLanguage? language,
@@ -202,6 +208,8 @@ class MomAppPreferences {
     bool? weeklyBabyUpdates,
     bool? quietHoursEnabled,
     String? timezone,
+    DoctorVisitFrequency? doctorVisitFrequency,
+    DateTime? doctorVisitStartDate,
   }) {
     return MomAppPreferences(
       language: language ?? this.language,
@@ -209,6 +217,8 @@ class MomAppPreferences {
       weeklyBabyUpdates: weeklyBabyUpdates ?? this.weeklyBabyUpdates,
       quietHoursEnabled: quietHoursEnabled ?? this.quietHoursEnabled,
       timezone: timezone ?? this.timezone,
+      doctorVisitFrequency: doctorVisitFrequency ?? this.doctorVisitFrequency,
+      doctorVisitStartDate: doctorVisitStartDate ?? this.doctorVisitStartDate,
     );
   }
 }

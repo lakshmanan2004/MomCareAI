@@ -381,10 +381,13 @@ class FirebaseRestAuthGateway implements FirebaseAuthGateway {
           isExpiredSession: true,
         );
       default:
+        final statusCode = e.statusCode;
+        final isDefinitiveAuthFailure =
+            isRefresh && (statusCode == 400 || statusCode == 401 || statusCode == 403);
         return AuthException(
           message: e.message,
           code: code.isEmpty ? 'FIREBASE_AUTH_ERROR' : code,
-          isExpiredSession: isRefresh,
+          isExpiredSession: isDefinitiveAuthFailure,
         );
     }
   }

@@ -131,7 +131,7 @@ def supabase_env(monkeypatch):
 
 
 def _mock_users(monkeypatch, users_by_uid: dict[str, dict]):
-    def verify_token(token: str):
+    def verify_token(token: str, **_kwargs):
         if token not in users_by_uid:
             raise Exception("Invalid token")
         return {"uid": token, "email": f"{token}@example.com", "email_verified": True}
@@ -398,7 +398,7 @@ def test_account_deletion_cleans_up_attachments_and_retries_on_storage_failure(
         UserService.delete_account("mom-del")
     assert getattr(exc.value, "status_code", None) == 500
     req = UserRepository.get_deletion_request("mom-del")
-    assert req["status"] == "failed"
+    assert req["status"] == "cleanup_pending"
     assert storage_path in storage_map
 
     # Retry succeeds and cleans up storage + health records + vitals.
@@ -407,4 +407,6 @@ def test_account_deletion_cleans_up_attachments_and_retries_on_storage_failure(
     assert res["status"] == "completed"
     assert storage_path not in storage_map
     assert HealthRecordRepository.get_record(record_id, "mom-del") is None
+    assert HealthRecordRepository.get_record(record_id, "mom-del", include_deleted=True) is None
     assert VitalsRepository.get_vital(vital_id, "mom-del") is None
+    assert VitalsRepository.get_vital(vital_id, "mom-del", include_deleted=True) is None

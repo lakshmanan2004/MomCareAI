@@ -11,10 +11,12 @@ import '../../../app/localization/language_controller.dart';
 import '../../../app/theme/theme_controller.dart';
 import '../../../core/data/family_context_store.dart';
 import '../../../core/data/pregnancy_calculations.dart';
+import '../../../core/network/ai_chat_api_client.dart';
 import '../../authentication/auth_controller.dart';
 import '../../mom/home/widgets/liquid_glass_bottom_nav.dart';
 import '../ai_chat/dad_ai_assistant_view.dart';
 import '../ai_chat/dad_assistant_service.dart';
+import '../baby/dad_baby_data.dart';
 import '../baby/dad_baby_view.dart';
 import '../mom_updates/dad_mom_health_view.dart';
 import '../profile/dad_family_sharing_screen.dart';
@@ -334,7 +336,19 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                                   constraints.maxWidth,
                                 ),
                               ),
-                              const _KeepAliveDadTab(child: DadBabyView()),
+                              _KeepAliveDadTab(
+                                child: DadBabyView(
+                                  isAuthenticated: _useBackendStore,
+                                  initialWeek: _useBackendStore
+                                      ? (_profileState.pregnancyWeek > 0
+                                            ? _profileState.pregnancyWeek
+                                            : 1)
+                                      : 24,
+                                  memories: _useBackendStore
+                                      ? const []
+                                      : DadBabyDataSource.sampleMemories,
+                                ),
+                              ),
                               _KeepAliveDadTab(
                                 child: DadMomHealthView(
                                   isAuthenticated: _useBackendStore,
@@ -1178,6 +1192,8 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                     ],
                   ),
                 ),
+              const SizedBox(height: 16),
+              _DadPartnerBriefCard(palette: palette),
               const SizedBox(height: 20),
               Text(
                 'Quick Actions',
@@ -1361,5 +1377,119 @@ class _KeepAliveDadTabState extends State<_KeepAliveDadTab>
   Widget build(BuildContext context) {
     super.build(context);
     return widget.child;
+  }
+}
+
+class _DadPartnerBriefCard extends StatefulWidget {
+  const _DadPartnerBriefCard({required this.palette});
+
+  final DadDashboardPalette palette;
+
+  @override
+  State<_DadPartnerBriefCard> createState() => _DadPartnerBriefCardState();
+}
+
+class _DadPartnerBriefCardState extends State<_DadPartnerBriefCard> {
+  bool _loading = false;
+  String? _brief;
+  String? _disclaimer;
+  String? _error;
+
+  Future<void> _generate() async {
+    final isTamil = AppLanguageController.language.value == AppLanguage.tamil;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final res = await AiChatApiClient().generatePartnerBrief(
+        language: isTamil ? 'ta' : 'en',
+      );
+      if (!mounted) return;
+      setState(() {
+        _brief = res['brief'] as String? ?? '';
+        _disclaimer = res['disclaimer'] as String?;
+      });
+    } on AiChatApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = isTamil
+            ? 'வாராந்திர சுருக்கத்தை உருவாக்க முடியவில்லை.'
+            : 'Unable to generate partner brief right now.';
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final isTamil = AppLanguageController.language.value == AppLanguage.tamil;
+    return DadGlassCard(
+      palette: palette,
+      borderRadius: 22,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, color: palette.accentColor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isTamil ? 'AI வாராந்திர துணை வழிகாட்டி' : 'AI Partner Brief',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: palette.titleColor,
+                  ),
+                ),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: _loading ? null : _generate,
+                icon: _loading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.auto_awesome_rounded, size: 16),
+                label: Text(isTamil ? 'பார்' : 'Brief'),
+              ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _error!,
+              style: const TextStyle(fontSize: 12.5, color: Color(0xFFD9385A)),
+            ),
+          ],
+          if (_brief != null && _brief!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              _brief!,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: palette.titleColor,
+              ),
+            ),
+            if (_disclaimer != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _disclaimer!,
+                style: TextStyle(fontSize: 11.5, color: palette.subtitleColor),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
   }
 }

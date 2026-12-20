@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+import logging
 
 from firebase_admin import messaging
 
@@ -9,6 +9,7 @@ from app.repositories.user_repository import UserRepository
 from app.services.firebase import initialize_firebase
 
 
+logger = logging.getLogger(__name__)
 _PREFERENCE_KEYS = {"family", "appointments", "tasks", "reminders"}
 
 
@@ -33,8 +34,6 @@ def send_to_user(
 
     profile = UserRepository.get_user(uid) or {}
     preferences = profile.get("notification_preferences") or {}
-    if preferences.get("notification_preferences", True) is False:
-        return {"sent": 0, "skipped": 0, "disabled": 1}
     if preferences.get(category, True) is False:
         return {"sent": 0, "skipped": 0, "disabled": 1}
 
@@ -58,5 +57,8 @@ def send_to_user(
             sent += 1
         except messaging.UnregisteredError:
             DeviceTokenRepository.revoke(uid, token)
+            skipped += 1
+        except Exception as exc:
+            logger.warning("FCM send failed for category=%s: %s", category, type(exc).__name__)
             skipped += 1
     return {"sent": sent, "skipped": skipped, "disabled": 0}

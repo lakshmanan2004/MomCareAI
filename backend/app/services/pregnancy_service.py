@@ -211,3 +211,9 @@ class PregnancyService:
         if not PregnancyRepository.confirm_delivery(uid, request.actual_delivery_date):
             raise HTTPException(409, "Please check the delivery date and your existing records.")
         return {"actual_delivery_date": request.actual_delivery_date, "stage": "postpartum"}
+
+    @staticmethod
+    def clear_delivery(uid):
+        if not PregnancyRepository.clear_delivery(uid):
+            raise HTTPException(403, "Unable to reset delivery state for this account.")
+        return {"success": True, "stage": "pregnancy"}

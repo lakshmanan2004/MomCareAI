@@ -132,12 +132,11 @@ class AuthController extends ChangeNotifier {
 
   Future<void> logout() async {
     _currentUser = null;
-    await FirebaseMessagingService.instance.logout();
+    // Clear the UI session and account-bound memory synchronously before
+    // attempting network revocation, which may be slow or unavailable.
     _clearAccountScopedData();
     notifyListeners();
-    // Clear the UI session and account-bound memory before attempting network
-    // revocation, which may be slow or unavailable. The repository clears the
-    // persisted token even when the best-effort server request fails.
+    unawaited(FirebaseMessagingService.instance.logout());
     await _repository.logout();
   }
 

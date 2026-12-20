@@ -36,12 +36,99 @@ class MomProfileView extends StatefulWidget {
   State<MomProfileView> createState() => _MomProfileViewState();
 }
 
+class _DoctorVisitScheduleSheet extends StatefulWidget {
+  const _DoctorVisitScheduleSheet({
+    required this.palette,
+    required this.initial,
+  });
+
+  final MomDashboardPalette palette;
+  final MomAppPreferences initial;
+
+  @override
+  State<_DoctorVisitScheduleSheet> createState() =>
+      _DoctorVisitScheduleSheetState();
+}
+
+class _DoctorVisitScheduleSheetState
+    extends State<_DoctorVisitScheduleSheet> {
+  late DoctorVisitFrequency _frequency;
+
+  @override
+  void initState() {
+    super.initState();
+    _frequency = widget.initial.doctorVisitFrequency;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: Material(
+          color: palette.scaffoldBackground,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Doctor Visit Schedule',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: palette.titleColor),
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<DoctorVisitFrequency>(
+                  initialValue: _frequency,
+                  decoration: const InputDecoration(labelText: 'Visit frequency'),
+                  items: const [
+                    DropdownMenuItem(value: DoctorVisitFrequency.none, child: Text('No fixed schedule')),
+                    DropdownMenuItem(value: DoctorVisitFrequency.weekly, child: Text('Weekly')),
+                    DropdownMenuItem(value: DoctorVisitFrequency.monthly, child: Text('Monthly')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setState(() => _frequency = value);
+                  },
+                ),
+                if (_frequency != DoctorVisitFrequency.none) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _frequency == DoctorVisitFrequency.weekly
+                        ? 'Checklist resets every 7 days from today.'
+                        : 'Checklist resets every month from today.',
+                    style: TextStyle(fontSize: 13, color: palette.subtitleColor),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(
+                            widget.initial.copyWith(
+                              doctorVisitFrequency: _frequency,
+                              doctorVisitStartDate: _frequency == DoctorVisitFrequency.none
+                                  ? null
+                                  : DateTime.now(),
+                            ),
+                          ),
+                  child: const Text('Save Schedule'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _MomProfileViewState extends State<MomProfileView> {
   late final MomProfileRepository _repository;
   MomProfileLoadStatus _status = MomProfileLoadStatus.loading;
   MomProfileData? _data;
   String? _errorMessage;
   bool _isMutating = false;
+  bool _isSigningOut = false;
 
   static const List<String> _months = [
     'January',
@@ -66,6 +153,10 @@ class _MomProfileViewState extends State<MomProfileView> {
   }
 
   Future<void> _loadProfile() async {
+    // A profile request must never be started after logout has begun. This
+    // also prevents a pending screen rebuild from making a second request
+    // with the token that logout has already cleared.
+    if (_isSigningOut || !AuthController.instance.isAuthenticated) return;
     setState(() {
       _status = MomProfileLoadStatus.loading;
       _errorMessage = null;
@@ -73,24 +164,24 @@ class _MomProfileViewState extends State<MomProfileView> {
 
     try {
       final loaded = await _repository.loadProfile();
-      if (!mounted) return;
+      if (!mounted || _isSigningOut) return;
       setState(() {
         _data = loaded;
         _status = MomProfileLoadStatus.ready;
       });
     } on MomProfileEmptyException {
-      if (!mounted) return;
+      if (!mounted || _isSigningOut) return;
       setState(() {
         _status = MomProfileLoadStatus.empty;
       });
     } on BackendApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || _isSigningOut) return;
       setState(() {
         _errorMessage = e.message;
         _status = MomProfileLoadStatus.error;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || _isSigningOut) return;
       setState(() {
         _errorMessage = 'Unable to load profile';
         _status = MomProfileLoadStatus.error;
@@ -384,7 +475,10 @@ class _MomProfileViewState extends State<MomProfileView> {
     );
 
     if (confirmed != true || !mounted) return;
-    setState(() => _isMutating = true);
+    setState(() {
+      _isMutating = true;
+      _isSigningOut = true;
+    });
     await AuthController.instance.logout();
     // AuthController performs best-effort backend token revocation before the
     // profile repository clears its cached profile and family context.
@@ -686,6 +780,13 @@ class _MomProfileViewState extends State<MomProfileView> {
         const SizedBox(height: 10),
         _buildPreferencesCard(palette, isDark, data.preferences),
         const SizedBox(height: 20),
+        _buildSectionTitleRow(
+          palette: palette,
+          title: 'Doctor Visit Schedule',
+        ),
+        const SizedBox(height: 10),
+        _buildDoctorVisitScheduleCard(palette, data.preferences),
+        const SizedBox(height: 20),
         // 4. Emergency Contacts Section.
         _buildSectionTitleRow(
           palette: palette,
@@ -747,6 +848,115 @@ class _MomProfileViewState extends State<MomProfileView> {
           ),
         ),
       ],
+    );
+  }
+
+  Future<void> _openDoctorVisitScheduleSheet(
+    MomDashboardPalette palette,
+    MomProfileData data,
+  ) async {
+    final updated = await showModalBottomSheet<MomAppPreferences>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _DoctorVisitScheduleSheet(
+        palette: palette,
+        initial: data.preferences,
+      ),
+    );
+    if (updated == null || !mounted) return;
+    try {
+      await _updatePreferences(updated);
+    } on BackendApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  Widget _buildDoctorVisitScheduleCard(
+    MomDashboardPalette palette,
+    MomAppPreferences preferences,
+  ) {
+    final frequency = switch (preferences.doctorVisitFrequency) {
+      DoctorVisitFrequency.weekly => 'Weekly',
+      DoctorVisitFrequency.monthly => 'Monthly',
+      DoctorVisitFrequency.none => 'No fixed schedule',
+    };
+    final start = preferences.doctorVisitStartDate;
+    Future<void> saveFrequency(DoctorVisitFrequency value) async {
+      if (_isMutating || value == preferences.doctorVisitFrequency) return;
+      setState(() => _isMutating = true);
+      try {
+        await _updatePreferences(
+          preferences.copyWith(
+            doctorVisitFrequency: value,
+            doctorVisitStartDate: value == DoctorVisitFrequency.none
+                ? null
+                : DateTime.now(),
+          ),
+        );
+      } on BackendApiException catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.message)),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _isMutating = false);
+      }
+    }
+
+    return MomGlassCard(
+      palette: palette,
+      borderRadius: 22,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.event_repeat_rounded, color: palette.accentColor),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(frequency, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: palette.titleColor)),
+                    const SizedBox(height: 4),
+                    Text(
+                      start == null
+                          ? 'Choose Weekly or Monthly to reset the checklist automatically.'
+                          : frequency == 'Weekly'
+                          ? 'Resets every 7 days from the day you save this option.'
+                          : 'Resets every month from the day you save this option.',
+                      style: TextStyle(fontSize: 13, color: palette.subtitleColor),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text('Choose appointment frequency', style: TextStyle(fontSize: 13, color: palette.subtitleColor)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final option in DoctorVisitFrequency.values)
+                ChoiceChip(
+                  label: Text(switch (option) {
+                    DoctorVisitFrequency.weekly => 'Weekly',
+                    DoctorVisitFrequency.monthly => 'Monthly',
+                    DoctorVisitFrequency.none => 'No fixed schedule',
+                  }),
+                  selected: option == preferences.doctorVisitFrequency,
+                  onSelected: _isMutating ? null : (_) => saveFrequency(option),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

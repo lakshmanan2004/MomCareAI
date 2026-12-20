@@ -18,7 +18,7 @@ def client(monkeypatch):
 def _mock_authenticated_user(monkeypatch, uid: str = "user-123", deletion_status: str = "active"):
     monkeypatch.setattr(
         "app.core.security.auth.verify_id_token",
-        lambda token: {
+        lambda token, **_kwargs: {
             "uid": uid,
             "email": f"{uid}@example.com",
             "email_verified": True,
@@ -65,7 +65,7 @@ def test_unauthenticated_logout_is_rejected(client):
 def test_logout_with_invalid_token_is_rejected(client, monkeypatch):
     monkeypatch.setattr(
         "app.core.security.auth.verify_id_token",
-        lambda token: (_ for _ in ()).throw(Exception("Invalid token")),
+        lambda token, **_kwargs: (_ for _ in ()).throw(Exception("Invalid token")),
     )
 
     response = client.post(

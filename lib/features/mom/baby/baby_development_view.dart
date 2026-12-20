@@ -28,7 +28,6 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
   late int _selectedWeek;
   BabyDevelopmentLoadStatus _status = BabyDevelopmentLoadStatus.loading;
   BabyWeekReference? _weekData;
-  final Set<int> _bookmarkedWeeks = {};
 
   static const double _weekChipWidth = 54.0;
   static const double _weekChipSpacing = 10.0;
@@ -109,16 +108,6 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
         _status = BabyDevelopmentLoadStatus.error;
       });
     }
-  }
-
-  void _toggleBookmark(int week) {
-    setState(() {
-      if (_bookmarkedWeeks.contains(week)) {
-        _bookmarkedWeeks.remove(week);
-      } else {
-        _bookmarkedWeeks.add(week);
-      }
-    });
   }
 
   @override
@@ -289,7 +278,6 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
     MomDashboardPalette palette,
     BabyWeekReference data,
   ) {
-    final isBookmarked = _bookmarkedWeeks.contains(data.week);
     final progress =
         (data.week / BabyDevelopmentDataSource.maxWeek).clamp(0.0, 1.0);
 
@@ -410,19 +398,6 @@ class _BabyDevelopmentViewState extends State<BabyDevelopmentView> {
                             ),
                           ),
                       ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: isBookmarked
-                        ? AppLocalizations.of(context).removeBookmarkLabel
-                        : AppLocalizations.of(context).bookmarkLabel,
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => _toggleBookmark(data.week),
-                    icon: Icon(
-                      isBookmarked
-                          ? Icons.bookmark_rounded
-                          : Icons.bookmark_border_rounded,
-                      color: palette.accentColor,
                     ),
                   ),
                 ],

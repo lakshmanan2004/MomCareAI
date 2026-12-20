@@ -291,7 +291,7 @@ def test_deactivated_dad_cannot_access_family_or_pregnancy(monkeypatch):
 def test_create_profile_allows_new_user_without_existing_firestore_profile(client, monkeypatch):
     monkeypatch.setattr(
         "app.core.security.auth.verify_id_token",
-        lambda token: {"uid": "new-user-1", "email": "new@example.com", "email_verified": True},
+        lambda token, **_kwargs: {"uid": "new-user-1", "email": "new@example.com", "email_verified": True},
     )
     monkeypatch.setattr(UserRepository, "get_user", lambda uid: None)
     monkeypatch.setattr(

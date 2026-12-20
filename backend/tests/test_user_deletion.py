@@ -46,12 +46,12 @@ def test_auth_deletion_failure(mock_auth_delete, mock_repo):
 
     mock_repo.update_user.assert_called_with(
         "test-user",
-        {"deletion_status": "active"}
+        {"deletion_status": "cleanup_pending"}
     )
 
     final_update = mock_repo.update_deletion_request.call_args[0][1]
 
-    assert final_update["status"] == "failed"
+    assert final_update["status"] == "cleanup_pending"
 
 
 @patch("app.services.user_service.UserRepository")
@@ -73,7 +73,7 @@ def test_firestore_cleanup_failure(mock_auth_delete, mock_repo):
     ]
 
     assert all(update.get("auth_deleted") is not True for update in updates)
-    assert updates[-1]["status"] == "failed"
+    assert updates[-1]["status"] == "cleanup_pending"
     assert updates[-1]["error"] == (
         "Account data cleanup failed; retry is available."
     )

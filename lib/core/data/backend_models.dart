@@ -30,6 +30,8 @@ class UserProfileModel {
     this.profilePhotoUrl,
     this.preferredLanguage,
     this.timezone,
+    this.doctorVisitFrequency,
+    this.doctorVisitStartDate,
     this.addressLine,
     this.city,
     this.state,
@@ -38,6 +40,7 @@ class UserProfileModel {
     this.contactName,
     this.relationship,
     this.contactPhone,
+    this.emergencyContacts = const <Map<String, dynamic>>[],
   });
 
   final String uid;
@@ -56,6 +59,8 @@ class UserProfileModel {
   final String? profilePhotoUrl;
   final String? preferredLanguage;
   final String? timezone;
+  final String? doctorVisitFrequency;
+  final DateTime? doctorVisitStartDate;
   final String? addressLine;
   final String? city;
   final String? state;
@@ -64,6 +69,7 @@ class UserProfileModel {
   final String? contactName;
   final String? relationship;
   final String? contactPhone;
+  final List<Map<String, dynamic>> emergencyContacts;
 
   factory UserProfileModel.fromJson(Map<String, dynamic> json) {
     final now = DateTime.now().toUtc();
@@ -83,6 +89,8 @@ class UserProfileModel {
       profilePhotoUrl: json['profile_photo_url'] as String?,
       preferredLanguage: json['preferred_language'] as String?,
       timezone: json['timezone'] as String?,
+      doctorVisitFrequency: json['doctor_visit_frequency'] as String?,
+      doctorVisitStartDate: _pregnancyDate(json['doctor_visit_start_date']),
       addressLine: json['address_line'] as String?,
       city: json['city'] as String?,
       state: json['state'] as String?,
@@ -91,6 +99,10 @@ class UserProfileModel {
       contactName: json['contact_name'] as String?,
       relationship: json['relationship'] as String?,
       contactPhone: json['contact_phone'] as String?,
+      emergencyContacts: (json['emergency_contacts'] as List<dynamic>? ?? const [])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList(growable: false),
     );
   }
 
@@ -102,6 +114,8 @@ class UserProfileModel {
     String? profilePhotoUrl,
     String? preferredLanguage,
     String? timezone,
+    String? doctorVisitFrequency,
+    DateTime? doctorVisitStartDate,
     String? addressLine,
     String? city,
     String? state,
@@ -110,6 +124,7 @@ class UserProfileModel {
     String? contactName,
     String? relationship,
     String? contactPhone,
+    List<Map<String, dynamic>>? emergencyContacts,
     DateTime? updatedAt,
   }) {
     return UserProfileModel(
@@ -128,6 +143,8 @@ class UserProfileModel {
       profilePhotoUrl: profilePhotoUrl ?? this.profilePhotoUrl,
       preferredLanguage: preferredLanguage ?? this.preferredLanguage,
       timezone: timezone ?? this.timezone,
+      doctorVisitFrequency: doctorVisitFrequency ?? this.doctorVisitFrequency,
+      doctorVisitStartDate: doctorVisitStartDate ?? this.doctorVisitStartDate,
       addressLine: addressLine ?? this.addressLine,
       city: city ?? this.city,
       state: state ?? this.state,
@@ -136,6 +153,7 @@ class UserProfileModel {
       contactName: contactName ?? this.contactName,
       relationship: relationship ?? this.relationship,
       contactPhone: contactPhone ?? this.contactPhone,
+      emergencyContacts: emergencyContacts ?? this.emergencyContacts,
     );
   }
 }
@@ -149,6 +167,8 @@ class UserProfileCreateRequest {
     this.profilePhotoUrl,
     this.preferredLanguage,
     this.timezone,
+    this.doctorVisitFrequency,
+    this.doctorVisitStartDate,
     this.addressLine,
     this.city,
     this.state,
@@ -157,6 +177,7 @@ class UserProfileCreateRequest {
     this.contactName,
     this.relationship,
     this.contactPhone,
+    this.emergencyContacts = const <Map<String, dynamic>>[],
   });
 
   final String displayName;
@@ -166,6 +187,8 @@ class UserProfileCreateRequest {
   final String? profilePhotoUrl;
   final String? preferredLanguage;
   final String? timezone;
+  final String? doctorVisitFrequency;
+  final DateTime? doctorVisitStartDate;
   final String? addressLine;
   final String? city;
   final String? state;
@@ -174,6 +197,7 @@ class UserProfileCreateRequest {
   final String? contactName;
   final String? relationship;
   final String? contactPhone;
+  final List<Map<String, dynamic>> emergencyContacts;
 
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
@@ -184,6 +208,8 @@ class UserProfileCreateRequest {
       if (profilePhotoUrl != null) 'profile_photo_url': profilePhotoUrl!.trim(),
       if (preferredLanguage != null) 'preferred_language': preferredLanguage,
       if (timezone != null) 'timezone': timezone!.trim(),
+      if (doctorVisitFrequency != null) 'doctor_visit_frequency': doctorVisitFrequency,
+      if (doctorVisitStartDate != null) 'doctor_visit_start_date': _formatIsoDate(doctorVisitStartDate!),
       if (addressLine != null) 'address_line': addressLine!.trim(),
       if (city != null) 'city': city!.trim(),
       if (state != null) 'state': state!.trim(),
@@ -192,6 +218,7 @@ class UserProfileCreateRequest {
       if (contactName != null) 'contact_name': contactName!.trim(),
       if (relationship != null) 'relationship': relationship!.trim(),
       if (contactPhone != null) 'contact_phone': contactPhone!.trim(),
+      if (emergencyContacts.isNotEmpty) 'emergency_contacts': emergencyContacts,
     };
   }
 }
@@ -204,6 +231,8 @@ class UserProfileUpdateRequest {
     this.profilePhotoUrl,
     this.preferredLanguage,
     this.timezone,
+    this.doctorVisitFrequency,
+    this.doctorVisitStartDate,
     this.addressLine,
     this.city,
     this.state,
@@ -212,6 +241,7 @@ class UserProfileUpdateRequest {
     this.contactName,
     this.relationship,
     this.contactPhone,
+    this.emergencyContacts,
   });
 
   final String? displayName;
@@ -220,6 +250,8 @@ class UserProfileUpdateRequest {
   final String? profilePhotoUrl;
   final String? preferredLanguage;
   final String? timezone;
+  final String? doctorVisitFrequency;
+  final DateTime? doctorVisitStartDate;
   final String? addressLine;
   final String? city;
   final String? state;
@@ -228,6 +260,7 @@ class UserProfileUpdateRequest {
   final String? contactName;
   final String? relationship;
   final String? contactPhone;
+  final List<Map<String, dynamic>>? emergencyContacts;
 
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
@@ -237,6 +270,8 @@ class UserProfileUpdateRequest {
       if (profilePhotoUrl != null) 'profile_photo_url': profilePhotoUrl!.trim(),
       if (preferredLanguage != null) 'preferred_language': preferredLanguage,
       if (timezone != null) 'timezone': timezone!.trim(),
+      if (doctorVisitFrequency != null) 'doctor_visit_frequency': doctorVisitFrequency,
+      if (doctorVisitStartDate != null) 'doctor_visit_start_date': _formatIsoDate(doctorVisitStartDate!),
       if (addressLine != null) 'address_line': addressLine!.trim(),
       if (city != null) 'city': city!.trim(),
       if (state != null) 'state': state!.trim(),
@@ -245,6 +280,7 @@ class UserProfileUpdateRequest {
       if (contactName != null) 'contact_name': contactName!.trim(),
       if (relationship != null) 'relationship': relationship!.trim(),
       if (contactPhone != null) 'contact_phone': contactPhone!.trim(),
+      if (emergencyContacts != null) 'emergency_contacts': emergencyContacts,
     };
   }
 }

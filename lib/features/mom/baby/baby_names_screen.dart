@@ -4,6 +4,7 @@ import '../../../core/security/account_session_cleanup.dart';
 import '../../../app/localization/app_localizations.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
+import '../home/widgets/mom_filter_dropdown.dart';
 
 enum BabyNameGender { girl, boy, unisex }
 
@@ -38,62 +39,7 @@ class BabyNameIdea {
   }
 }
 
-List<BabyNameIdea> _defaultSampleNames() => const [
-  BabyNameIdea(
-    id: 'bn_1',
-    name: 'Aadhya',
-    meaning: 'First power, beginning',
-    gender: BabyNameGender.girl,
-  ),
-  BabyNameIdea(
-    id: 'bn_2',
-    name: 'Iniya',
-    meaning: 'Sweet and gentle',
-    gender: BabyNameGender.girl,
-  ),
-  BabyNameIdea(
-    id: 'bn_3',
-    name: 'Kavin',
-    meaning: 'Graceful and handsome',
-    gender: BabyNameGender.boy,
-  ),
-  BabyNameIdea(
-    id: 'bn_4',
-    name: 'Aarav',
-    meaning: 'Peaceful and calm',
-    gender: BabyNameGender.boy,
-  ),
-  BabyNameIdea(
-    id: 'bn_5',
-    name: 'Nila',
-    meaning: 'Moonlight',
-    gender: BabyNameGender.girl,
-  ),
-  BabyNameIdea(
-    id: 'bn_6',
-    name: 'Anbu',
-    meaning: 'Love and kindness',
-    gender: BabyNameGender.unisex,
-  ),
-  BabyNameIdea(
-    id: 'bn_7',
-    name: 'Vihaan',
-    meaning: 'Dawn, new beginning',
-    gender: BabyNameGender.boy,
-  ),
-  BabyNameIdea(
-    id: 'bn_8',
-    name: 'Yazhini',
-    meaning: 'Melodious like a harp',
-    gender: BabyNameGender.girl,
-  ),
-  BabyNameIdea(
-    id: 'bn_9',
-    name: 'Aryan',
-    meaning: 'Noble and kind',
-    gender: BabyNameGender.unisex,
-  ),
-];
+List<BabyNameIdea> _defaultSampleNames() => const [];
 
 /// Session-local store for Baby Name Ideas & saved favorites.
 class LocalBabyNamesStore extends ChangeNotifier {
@@ -439,35 +385,33 @@ class _BabyNamesScreenState extends State<BabyNamesScreen> {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (final f in _BabyNameFilter.values)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ChoiceChip(
-                                    label: Text(switch (f) {
-                                      _BabyNameFilter.all =>
-                                        l10n.allCategoriesLabel,
-                                      _BabyNameFilter.girl =>
-                                        l10n.isTamil ? 'பெண்' : 'Girl',
-                                      _BabyNameFilter.boy =>
-                                        l10n.isTamil ? 'ஆண்' : 'Boy',
-                                      _BabyNameFilter.unisex =>
-                                        l10n.isTamil ? 'இருபாலர்' : 'Unisex',
-                                      _BabyNameFilter.saved =>
-                                        l10n.isTamil ? 'பிடித்தவை' : 'Saved',
-                                    }),
-                                    selected: _filter == f,
-                                    onSelected: (_) =>
-                                        setState(() => _filter = f),
-                                    selectedColor: palette.accentColor
-                                        .withValues(alpha: 0.18),
-                                  ),
-                                ),
-                            ],
-                          ),
+                        MomFilterDropdown<_BabyNameFilter>(
+                          palette: palette,
+                          label: l10n.isTamil ? 'வடிப்பான்' : 'Filter',
+                          value: _filter,
+                          options: [
+                            MomFilterOption(
+                              value: _BabyNameFilter.all,
+                              label: l10n.allCategoriesLabel,
+                            ),
+                            MomFilterOption(
+                              value: _BabyNameFilter.girl,
+                              label: l10n.isTamil ? 'பெண்' : 'Girl',
+                            ),
+                            MomFilterOption(
+                              value: _BabyNameFilter.boy,
+                              label: l10n.isTamil ? 'ஆண்' : 'Boy',
+                            ),
+                            MomFilterOption(
+                              value: _BabyNameFilter.unisex,
+                              label: l10n.isTamil ? 'இருபாலர்' : 'Unisex',
+                            ),
+                            MomFilterOption(
+                              value: _BabyNameFilter.saved,
+                              label: l10n.isTamil ? 'பிடித்தவை' : 'Saved',
+                            ),
+                          ],
+                          onChanged: (next) => setState(() => _filter = next),
                         ),
                         const SizedBox(height: 14),
                         if (filtered.isEmpty)

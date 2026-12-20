@@ -65,7 +65,7 @@ class _PrivacyDashboardScreenState extends State<PrivacyDashboardScreen> {
             ),
           ),
           content: Text(
-            'This is a local UI preference preview. Enable personal information visibility in preview?',
+            'Enable personal information visibility in your privacy preferences?',
             style: TextStyle(color: palette.subtitleColor),
           ),
           actions: [
@@ -772,9 +772,52 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
                     ),
                     const SizedBox(height: 16),
                     _SectionHeader(
-                      title: 'Active Session Information (Sample)',
+                      title: AuthController.instance.currentUser != null
+                          ? 'Active Session'
+                          : 'Active Session Information (Sample)',
                       palette: palette,
                     ),
+                    if (AuthController.instance.currentUser != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: MomGlassCard(
+                          palette: palette,
+                          borderRadius: 18,
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.smartphone_rounded,
+                                color: palette.accentColor,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'This Device',
+                                      style: TextStyle(
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: palette.titleColor,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Signed in · Multi-device session listing is not yet available.',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: palette.subtitleColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
                     ...sessions.map(
                       (s) => Padding(
                         padding: const EdgeInsets.only(bottom: 10),

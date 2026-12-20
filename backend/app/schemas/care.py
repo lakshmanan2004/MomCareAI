@@ -27,11 +27,16 @@ class ChecklistTaskItem(CareData):
     title: str
     category: Literal["dailyWellness", "appointments", "babyPreparation", "personalPreparation", "custom"]
     isCompleted: bool
+    # Calendar dates for recurring daily wellness completion history.
+    completedDates: list[str] = Field(default_factory=list, max_length=3660)
 
 
 class Memories(CareData):
     memories: list[PregnancyMemoryItem] = Field(max_length=2000)
     tasks: list[ChecklistTaskItem] = Field(max_length=2000)
+    # Appointment recurrence metadata used by the mobile checklist.
+    appointmentFrequency: Literal["none", "weekly", "monthly"] = "none"
+    appointmentStartDate: date | None = None
 
 
 class DeliveryChecklistItem(CareData):

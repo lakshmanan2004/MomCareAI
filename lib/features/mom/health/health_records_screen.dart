@@ -7,9 +7,11 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../core/network/ai_chat_api_client.dart';
 import '../../authentication/auth_controller.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
+import '../home/widgets/mom_filter_dropdown.dart';
 import 'health_tracking_store.dart';
 import 'health_repositories.dart';
 
@@ -436,68 +438,28 @@ class _HealthRecordsScreenState extends State<HealthRecordsScreen> {
                         ),
                         const SizedBox(height: 12),
 
-                        // Category Filter Chips
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: Text(l10n.allCategoriesLabel),
-                                  selected: _selectedCategory == null,
-                                  onSelected: (_) {
-                                    setState(() {
-                                      _selectedCategory = null;
-                                    });
-                                  },
-                                  selectedColor: palette.accentColor
-                                      .withValues(alpha: 0.18),
-                                  labelStyle: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: _selectedCategory == null
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: _selectedCategory == null
-                                        ? palette.accentColor
-                                        : palette.titleColor,
-                                  ),
+                        // Category Filter Dropdown
+                        MomFilterDropdown<HealthRecordCategory?>(
+                          palette: palette,
+                          label: l10n.isTamil ? 'வகை' : 'Category',
+                          value: _selectedCategory,
+                          options: [
+                            MomFilterOption<HealthRecordCategory?>(
+                              value: null,
+                              label: l10n.allCategoriesLabel,
+                            ),
+                            ...HealthRecordCategory.values.map(
+                              (category) => MomFilterOption<HealthRecordCategory?>(
+                                value: category,
+                                label: healthRecordCategoryLabel(
+                                  category,
+                                  l10n.isTamil,
                                 ),
                               ),
-                              ...HealthRecordCategory.values.map((category) {
-                                final isSelected = _selectedCategory == category;
-                                return Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ChoiceChip(
-                                    label: Text(
-                                      healthRecordCategoryLabel(
-                                        category,
-                                        l10n.isTamil,
-                                      ),
-                                    ),
-                                    selected: isSelected,
-                                    onSelected: (_) {
-                                      setState(() {
-                                        _selectedCategory =
-                                            isSelected ? null : category;
-                                      });
-                                    },
-                                    selectedColor: palette.accentColor
-                                        .withValues(alpha: 0.18),
-                                    labelStyle: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: isSelected
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                      color: isSelected
-                                          ? palette.accentColor
-                                          : palette.titleColor,
-                                    ),
-                                  ),
-                                );
-                              }),
-                            ],
-                          ),
+                            ),
+                          ],
+                          onChanged: (next) =>
+                              setState(() => _selectedCategory = next),
                         ),
                         const SizedBox(height: 16),
 
@@ -1472,6 +1434,11 @@ class HealthRecordDetailsScreen extends StatelessWidget {
                             ),
                           ],
                         ),
+                        const SizedBox(height: 14),
+                        _AiExplainRecordCard(
+                          palette: palette,
+                          recordId: current.id,
+                        ),
                       ],
                     ),
                   ),
@@ -1480,6 +1447,141 @@ class HealthRecordDetailsScreen extends StatelessWidget {
             },
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AiExplainRecordCard extends StatefulWidget {
+  const _AiExplainRecordCard({
+    required this.palette,
+    required this.recordId,
+  });
+
+  final MomDashboardPalette palette;
+  final String recordId;
+
+  @override
+  State<_AiExplainRecordCard> createState() => _AiExplainRecordCardState();
+}
+
+class _AiExplainRecordCardState extends State<_AiExplainRecordCard> {
+  bool _loading = false;
+  String? _explanation;
+  String? _disclaimer;
+  bool _usedAttachment = false;
+  String? _error;
+
+  Future<void> _explain() async {
+    final isTamil = AppLocalizations.of(context).isTamil;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final res = await AiChatApiClient().explainHealthRecord(
+        recordId: widget.recordId,
+        language: isTamil ? 'ta' : 'en',
+      );
+      if (!mounted) return;
+      setState(() {
+        _explanation = res['explanation'] as String? ?? '';
+        _disclaimer = res['disclaimer'] as String?;
+        _usedAttachment = res['used_attachment'] == true;
+      });
+    } on AiChatApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = isTamil
+            ? 'இந்தப் பதிவை இப்போது விளக்க முடியவில்லை.'
+            : 'Unable to explain this record right now.';
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final isTamil = AppLocalizations.of(context).isTamil;
+    return MomGlassCard(
+      palette: palette,
+      borderRadius: 22,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, color: palette.accentColor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isTamil ? 'AI அறிக்கை விளக்கம்' : 'AI Report Explanation',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: palette.titleColor,
+                  ),
+                ),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: _loading ? null : _explain,
+                icon: _loading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.auto_awesome_rounded, size: 16),
+                label: Text(isTamil ? 'விளக்கு' : 'Explain'),
+              ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _error!,
+              style: const TextStyle(fontSize: 12.5, color: Color(0xFFD9385A)),
+            ),
+          ],
+          if (_explanation != null && _explanation!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            if (_usedAttachment)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  isTamil
+                      ? 'இணைக்கப்பட்ட கோப்பு பகுப்பாய்வு செய்யப்பட்டது'
+                      : 'Analyzed attached file',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: palette.accentColor,
+                  ),
+                ),
+              ),
+            Text(
+              _explanation!,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: palette.titleColor,
+              ),
+            ),
+            if (_disclaimer != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _disclaimer!,
+                style: TextStyle(fontSize: 11.5, color: palette.subtitleColor),
+              ),
+            ],
+          ],
+        ],
       ),
     );
   }

@@ -112,8 +112,24 @@ class HealthRecordService:
         return cleaned
 
     @staticmethod
+    def _has_owned_attachment_prefix(
+        owner_uid: str | None,
+        record_id: str,
+        storage_path: str | None,
+    ) -> bool:
+        if not owner_uid or not record_id or not storage_path:
+            return False
+        expected_prefix = f"health_records/{owner_uid}/{record_id}/"
+        return storage_path.startswith(expected_prefix)
+
+    @staticmethod
     def create_record(current_user: dict, request: HealthRecordCreate) -> dict:
         uid = HealthRecordService._validate_mom_context(current_user)
+        if request.attachment is not None and request.attachment.storage_path is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="attachment.storage_path is managed by the server; use the attachment upload endpoint.",
+            )
         try:
             return HealthRecordRepository.create_record(
                 owner_uid=uid,
@@ -205,6 +221,11 @@ class HealthRecordService:
     ) -> dict:
         uid = HealthRecordService._validate_mom_context(current_user)
         cleaned_id = HealthRecordService._validate_record_id(record_id)
+        if request.attachment is not None and request.attachment.storage_path is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="attachment.storage_path is managed by the server; use the attachment upload endpoint.",
+            )
         update_data = request.model_dump(exclude={"clear_attachment"}, exclude_none=True)
         try:
             updated = HealthRecordRepository.update_record(
@@ -351,7 +372,11 @@ class HealthRecordService:
 
         old_attachment = existing.get("attachment") or {}
         old_path = old_attachment.get("storage_path")
-        if old_path and old_path != storage_path:
+        if (
+            old_path
+            and old_path != storage_path
+            and HealthRecordService._has_owned_attachment_prefix(uid, cleaned_id, old_path)
+        ):
             try:
                 StorageService.delete_attachment(old_path)
             except Exception:
@@ -375,8 +400,9 @@ class HealthRecordService:
             )
 
         storage_path = attachment["storage_path"]
-        expected_prefix = f"health_records/{record.get('owner_uid')}/{cleaned_id}/"
-        if not record.get("owner_uid") or not storage_path.startswith(expected_prefix):
+        if not HealthRecordService._has_owned_attachment_prefix(
+            record.get("owner_uid"), cleaned_id, storage_path
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Attachment is not authorized for this health record.",
@@ -415,6 +441,13 @@ class HealthRecordService:
 
         storage_path = attachment.get("storage_path")
         if storage_path:
+            if not HealthRecordService._has_owned_attachment_prefix(
+                uid, cleaned_id, storage_path
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Attachment is not authorized for this health record.",
+                )
             try:
                 StorageService.delete_attachment(storage_path)
             except (
@@ -443,16 +476,7 @@ class HealthRecordService:
         cleaned_id = HealthRecordService._validate_record_id(record_id)
         existing = HealthRecordService.get_record(cleaned_id, current_user)
         attachment = existing.get("attachment")
-        if isinstance(attachment, dict) and attachment.get("storage_path"):
-            try:
-                StorageService.delete_attachment(attachment["storage_path"])
-            except (
-                StorageConfigurationError,
-                StorageTimeoutError,
-                StorageUpstreamError,
-            ) as exc:
-                raise HealthRecordService._map_storage_error(exc) from exc
-
+        storage_path = attachment.get("storage_path") if isinstance(attachment, dict) else None
         try:
             deleted = HealthRecordRepository.delete_record(
                 record_id=cleaned_id,
@@ -469,4 +493,17 @@ class HealthRecordService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Health record not found.",
             )
+
+        if storage_path and HealthRecordService._has_owned_attachment_prefix(
+            uid, cleaned_id, storage_path
+        ):
+            try:
+                StorageService.delete_attachment(storage_path)
+            except (
+                StorageConfigurationError,
+                StorageTimeoutError,
+                StorageUpstreamError,
+            ) as exc:
+                raise HealthRecordService._map_storage_error(exc) from exc
+
         return deleted

@@ -12,7 +12,7 @@ def test_standalone_reminder_crud_is_mom_owned(monkeypatch):
     monkeypatch.setattr("app.core.security.initialize_firebase", lambda: None)
     monkeypatch.setattr(
         "app.core.security.auth.verify_id_token",
-        lambda token: {"uid": token, "email_verified": True},
+        lambda token, **_kwargs: {"uid": token, "email_verified": True},
     )
     users = {
         "mom": {"uid": "mom", "role": "mom", "family_id": None},

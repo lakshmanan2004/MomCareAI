@@ -277,3 +277,18 @@ class HealthRecordRepository:
         doc_ref.update(updates)
         merged = {**existing, **updates}
         return HealthRecordRepository._to_response(record_id, merged)
+
+    @staticmethod
+    def hard_delete_record(record_id: str, owner_uid: str) -> bool:
+        uid = HealthRecordRepository._validate_owner_uid(owner_uid)
+        db = get_firestore_client()
+        doc_ref = db.collection(HealthRecordRepository.COLLECTION).document(record_id)
+        snapshot = doc_ref.get()
+        if not snapshot.exists:
+            return False
+
+        existing = snapshot.to_dict()
+        if existing.get("owner_uid") != uid:
+            raise PermissionError("You do not have access to this health record.")
+        doc_ref.delete()
+        return True

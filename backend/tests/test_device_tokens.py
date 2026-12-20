@@ -17,7 +17,7 @@ def test_device_token_lifecycle_is_owned_and_revoked(monkeypatch):
     }
     monkeypatch.setattr(
         "app.core.security.auth.verify_id_token",
-        lambda token: {"uid": token, "email_verified": True},
+        lambda token, **_kwargs: {"uid": token, "email_verified": True},
     )
     monkeypatch.setattr(UserRepository, "get_user", lambda uid: users.get(uid))
     client = TestClient(app)
@@ -61,7 +61,7 @@ def test_device_token_cannot_be_reassigned_between_accounts(monkeypatch):
     }
     monkeypatch.setattr(
         "app.core.security.auth.verify_id_token",
-        lambda token: {"uid": token, "email_verified": True},
+        lambda token, **_kwargs: {"uid": token, "email_verified": True},
     )
     monkeypatch.setattr(UserRepository, "get_user", lambda uid: users.get(uid))
     client = TestClient(app)

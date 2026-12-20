@@ -18,7 +18,7 @@ def client(monkeypatch):
 def _mock_user_auth(monkeypatch, uid: str, role: str, family_id: str = "fam-1"):
     monkeypatch.setattr(
         "app.core.security.auth.verify_id_token",
-        lambda token: {
+        lambda token, **_kwargs: {
             "uid": uid,
             "email": f"{uid}@example.com",
             "email_verified": True,

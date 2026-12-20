@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/localization/app_localizations.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
+import '../home/widgets/mom_filter_dropdown.dart';
 import 'notifications_store.dart';
 
 String notificationCategoryLabel(AppNotificationCategory cat, bool isTamil) {
@@ -202,41 +203,23 @@ class _NotificationsCenterScreenState extends State<NotificationsCenterScreen> {
                         const SizedBox(height: 12),
 
                         // Category filter chips
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: AppNotificationCategory.values.map((cat) {
-                              final selected = _selectedCategory == cat;
-                              return Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: Text(
-                                    notificationCategoryLabel(
-                                      cat,
-                                      l10n.isTamil,
-                                    ),
-                                  ),
-                                  selected: selected,
-                                  onSelected: (_) {
-                                    setState(() {
-                                      _selectedCategory = cat;
-                                    });
-                                  },
-                                  selectedColor: palette.accentColor
-                                      .withValues(alpha: 0.18),
-                                  labelStyle: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: selected
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: selected
-                                        ? palette.accentColor
-                                        : palette.titleColor,
+                        MomFilterDropdown<AppNotificationCategory>(
+                          palette: palette,
+                          label: l10n.isTamil ? 'வகை' : 'Category',
+                          value: _selectedCategory,
+                          options: AppNotificationCategory.values
+                              .map(
+                                (cat) => MomFilterOption(
+                                  value: cat,
+                                  label: notificationCategoryLabel(
+                                    cat,
+                                    l10n.isTamil,
                                   ),
                                 ),
-                              );
-                            }).toList(),
-                          ),
+                              )
+                              .toList(),
+                          onChanged: (next) =>
+                              setState(() => _selectedCategory = next),
                         ),
                         const SizedBox(height: 10),
                         Text(

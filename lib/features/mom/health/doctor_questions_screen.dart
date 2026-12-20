@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../core/network/ai_chat_api_client.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
+import '../home/widgets/mom_filter_dropdown.dart';
 import 'health_records_screen.dart';
 import 'health_tracking_store.dart';
 
@@ -21,6 +23,57 @@ class _DoctorQuestionsScreenState extends State<DoctorQuestionsScreen> {
   final LocalHealthTrackingStore _store = LocalHealthTrackingStore.instance;
   final TextEditingController _quickQuestionController = TextEditingController();
   _QuestionFilter _filter = _QuestionFilter.all;
+  bool _loadingAi = false;
+  List<String> _aiSuggestions = const [];
+  String? _aiDisclaimer;
+  String? _aiError;
+
+  Future<void> _generateAiSuggestions() async {
+    final isTamil = AppLocalizations.of(context).isTamil;
+    setState(() {
+      _loadingAi = true;
+      _aiError = null;
+    });
+    try {
+      final moods = _store.moodEntries
+          .take(5)
+          .map((e) => e.label)
+          .toList();
+      final vitals = _store.vitalReadings
+          .take(5)
+          .map((v) => '${v.kind.name}: ${v.value} ${v.unit}'.trim())
+          .toList();
+      final nextAppt = _store.nearestUpcomingAppointment;
+      final upcoming = nextAppt == null
+          ? null
+          : '${nextAppt.type.name} visit with ${nextAppt.doctorName}';
+      final res = await AiChatApiClient().generateDoctorQuestions(
+        language: isTamil ? 'ta' : 'en',
+        recentMoods: moods,
+        recentVitals: vitals,
+        kickSessionsCount: _store.kickSessions.length,
+        upcomingAppointmentTitle: upcoming,
+      );
+      if (!mounted) return;
+      final raw = res['questions'] as List<dynamic>? ?? const [];
+      setState(() {
+        _aiSuggestions = raw.whereType<String>().toList();
+        _aiDisclaimer = res['disclaimer'] as String?;
+      });
+    } on AiChatApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _aiError = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _aiError = isTamil
+            ? 'கேள்விகளை உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.'
+            : 'Unable to generate question suggestions right now.';
+      });
+    } finally {
+      if (mounted) setState(() => _loadingAi = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -223,27 +276,137 @@ class _DoctorQuestionsScreenState extends State<DoctorQuestionsScreen> {
                         ),
                         const SizedBox(height: 12),
 
-                        // Filters
-                        Row(
-                          children: [
-                            for (final f in _QuestionFilter.values)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: Text(switch (f) {
-                                    _QuestionFilter.all =>
-                                      l10n.allCategoriesLabel,
-                                    _QuestionFilter.toAsk => l10n.toAskLabel,
-                                    _QuestionFilter.answered =>
-                                      l10n.answeredLabel,
-                                  }),
-                                  selected: _filter == f,
-                                  onSelected: (_) => setState(() => _filter = f),
-                                  selectedColor: palette.accentColor
-                                      .withValues(alpha: 0.18),
-                                ),
+                        // AI Smart Pre-Visit Question Suggestions
+                        MomGlassCard(
+                          palette: palette,
+                          borderRadius: 22,
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.auto_awesome_rounded,
+                                    size: 18,
+                                    color: palette.accentColor,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      l10n.isTamil
+                                          ? 'AI கேள்வி பரிந்துரைகள்'
+                                          : 'AI Question Suggestions',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                        color: palette.titleColor,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: _loadingAi
+                                        ? null
+                                        : _generateAiSuggestions,
+                                    icon: _loadingAi
+                                        ? const SizedBox(
+                                            width: 14,
+                                            height: 14,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                        : const Icon(
+                                            Icons.auto_awesome_rounded,
+                                            size: 15,
+                                          ),
+                                    label: Text(
+                                      l10n.isTamil ? 'பரிந்துரை' : 'Suggest',
+                                    ),
+                                  ),
+                                ],
                               ),
+                              if (_aiError != null)
+                                Text(
+                                  _aiError!,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFFD9385A),
+                                  ),
+                                ),
+                              if (_aiSuggestions.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                ..._aiSuggestions.map(
+                                  (q) => Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            q,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color: palette.titleColor,
+                                            ),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Add question',
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed: () {
+                                            _store.addDoctorQuestion(q);
+                                            setState(() {
+                                              _aiSuggestions = _aiSuggestions
+                                                  .where((item) => item != q)
+                                                  .toList();
+                                            });
+                                          },
+                                          icon: Icon(
+                                            Icons.add_circle_outline_rounded,
+                                            color: palette.accentColor,
+                                            size: 20,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (_aiDisclaimer != null)
+                                  Text(
+                                    _aiDisclaimer!,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: palette.subtitleColor,
+                                    ),
+                                  ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Filter dropdown
+                        MomFilterDropdown<_QuestionFilter>(
+                          palette: palette,
+                          label: l10n.isTamil ? 'நிலை' : 'Filter',
+                          value: _filter,
+                          options: [
+                            MomFilterOption(
+                              value: _QuestionFilter.all,
+                              label: l10n.allCategoriesLabel,
+                            ),
+                            MomFilterOption(
+                              value: _QuestionFilter.toAsk,
+                              label: l10n.toAskLabel,
+                            ),
+                            MomFilterOption(
+                              value: _QuestionFilter.answered,
+                              label: l10n.answeredLabel,
+                            ),
                           ],
+                          onChanged: (next) => setState(() => _filter = next),
                         ),
                         const SizedBox(height: 12),
 

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../core/network/ai_chat_api_client.dart';
 import '../mom/home/mom_dashboard_palette.dart';
 import '../mom/home/mom_glass_card.dart';
 import 'baby_care/baby_care_screen.dart';
@@ -69,7 +70,7 @@ class PostpartumDashboardScreen extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           recoveryDay != null
-                              ? 'Recovery Day $recoveryDay · Session-local postpartum care'
+                              ? 'Recovery Day $recoveryDay · Postpartum care'
                               : 'Organize recovery check-ins, baby care logs, and vaccinations.',
                           style: TextStyle(
                             fontSize: 13.5,
@@ -115,6 +116,12 @@ class PostpartumDashboardScreen extends StatelessWidget {
                             ),
                           ),
                         ),
+                        const SizedBox(height: 14),
+                        _AiPostpartumSummaryCard(
+                          palette: palette,
+                          store: store,
+                          recoveryDay: recoveryDay,
+                        ),
                       ],
                     ),
                   ),
@@ -123,6 +130,158 @@ class PostpartumDashboardScreen extends StatelessWidget {
             },
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AiPostpartumSummaryCard extends StatefulWidget {
+  const _AiPostpartumSummaryCard({
+    required this.palette,
+    required this.store,
+    required this.recoveryDay,
+  });
+
+  final MomDashboardPalette palette;
+  final LocalPostpartumStore store;
+  final int? recoveryDay;
+
+  @override
+  State<_AiPostpartumSummaryCard> createState() =>
+      _AiPostpartumSummaryCardState();
+}
+
+class _AiPostpartumSummaryCardState extends State<_AiPostpartumSummaryCard> {
+  bool _loading = false;
+  String? _summary;
+  String? _disclaimer;
+  String? _error;
+
+  Future<void> _generate() async {
+    final isTamil = AppLocalizations.of(context).isTamil;
+    final store = widget.store;
+    final feedingCount = store.babyCareRecords
+        .where((r) => r.type == BabyCareType.feeding)
+        .length;
+    final sleepCount = store.babyCareRecords
+        .where((r) => r.type == BabyCareType.sleep)
+        .length;
+    final diaperCount = store.babyCareRecords
+        .where((r) => r.type == BabyCareType.diaper)
+        .length;
+    final completedVaccines = store.vaccinations
+        .where((v) => v.status == VaccinationStatus.completed)
+        .length;
+    final notes = <String>[
+      ...store.checkIns
+          .take(5)
+          .map((c) => c.notes)
+          .where((n) => n.trim().isNotEmpty),
+      ...store.babyCareRecords
+          .take(5)
+          .map((b) => '${b.type.name}: ${b.details}'.trim())
+          .where((n) => n.isNotEmpty),
+    ];
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final res = await AiChatApiClient().generatePostpartumSummary(
+        language: isTamil ? 'ta' : 'en',
+        recoveryDay: widget.recoveryDay,
+        checkinsCount: store.checkIns.length,
+        feedingLogsCount: feedingCount,
+        sleepLogsCount: sleepCount,
+        diaperLogsCount: diaperCount,
+        completedVaccinesCount: completedVaccines,
+        recentNotes: notes,
+      );
+      if (!mounted) return;
+      setState(() {
+        _summary = res['summary'] as String? ?? '';
+        _disclaimer = res['disclaimer'] as String?;
+      });
+    } on AiChatApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = isTamil
+            ? 'சுருக்கத்தை உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.'
+            : 'Unable to generate summary right now.';
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final isTamil = AppLocalizations.of(context).isTamil;
+    return MomGlassCard(
+      palette: palette,
+      borderRadius: 22,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, color: palette.accentColor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isTamil ? 'AI மருத்துவர் சந்திப்பு சுருக்கம்' : 'AI Pediatrician & Recovery Summary',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: palette.titleColor,
+                  ),
+                ),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: _loading ? null : _generate,
+                icon: _loading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.auto_awesome_rounded, size: 16),
+                label: Text(isTamil ? 'உருவாக்கு' : 'Summary'),
+              ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _error!,
+              style: const TextStyle(fontSize: 12.5, color: Color(0xFFD9385A)),
+            ),
+          ],
+          if (_summary != null && _summary!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              _summary!,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: palette.titleColor,
+              ),
+            ),
+            if (_disclaimer != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _disclaimer!,
+                style: TextStyle(fontSize: 11.5, color: palette.subtitleColor),
+              ),
+            ],
+          ],
+        ],
       ),
     );
   }

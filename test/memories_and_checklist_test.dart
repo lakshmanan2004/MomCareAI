@@ -138,14 +138,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('0% Completed'), findsOneWidget);
+      expect(find.text('0 / 5'), findsOneWidget);
+      expect(find.text('0 / 6'), findsOneWidget);
       expect(find.text('Daily Wellness'), findsOneWidget);
       expect(find.text('Appointments'), findsOneWidget);
+      expect(find.text('Delivery & Baby Preparation'), findsNothing);
+      expect(find.text('Baby Preparation'), findsNothing);
 
-      // Toggle first task -> percentage updates from 0%
-      await tester.tap(find.byType(Checkbox).first);
+      // Toggle a manual appointment task -> preparation progress updates
+      final apptCheckbox = find.byType(Checkbox).at(5);
+      await tester.ensureVisible(apptCheckbox);
+      await tester.tap(apptCheckbox);
       await tester.pumpAndSettle();
-      expect(find.text('0% Completed'), findsNothing);
+      expect(find.text('1 / 6'), findsOneWidget);
 
       // Add custom task
       await tester.tap(find.text('Add Task'));

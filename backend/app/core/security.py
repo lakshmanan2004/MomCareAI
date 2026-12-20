@@ -1,4 +1,6 @@
 
+import logging
+
 from firebase_admin import auth
 from fastapi import Depends, HTTPException, status
 from fastapi.security import (
@@ -18,6 +20,7 @@ BLOCKED_DELETION_STATUSES = {
     "cleanup_pending",
     "completed",
 }
+logger = logging.getLogger(__name__)
 
 
 def _verify_firebase_token(
@@ -33,8 +36,15 @@ def _verify_firebase_token(
     initialize_firebase()
 
     try:
-        return auth.verify_id_token(credentials.credentials)
-    except Exception:
+        return auth.verify_id_token(
+            credentials.credentials,
+            check_revoked=True,
+            clock_skew_seconds=10,
+        )
+    except Exception as exc:
+        # Keep the bearer token out of logs, but record Firebase's reason so
+        # expired, revoked, and wrong-project tokens can be distinguished.
+        logger.warning("Firebase ID token verification failed: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired authentication token.",

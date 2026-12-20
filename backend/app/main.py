@@ -1,11 +1,15 @@
 
 from contextlib import asynccontextmanager
+import logging
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.services.firebase import initialize_firebase
+
+logger = logging.getLogger(__name__)
 from app.api.v1.endpoints.care import router as care_router
 from app.api.v1.endpoints.family_activity import router as activity_router
 from app.api.v1.endpoints.appointments import router as appointments_router
@@ -23,6 +27,7 @@ from app.api.v1.endpoints.device_tokens import router as device_tokens_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    settings.validate_production_settings()
     initialize_firebase()
     yield
 
@@ -42,6 +47,28 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    if settings.APP_ENV.strip().lower() == "production":
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+        )
+    return response
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"success": False, "detail": "Internal server error."},
+    )
 
 app.include_router(care_router, prefix=settings.API_V1_PREFIX)
 app.include_router(activity_router, prefix=settings.API_V1_PREFIX)
@@ -104,3 +131,22 @@ async def health_check():
         "status": "healthy",
         "service": settings.APP_NAME,
     }
+
+
+@app.get("/health/ready")
+def readiness_check():
+    try:
+        from app.services.firebase import get_firestore_client
+
+        get_firestore_client()
+        return {
+            "success": True,
+            "status": "ready",
+            "service": settings.APP_NAME,
+        }
+    except Exception:
+        logger.warning("Readiness check failed: Firestore unavailable.")
+        return JSONResponse(
+            status_code=503,
+            content={"success": False, "status": "unavailable"},
+        )

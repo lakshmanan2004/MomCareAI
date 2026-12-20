@@ -10,10 +10,12 @@ class DadBabyView extends StatefulWidget {
     super.key,
     this.initialWeek = 24,
     this.memories = DadBabyDataSource.sampleMemories,
+    this.isAuthenticated = false,
   });
 
   final int initialWeek;
   final List<DadBabyMemoryPreview> memories;
+  final bool isAuthenticated;
 
   @override
   State<DadBabyView> createState() => _DadBabyViewState();
@@ -48,6 +50,23 @@ class _DadBabyViewState extends State<DadBabyView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scrollToSelectedWeek(animate: false);
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant DadBabyView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialWeek != widget.initialWeek) {
+      final nextWeek = widget.initialWeek.clamp(
+        DadBabyDataSource.minWeek,
+        DadBabyDataSource.maxWeek,
+      );
+      if (nextWeek != _selectedWeek) {
+        setState(() => _selectedWeek = nextWeek);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _scrollToSelectedWeek(animate: false);
+        });
+      }
+    }
   }
 
   @override
@@ -114,22 +133,23 @@ class _DadBabyViewState extends State<DadBabyView> {
                       ),
                     ),
                   ),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: palette.trackColor,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      'Demo Data',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: palette.subtitleColor,
+                  if (!widget.isAuthenticated)
+                    Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: palette.trackColor,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'Demo Data',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: palette.subtitleColor,
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
               const SizedBox(height: 14),

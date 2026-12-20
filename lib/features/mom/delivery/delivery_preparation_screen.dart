@@ -7,6 +7,7 @@ import '../../../app/localization/app_localizations.dart';
 import '../health/health_records_screen.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
+import '../home/widgets/mom_filter_dropdown.dart';
 import 'delivery_preparation_store.dart';
 
 enum _ChecklistFilter { all, pending, completed }
@@ -433,27 +434,26 @@ class _DeliveryPreparationScreenState extends State<DeliveryPreparationScreen> {
                         ),
                         const SizedBox(height: 12),
 
-                        // Status filter
-                        Row(
-                          children: [
-                            for (final f in _ChecklistFilter.values)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: Text(switch (f) {
-                                    _ChecklistFilter.all => 'All',
-                                    _ChecklistFilter.pending => 'Pending',
-                                    _ChecklistFilter.completed => 'Completed',
-                                  }),
-                                  selected: _filter == f,
-                                  onSelected: (_) =>
-                                      setState(() => _filter = f),
-                                  selectedColor: palette.accentColor.withValues(
-                                    alpha: 0.18,
-                                  ),
-                                ),
-                              ),
+                        // Status filter dropdown
+                        MomFilterDropdown<_ChecklistFilter>(
+                          palette: palette,
+                          label: l10n.isTamil ? 'நிலை' : 'Status',
+                          value: _filter,
+                          options: [
+                            MomFilterOption(
+                              value: _ChecklistFilter.all,
+                              label: l10n.allCategoriesLabel,
+                            ),
+                            MomFilterOption(
+                              value: _ChecklistFilter.pending,
+                              label: l10n.pendingLabel,
+                            ),
+                            MomFilterOption(
+                              value: _ChecklistFilter.completed,
+                              label: l10n.completedLabel,
+                            ),
                           ],
+                          onChanged: (next) => setState(() => _filter = next),
                         ),
                         const SizedBox(height: 12),
 

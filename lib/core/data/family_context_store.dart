@@ -146,6 +146,19 @@ class FamilyContextStore extends ChangeNotifier {
     }
   }
 
+  Future<void> clearDelivery() async {
+    final generation = _accountGeneration;
+    final profile = _userProfile;
+    if (profile?.role != 'mom') throw StateError('Mom account required');
+    await AuthenticatedApiClient().deleteJson('/users/delivery');
+    _checkAccount(generation);
+    reset();
+    await loadAll(forceRefresh: true);
+    if (_userProfile?.uid != profile!.uid) {
+      throw StateError('Please refresh your profile.');
+    }
+  }
+
   Future<void> loadAll({bool forceRefresh = false}) {
     if (_inFlightLoad != null) {
       return _inFlightLoad!;

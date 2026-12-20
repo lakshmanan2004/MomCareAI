@@ -4,6 +4,7 @@ import '../../../app/localization/app_localizations.dart';
 import '../../mom/health/health_records_screen.dart';
 import '../../mom/home/mom_dashboard_palette.dart';
 import '../../mom/home/mom_glass_card.dart';
+import '../../mom/home/widgets/mom_filter_dropdown.dart';
 import '../postpartum_store.dart';
 
 String vaccinationStatusLabel(VaccinationStatus status) {
@@ -375,25 +376,26 @@ class _VaccinationTrackerScreenState extends State<VaccinationTrackerScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            for (final f in _VaccineDateFilter.values)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: Text(switch (f) {
-                                    _VaccineDateFilter.all => 'All Dates',
-                                    _VaccineDateFilter.upcoming => 'Upcoming',
-                                    _VaccineDateFilter.past => 'Past',
-                                  }),
-                                  selected: _dateFilter == f,
-                                  onSelected: (_) =>
-                                      setState(() => _dateFilter = f),
-                                  selectedColor: palette.accentColor
-                                      .withValues(alpha: 0.18),
-                                ),
-                              ),
+                        MomFilterDropdown<_VaccineDateFilter>(
+                          palette: palette,
+                          label: 'Filter',
+                          value: _dateFilter,
+                          options: const [
+                            MomFilterOption(
+                              value: _VaccineDateFilter.all,
+                              label: 'All Dates',
+                            ),
+                            MomFilterOption(
+                              value: _VaccineDateFilter.upcoming,
+                              label: 'Upcoming',
+                            ),
+                            MomFilterOption(
+                              value: _VaccineDateFilter.past,
+                              label: 'Past',
+                            ),
                           ],
+                          onChanged: (next) =>
+                              setState(() => _dateFilter = next),
                         ),
                         const SizedBox(height: 12),
                         if (filtered.isEmpty)

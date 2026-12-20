@@ -6,7 +6,11 @@ from app.api.v1.endpoints.care import Change, next_revision, validate_change
 
 def test_private_care_validation():
     change = Change(uid="a", revision=0, data={"memories": [], "tasks": []})
-    assert validate_change("memories", change, "a") == change.data
+    assert validate_change("memories", change, "a") == {
+        **change.data,
+        "appointmentFrequency": "none",
+        "appointmentStartDate": None,
+    }
     for uid, status in [("b", 403), ("a", 422)]:
         change.data["localPath"] = "private"
         with pytest.raises(HTTPException) as error:

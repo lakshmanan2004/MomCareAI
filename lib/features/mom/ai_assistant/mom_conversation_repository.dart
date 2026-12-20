@@ -1,4 +1,5 @@
 import '../../../core/network/ai_chat_api_client.dart';
+import '../../../core/security/account_session_cleanup.dart';
 import 'mom_assistant_models.dart';
 
 /// Repository contract for user-scoped AI conversation persistence & pagination.
@@ -95,11 +96,18 @@ class InMemoryMomConversationRepository implements MomConversationRepository {
 /// FastAPI-backed conversation repository reading user-scoped Mom AI
 /// conversations from Firestore via `/api/v1/ai/conversations`.
 class BackendMomConversationRepository implements MomConversationRepository {
-  BackendMomConversationRepository({this.apiClient});
+  BackendMomConversationRepository({this.apiClient}) {
+    AccountSessionCleanup.register(this, _clearLocalOverrides);
+  }
 
   final AiChatApiClient? apiClient;
   final Map<String, String> _localTitleOverrides = {};
   final Set<String> _hiddenDeletedIds = {};
+
+  void _clearLocalOverrides() {
+    _localTitleOverrides.clear();
+    _hiddenDeletedIds.clear();
+  }
 
   AiChatApiClient get _client => apiClient ?? AiChatApiClient();
 
@@ -179,24 +187,26 @@ class BackendMomConversationRepository implements MomConversationRepository {
     String newTitle,
   ) async {
     final trimmed = newTitle.trim();
-    _localTitleOverrides[conversationId] = trimmed;
-    final list = await fetchConversations();
-    final match = list.where((c) => c.conversationId == conversationId);
-    if (match.isNotEmpty) return match.first;
+    final response = await _client.renameConversation(conversationId, trimmed);
+    _localTitleOverrides.remove(conversationId);
     final now = DateTime.now();
     return MomConversation(
-      conversationId: conversationId,
-      userId: '',
-      title: trimmed,
-      createdAt: now,
-      updatedAt: now,
-      lastMessagePreview: '',
+      conversationId: response['conversation_id'] as String? ?? conversationId,
+      userId: response['uid'] as String? ?? '',
+      title: response['title'] as String? ?? trimmed,
+      createdAt:
+          DateTime.tryParse(response['created_at'] as String? ?? '') ?? now,
+      updatedAt:
+          DateTime.tryParse(response['updated_at'] as String? ?? '') ?? now,
+      lastMessagePreview: response['last_message_preview'] as String? ?? '',
       isCustomTitle: true,
     );
   }
 
   @override
   Future<void> deleteConversation(String conversationId) async {
-    _hiddenDeletedIds.add(conversationId);
+    await _client.deleteConversation(conversationId);
+    _hiddenDeletedIds.remove(conversationId);
+    _localTitleOverrides.remove(conversationId);
   }
 }

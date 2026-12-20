@@ -282,3 +282,18 @@ class VitalsRepository:
         doc_ref.update(updates)
         merged = {**existing, **updates}
         return VitalsRepository._to_response(vital_id, merged)
+
+    @staticmethod
+    def hard_delete_vital(vital_id: str, owner_uid: str) -> bool:
+        uid = VitalsRepository._validate_owner_uid(owner_uid)
+        db = get_firestore_client()
+        doc_ref = db.collection(VitalsRepository.COLLECTION).document(vital_id)
+        snapshot = doc_ref.get()
+        if not snapshot.exists:
+            return False
+
+        existing = snapshot.to_dict()
+        if existing.get("owner_uid") != uid:
+            raise PermissionError("You do not have access to this vital measurement.")
+        doc_ref.delete()
+        return True

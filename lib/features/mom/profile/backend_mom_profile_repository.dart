@@ -5,6 +5,7 @@ import '../../../core/network/authenticated_api_client.dart';
 import '../../../core/security/token_storage.dart';
 import 'mom_profile_models.dart';
 import 'mom_profile_repository.dart';
+import '../memories/memories_checklist_store.dart';
 
 class MomProfileEmptyException implements Exception {
   const MomProfileEmptyException();
@@ -66,6 +67,7 @@ class BackendMomProfileRepository implements MomProfileRepository {
       }
     }
     _cachedData = mapped;
+    _applyDoctorVisitSchedule(mapped.preferences);
     return mapped;
   }
 
@@ -106,6 +108,8 @@ class BackendMomProfileRepository implements MomProfileRepository {
       updateRequest: UserProfileUpdateRequest(
         preferredLanguage: langCode,
         timezone: preferences.timezone.trim(),
+        doctorVisitFrequency: preferences.doctorVisitFrequency.name,
+        doctorVisitStartDate: preferences.doctorVisitStartDate,
       ),
       fallbackDisplayName: _cachedData?.personalInfo.fullName ?? 'Mom',
       preferredLanguage: langCode,
@@ -116,6 +120,7 @@ class BackendMomProfileRepository implements MomProfileRepository {
       preferences: preferences,
     );
     _cachedData = mapped;
+    _applyDoctorVisitSchedule(preferences);
     return mapped;
   }
 
@@ -135,16 +140,16 @@ class BackendMomProfileRepository implements MomProfileRepository {
 
   @override
   Future<MomProfileData> deleteEmergencyContact(String contactId) async {
+    final current = _cachedData ?? await loadProfile();
+    final remaining = current.emergencyContacts
+        .where((contact) => contact.id != contactId)
+        .toList(growable: false);
     final savedModel = await _userRepository.updateProfile(
-      const UserProfileUpdateRequest(
-        contactName: '',
-        relationship: '',
-        contactPhone: '',
+      UserProfileUpdateRequest(
+        emergencyContacts: _contactsToJson(remaining),
       ),
     );
-    final mapped = _mapModelToProfileData(savedModel).copyWith(
-      emergencyContacts: const [],
-    );
+    final mapped = _mapModelToProfileData(savedModel);
     _cachedData = mapped;
     return mapped;
   }
@@ -192,11 +197,17 @@ class BackendMomProfileRepository implements MomProfileRepository {
   Future<MomProfileData> _persistEmergencyContact(
     MomEmergencyContact contact,
   ) async {
+    final current = _cachedData ?? await loadProfile();
+    final contacts = [...current.emergencyContacts];
+    final index = contacts.indexWhere((item) => item.id == contact.id);
+    if (index >= 0) {
+      contacts[index] = contact;
+    } else {
+      contacts.add(contact);
+    }
     final savedModel = await _saveOrCreateProfile(
       updateRequest: UserProfileUpdateRequest(
-        contactName: contact.name.trim(),
-        relationship: contact.role.trim(),
-        contactPhone: contact.phoneNumber.trim(),
+        emergencyContacts: _contactsToJson(contacts),
       ),
       fallbackDisplayName: _cachedData?.personalInfo.fullName ?? 'Mom',
     );
@@ -229,6 +240,8 @@ class BackendMomProfileRepository implements MomProfileRepository {
             preferredLanguage:
                 updateRequest.preferredLanguage ?? preferredLanguage,
             timezone: updateRequest.timezone ?? timezone,
+            doctorVisitFrequency: updateRequest.doctorVisitFrequency,
+            doctorVisitStartDate: updateRequest.doctorVisitStartDate,
             addressLine: updateRequest.addressLine,
             city: updateRequest.city,
             state: updateRequest.state,
@@ -237,6 +250,7 @@ class BackendMomProfileRepository implements MomProfileRepository {
             contactName: updateRequest.contactName,
             relationship: updateRequest.relationship,
             contactPhone: updateRequest.contactPhone,
+            emergencyContacts: updateRequest.emergencyContacts ?? const [],
           ),
         );
         if (familyContextStore != null) {
@@ -263,7 +277,9 @@ class BackendMomProfileRepository implements MomProfileRepository {
   MomProfileData _mapModelToProfileData(UserProfileModel model) {
     final prev = _cachedData;
     final formattedAddress = _formatAddress(model);
-    final contacts = (model.contactName != null &&
+    final contacts = model.emergencyContacts.isNotEmpty
+        ? model.emergencyContacts.map(_contactFromJson).toList(growable: false)
+        : (model.contactName != null &&
             model.contactName!.trim().isNotEmpty)
         ? [
             MomEmergencyContact(
@@ -301,9 +317,46 @@ class BackendMomProfileRepository implements MomProfileRepository {
         timezone: (model.timezone?.trim().isNotEmpty ?? false)
             ? model.timezone!.trim()
             : prevPrefs.timezone,
+        doctorVisitFrequency: DoctorVisitFrequency.values.firstWhere(
+          (value) => value.name == model.doctorVisitFrequency,
+          orElse: () => prevPrefs.doctorVisitFrequency,
+        ),
+        doctorVisitStartDate: model.doctorVisitStartDate ??
+            prevPrefs.doctorVisitStartDate,
       ),
       emergencyContacts: contacts,
       profileCompletedAt: model.updatedAt,
+    );
+  }
+
+  List<Map<String, dynamic>> _contactsToJson(
+    Iterable<MomEmergencyContact> contacts,
+  ) {
+    return contacts
+        .map((contact) => <String, dynamic>{
+              'id': contact.id,
+              'name': contact.name.trim(),
+              'role': contact.role.trim(),
+              'phone_number': contact.phoneNumber.trim(),
+              'is_clinic': contact.isClinic,
+            })
+        .toList(growable: false);
+  }
+
+  MomEmergencyContact _contactFromJson(Map<String, dynamic> json) {
+    return MomEmergencyContact(
+      id: json['id'] as String? ?? 'emergency_contact',
+      name: json['name'] as String? ?? '',
+      role: json['role'] as String? ?? 'Emergency Contact',
+      phoneNumber: json['phone_number'] as String? ?? '',
+      isClinic: json['is_clinic'] == true,
+    );
+  }
+
+  void _applyDoctorVisitSchedule(MomAppPreferences preferences) {
+    LocalMemoriesChecklistStore.instance.setAppointmentSchedule(
+      frequency: preferences.doctorVisitFrequency.name,
+      startDate: preferences.doctorVisitStartDate,
     );
   }
 

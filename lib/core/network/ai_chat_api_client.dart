@@ -141,7 +141,176 @@ class AiChatApiClient {
     };
     return _authorizedRequest(
       method: 'GET',
-      uri: _uri('/ai/conversations/${conversationId.trim()}', query),
+      uri: _uri('/ai/conversations/${Uri.encodeComponent(conversationId.trim())}', query),
+      language: language,
+    );
+  }
+
+  Future<Map<String, dynamic>> renameConversation(
+    String conversationId,
+    String title, {
+    String language = 'en',
+  }) async {
+    return _authorizedRequest(
+      method: 'PATCH',
+      uri: _uri('/ai/conversations/${Uri.encodeComponent(conversationId.trim())}'),
+      body: {'title': title.trim()},
+      language: language,
+    );
+  }
+
+  Future<Map<String, dynamic>> deleteConversation(
+    String conversationId, {
+    String language = 'en',
+  }) async {
+    return _authorizedRequest(
+      method: 'DELETE',
+      uri: _uri('/ai/conversations/${Uri.encodeComponent(conversationId.trim())}'),
+      language: language,
+    );
+  }
+
+  Future<Map<String, dynamic>> generateDietReview({
+    required String period,
+    required String language,
+    required int daysLogged,
+    required int totalMeals,
+    required Map<String, int> mealsBySlot,
+    required List<String> sampleMeals,
+    required double avgWaterGlasses,
+    required int waterTargetGlasses,
+    required int daysHitWaterTarget,
+  }) async {
+    return _authorizedRequest(
+      method: 'POST',
+      uri: _uri('/ai/diet-review'),
+      body: {
+        'period': period == 'monthly' ? 'monthly' : 'weekly',
+        'language': language == 'ta' ? 'ta' : 'en',
+        'days_logged': daysLogged.clamp(0, 31),
+        'total_meals': totalMeals.clamp(0, 500),
+        'meals_by_slot': mealsBySlot,
+        'sample_meals': sampleMeals.take(30).toList(),
+        'avg_water_glasses': avgWaterGlasses.clamp(0.0, 50.0),
+        'water_target_glasses': waterTargetGlasses.clamp(1, 30),
+        'days_hit_water_target': daysHitWaterTarget.clamp(0, 31),
+      },
+      language: language,
+    );
+  }
+
+  Future<Map<String, dynamic>> generateDoctorQuestions({
+    required String language,
+    required List<String> recentMoods,
+    required List<String> recentVitals,
+    required int kickSessionsCount,
+    String? upcomingAppointmentTitle,
+  }) async {
+    return _authorizedRequest(
+      method: 'POST',
+      uri: _uri('/ai/doctor-questions'),
+      body: {
+        'language': language == 'ta' ? 'ta' : 'en',
+        'recent_moods': recentMoods.take(10).toList(),
+        'recent_vitals': recentVitals.take(10).toList(),
+        'kick_sessions_count': kickSessionsCount.clamp(0, 200),
+        if (upcomingAppointmentTitle != null &&
+            upcomingAppointmentTitle.trim().isNotEmpty)
+          'upcoming_appointment_title': upcomingAppointmentTitle.trim(),
+      },
+      language: language,
+    );
+  }
+
+  Future<Map<String, dynamic>> explainHealthRecord({
+    required String recordId,
+    required String language,
+  }) async {
+    return _authorizedRequest(
+      method: 'POST',
+      uri: _uri('/ai/explain-record'),
+      body: {
+        'record_id': recordId.trim(),
+        'language': language == 'ta' ? 'ta' : 'en',
+      },
+      language: language,
+    );
+  }
+
+  Future<Map<String, dynamic>> generateWellnessCheckin({
+    required String language,
+    required List<String> recentMoods,
+    required int exerciseSessionsCount,
+    required double avgWaterGlasses,
+    required int waterTargetGlasses,
+  }) async {
+    return _authorizedRequest(
+      method: 'POST',
+      uri: _uri('/ai/wellness-checkin'),
+      body: {
+        'language': language == 'ta' ? 'ta' : 'en',
+        'recent_moods': recentMoods.take(20).toList(),
+        'exercise_sessions_count': exerciseSessionsCount.clamp(0, 100),
+        'avg_water_glasses': avgWaterGlasses.clamp(0.0, 50.0),
+        'water_target_glasses': waterTargetGlasses.clamp(1, 30),
+      },
+      language: language,
+    );
+  }
+
+  Future<Map<String, dynamic>> generateVitalsTrend({
+    required String language,
+    required List<String> recentVitals,
+    required List<String> kickSessions,
+  }) async {
+    return _authorizedRequest(
+      method: 'POST',
+      uri: _uri('/ai/vitals-trend'),
+      body: {
+        'language': language == 'ta' ? 'ta' : 'en',
+        'recent_vitals': recentVitals.take(20).toList(),
+        'kick_sessions': kickSessions.take(15).toList(),
+      },
+      language: language,
+    );
+  }
+
+  Future<Map<String, dynamic>> generatePartnerBrief({
+    required String language,
+  }) async {
+    return _authorizedRequest(
+      method: 'POST',
+      uri: _uri('/ai/partner-brief'),
+      body: {
+        'language': language == 'ta' ? 'ta' : 'en',
+      },
+      language: language,
+    );
+  }
+
+  Future<Map<String, dynamic>> generatePostpartumSummary({
+    required String language,
+    int? recoveryDay,
+    required int checkinsCount,
+    required int feedingLogsCount,
+    required int sleepLogsCount,
+    required int diaperLogsCount,
+    required int completedVaccinesCount,
+    required List<String> recentNotes,
+  }) async {
+    return _authorizedRequest(
+      method: 'POST',
+      uri: _uri('/ai/postpartum-summary'),
+      body: {
+        'language': language == 'ta' ? 'ta' : 'en',
+        if (recoveryDay != null) 'recovery_day': recoveryDay.clamp(0, 365),
+        'checkins_count': checkinsCount.clamp(0, 500),
+        'feeding_logs_count': feedingLogsCount.clamp(0, 500),
+        'sleep_logs_count': sleepLogsCount.clamp(0, 500),
+        'diaper_logs_count': diaperLogsCount.clamp(0, 500),
+        'completed_vaccines_count': completedVaccinesCount.clamp(0, 100),
+        'recent_notes': recentNotes.take(15).toList(),
+      },
       language: language,
     );
   }

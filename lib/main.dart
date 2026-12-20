@@ -36,17 +36,28 @@ class MomCareApp extends StatelessWidget {
                 ...GlobalMaterialLocalizations.delegates,
               ],
               themeMode: mode,
+              scrollBehavior: const MaterialScrollBehavior().copyWith(
+                overscroll: false,
+              ),
               theme: ThemeData(
                 useMaterial3: true,
                 brightness: Brightness.light,
                 fontFamily: 'SF Pro Display',
                 colorSchemeSeed: const Color(0xFFD95D8A),
+                appBarTheme: const AppBarTheme(
+                  scrolledUnderElevation: 0,
+                  surfaceTintColor: Colors.transparent,
+                ),
               ),
               darkTheme: ThemeData(
                 useMaterial3: true,
                 brightness: Brightness.dark,
                 fontFamily: 'SF Pro Display',
                 colorSchemeSeed: const Color(0xFFFF7AA8),
+                appBarTheme: const AppBarTheme(
+                  scrolledUnderElevation: 0,
+                  surfaceTintColor: Colors.transparent,
+                ),
               ),
               builder: (context, child) => CareStatus(child: child!),
               home: const SplashScreen(),

@@ -1,4 +1,6 @@
 
+from datetime import date
+
 from fastapi import HTTPException, status
 from firebase_admin import auth
 
@@ -16,11 +18,13 @@ class UserService:
 
     @staticmethod
     def _serialize_profile_fields(data: dict) -> dict:
-        serialized = dict(data)
-        dob = serialized.get("date_of_birth")
-        if dob is not None and hasattr(dob, "isoformat"):
-            serialized["date_of_birth"] = dob.isoformat()
-        return serialized
+        # Pydantic keeps date fields as ``datetime.date`` objects, while
+        # Firestore accepts datetime values but not plain date values.
+        # Serialize every profile date consistently before writing.
+        return {
+            key: value.isoformat() if isinstance(value, date) else value
+            for key, value in data.items()
+        }
 
     @staticmethod
     def create_profile(uid: str, email: str | None, profile: UserProfileCreate):
@@ -199,6 +203,7 @@ class UserService:
             records_page = HealthRecordRepository.list_records(
                 owner_uid=uid,
                 limit=HealthRecordRepository.MAX_LIMIT,
+                include_deleted=True,
             )
         except RuntimeError as exc:
             if "Firebase is not initialized" in str(exc):
@@ -210,15 +215,15 @@ class UserService:
             for record in records:
                 record_id = record["record_id"]
                 attachment = record.get("attachment")
-                if isinstance(attachment, dict) and attachment.get("storage_path"):
-                    StorageService.delete_attachment(attachment["storage_path"])
-                    HealthRecordRepository.update_record(
-                        record_id=record_id,
-                        owner_uid=uid,
-                        update_data={},
-                        clear_attachment=True,
-                    )
-                HealthRecordRepository.delete_record(
+                storage_path = (
+                    attachment.get("storage_path")
+                    if isinstance(attachment, dict)
+                    else None
+                )
+                expected_prefix = f"health_records/{uid}/{record_id}/"
+                if storage_path and storage_path.startswith(expected_prefix):
+                    StorageService.delete_attachment(storage_path)
+                HealthRecordRepository.hard_delete_record(
                     record_id=record_id,
                     owner_uid=uid,
                 )
@@ -229,15 +234,17 @@ class UserService:
                 owner_uid=uid,
                 limit=HealthRecordRepository.MAX_LIMIT,
                 cursor=records_page.get("next_cursor"),
+                include_deleted=True,
             )
 
         vitals_page = VitalsRepository.list_vitals(
             owner_uid=uid,
             limit=VitalsRepository.MAX_LIMIT,
+            include_deleted=True,
         )
         while True:
             for vital in vitals_page.get("vitals", []):
-                VitalsRepository.delete_vital(
+                VitalsRepository.hard_delete_vital(
                     vital_id=vital["vital_id"],
                     owner_uid=uid,
                 )
@@ -247,6 +254,7 @@ class UserService:
                 owner_uid=uid,
                 limit=VitalsRepository.MAX_LIMIT,
                 cursor=vitals_page.get("next_cursor"),
+                include_deleted=True,
             )
 
     @staticmethod
@@ -311,10 +319,10 @@ class UserService:
         except Exception:
             remaining_profile = UserRepository.get_user(uid)
             if remaining_profile:
-                UserRepository.update_user(uid, {"deletion_status": "active"})
+                UserRepository.update_user(uid, {"deletion_status": "cleanup_pending"})
             UserRepository.update_deletion_request(
                 uid,
-                {"status": "failed", "error": "Account data cleanup failed; retry is available."},
+                {"status": "cleanup_pending", "error": "Account data cleanup failed; retry is available."},
             )
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -329,10 +337,10 @@ class UserService:
                 pass
             except Exception:
                 if UserRepository.get_user(uid):
-                    UserRepository.update_user(uid, {"deletion_status": "active"})
+                    UserRepository.update_user(uid, {"deletion_status": "cleanup_pending"})
                 UserRepository.update_deletion_request(
                     uid,
-                    {"status": "failed", "error": "Firebase Authentication deletion failed."},
+                    {"status": "cleanup_pending", "error": "Firebase Authentication deletion failed."},
                 )
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

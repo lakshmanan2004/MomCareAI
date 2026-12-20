@@ -163,6 +163,13 @@ async def confirm_delivery(
     return PregnancyService.confirm_delivery(current_user["uid"], request, utc_offset)
 
 
+@router.delete("/delivery")
+async def clear_delivery(
+    current_user: dict = Depends(require_role("mom")),
+):
+    return PregnancyService.clear_delivery(current_user["uid"])
+
+
 @router.post("/profile/photo")
 async def upload_photo(file: UploadFile = File(...), user: dict = Depends(require_role("mom", "dad"))):
     # Flutter re-encodes the avatar as a small PNG and strips camera metadata.

@@ -58,6 +58,10 @@ class _ProfileFieldsMixin(BaseModel):
     preferred_language: Literal["en", "ta"] | None = None
     timezone: str | None = Field(default=None, max_length=64)
 
+    # Recurring doctor-visit checklist schedule
+    doctor_visit_frequency: Literal["none", "weekly", "monthly"] | None = None
+    doctor_visit_start_date: date | None = None
+
     # Address
     address_line: str | None = Field(default=None, max_length=200)
     city: str | None = Field(default=None, max_length=100)
@@ -69,6 +73,8 @@ class _ProfileFieldsMixin(BaseModel):
     contact_name: str | None = Field(default=None, max_length=80)
     relationship: str | None = Field(default=None, max_length=50)
     contact_phone: str | None = Field(default=None, max_length=20)
+    # New format; legacy single-contact fields above remain for migration.
+    emergency_contacts: list[dict[str, object]] | None = None
 
     @field_validator(
         "phone_number",
@@ -162,6 +168,8 @@ class UserProfileResponse(BaseModel):
     # Personal Preferences
     preferred_language: Literal["en", "ta"] | None = None
     timezone: str | None = None
+    doctor_visit_frequency: Literal["none", "weekly", "monthly"] | None = None
+    doctor_visit_start_date: date | None = None
 
     # Address
     address_line: str | None = None
@@ -174,3 +182,4 @@ class UserProfileResponse(BaseModel):
     contact_name: str | None = None
     relationship: str | None = None
     contact_phone: str | None = None
+    emergency_contacts: list[dict[str, object]] | None = None

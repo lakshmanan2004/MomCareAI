@@ -133,3 +133,31 @@ class PregnancyRepository:
             return True
 
         return confirm(db.transaction())
+
+    @staticmethod
+    def clear_delivery(uid):
+        db = get_firestore_client()
+        user = db.collection("users").document(uid)
+
+        @firestore.transactional
+        def clear(tx):
+            profile = user.get(transaction=tx).to_dict() or {}
+            if profile.get("role") != "mom" or profile.get("deletion_status", "active") != "active":
+                return False
+            changes = {
+                "actual_delivery_date": firestore.DELETE_FIELD,
+                "updated_at": datetime.now(timezone.utc),
+            }
+            fid = profile.get("family_id")
+            if fid:
+                family = db.collection("families").document(fid).get(transaction=tx).to_dict() or {}
+                if (family.get("mom_uid") != uid or family.get("owner_uid", uid) != uid
+                        or family.get("mom_account_status", "active") != "active"):
+                    return False
+                ref = db.collection(PregnancyRepository.COLLECTION).document(fid)
+                if ref.get(transaction=tx).exists:
+                    tx.update(ref, changes)
+            tx.update(user, changes)
+            return True
+
+        return clear(db.transaction())

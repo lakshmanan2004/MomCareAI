@@ -21,6 +21,7 @@ class FirebaseMessagingService {
   StreamSubscription<RemoteMessage>? _openSubscription;
   StreamSubscription<RemoteMessage>? _messageSubscription;
   final Set<String> _handledMessageIds = <String>{};
+  String? _activeToken;
   bool _ready = false;
 
   Future<bool> initialize() async {
@@ -33,12 +34,15 @@ class FirebaseMessagingService {
       // retain it until the registered-token API is available in all targets.
       // ignore: deprecated_member_use
       final token = await messaging.getToken();
-      final platform = 'android';
-      if (token != null) {
+      const platform = 'android';
+      if (token != null && AuthController.instance.currentUser != null) {
+        _activeToken = token;
         await _tokens.register(token: token, platform: platform);
       }
       // ignore: deprecated_member_use
       _refreshSubscription = messaging.onTokenRefresh.listen((next) {
+        if (AuthController.instance.currentUser == null) return;
+        _activeToken = next;
         unawaited(_tokens.register(token: next, platform: platform));
       });
       _messageSubscription = FirebaseMessaging.onMessage.listen(_presentForeground);
@@ -55,9 +59,8 @@ class FirebaseMessagingService {
   }
 
   Future<void> logout() async {
-    try {
-      await _tokens.revokeAll();
-    } catch (_) {}
+    final tokenToRevoke = _activeToken;
+    _activeToken = null;
     await _refreshSubscription?.cancel();
     await _openSubscription?.cancel();
     await _messageSubscription?.cancel();
@@ -66,11 +69,24 @@ class FirebaseMessagingService {
     _messageSubscription = null;
     _handledMessageIds.clear();
     _ready = false;
+    try {
+      if (tokenToRevoke != null && tokenToRevoke.isNotEmpty) {
+        await _tokens.revoke(token: tokenToRevoke, platform: 'android');
+      }
+    } catch (_) {}
+    try {
+      // ignore: deprecated_member_use
+      await FirebaseMessaging.instance.deleteToken();
+    } catch (_) {}
   }
 
   void _presentForeground(RemoteMessage message) {
     final id = message.messageId ?? message.data['event_id']?.toString();
-    if (id == null || id.isEmpty || !_handledMessageIds.add(id)) return;
+    if (id == null || id.isEmpty || _handledMessageIds.contains(id)) return;
+    if (_handledMessageIds.length >= 200) {
+      _handledMessageIds.remove(_handledMessageIds.first);
+    }
+    _handledMessageIds.add(id);
     final title = message.notification?.title ?? 'MomCare AI';
     final body = message.notification?.body ?? 'You have a new update.';
     unawaited(
@@ -88,6 +104,6 @@ class FirebaseMessagingService {
     final navigator = careNavigatorKey.currentState;
     if (user == null || navigator == null) return;
     final route = user.role?.apiValue == 'dad' ? AppRoutes.dadHome : AppRoutes.momHome;
-    navigator.pushNamed(route);
+    navigator.pushNamedAndRemoveUntil(route, (_) => false);
   }
 }

@@ -33,7 +33,7 @@ def client(monkeypatch):
     monkeypatch.setattr(UserRepository, "get_user", lambda uid: users.get(uid))
     monkeypatch.setattr(
         "app.core.security.auth.verify_id_token",
-        lambda token: {"uid": token, "email_verified": True},
+        lambda token, **_kwargs: {"uid": token, "email_verified": True},
     )
     monkeypatch.setattr(
         FamilyRepository,

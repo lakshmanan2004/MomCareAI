@@ -89,3 +89,9 @@ Thumbs.db
 # Firebase private credentials
 backend/secrets/
 **/google-services.json
+**/GoogleService-Info.plist
+
+# Android release signing
+*.jks
+*.keystore
+key.properties

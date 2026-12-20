@@ -12,8 +12,25 @@ from app.schemas.ai import (
     AIChatResponse,
     AIConversationDetail,
     AIConversationListResponse,
+    AIConversationMetadata,
+    AIConversationRenameRequest,
+    AIDietReviewRequest,
+    AIDietReviewResponse,
+    AIDoctorQuestionsRequest,
+    AIDoctorQuestionsResponse,
+    AIExplainRecordRequest,
+    AIExplainRecordResponse,
+    AIWellnessCheckinRequest,
+    AIWellnessCheckinResponse,
+    AIVitalsTrendRequest,
+    AIVitalsTrendResponse,
+    AIPartnerBriefRequest,
+    AIPartnerBriefResponse,
+    AIPostpartumSummaryRequest,
+    AIPostpartumSummaryResponse,
 )
 from app.services.ai_service import AIService
+from app.services.health_record_service import HealthRecordService
 
 
 router = APIRouter(
@@ -37,6 +54,13 @@ def _enforce_rate_limit(uid: str) -> None:
     cutoff = now - window_seconds
 
     with _rate_limit_lock:
+        if len(_user_request_timestamps) > 1000:
+            stale_uids = [
+                k for k, v in _user_request_timestamps.items()
+                if not v or v[-1] <= cutoff
+            ]
+            for stale_uid in stale_uids:
+                del _user_request_timestamps[stale_uid]
         timestamps = _user_request_timestamps[uid]
         while timestamps and timestamps[0] <= cutoff:
             timestamps.popleft()
@@ -52,7 +76,7 @@ def _enforce_rate_limit(uid: str) -> None:
     "/chat",
     response_model=AIChatResponse,
 )
-async def chat_with_assistant(
+def chat_with_assistant(
     request: AIChatRequest,
     current_user: dict = Depends(require_role("mom", "dad")),
 ):
@@ -74,7 +98,7 @@ async def chat_with_assistant(
     "/conversations",
     response_model=AIConversationListResponse,
 )
-async def list_conversations(
+def list_conversations(
     limit: int = Query(default=20, ge=1, le=50),
     cursor: str | None = Query(default=None),
     current_user: dict = Depends(require_role("mom", "dad")),
@@ -95,7 +119,7 @@ async def list_conversations(
     "/conversations/{conversation_id}",
     response_model=AIConversationDetail,
 )
-async def get_conversation_history(
+def get_conversation_history(
     conversation_id: str,
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -122,3 +146,223 @@ async def get_conversation_history(
         )
 
     return conversation
+
+
+@router.patch(
+    "/conversations/{conversation_id}",
+    response_model=AIConversationMetadata,
+)
+def rename_conversation(
+    conversation_id: str,
+    request: AIConversationRenameRequest,
+    current_user: dict = Depends(require_role("mom", "dad")),
+):
+    try:
+        updated = AIRepository.rename_conversation(
+            conversation_id=conversation_id,
+            uid=current_user["uid"],
+            portal_role=current_user["role"],
+            title=request.title,
+        )
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        )
+    if updated is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Conversation not found.",
+        )
+    return updated
+
+
+@router.delete(
+    "/conversations/{conversation_id}",
+)
+def delete_conversation(
+    conversation_id: str,
+    current_user: dict = Depends(require_role("mom", "dad")),
+):
+    try:
+        deleted = AIRepository.delete_conversation(
+            conversation_id=conversation_id,
+            uid=current_user["uid"],
+            portal_role=current_user["role"],
+        )
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        )
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Conversation not found.",
+        )
+    return {"success": True}
+
+
+@router.post(
+    "/diet-review",
+    response_model=AIDietReviewResponse,
+)
+def generate_diet_review(
+    request: AIDietReviewRequest,
+    current_user: dict = Depends(require_role("mom")),
+):
+    _enforce_rate_limit(current_user["uid"])
+    pregnancy_week, pregnancy_context = AIService.get_verified_pregnancy_context(
+        current_user["uid"], current_user["role"]
+    )
+    enriched_context = {
+        **(pregnancy_context or {}),
+        **({"pregnancy_week": pregnancy_week} if pregnancy_week else {}),
+    }
+    return AIService.generate_diet_review(
+        uid=current_user["uid"],
+        request=request,
+        pregnancy_context=enriched_context,
+    )
+
+
+@router.post(
+    "/doctor-questions",
+    response_model=AIDoctorQuestionsResponse,
+)
+def generate_doctor_questions(
+    request: AIDoctorQuestionsRequest,
+    current_user: dict = Depends(require_role("mom")),
+):
+    _enforce_rate_limit(current_user["uid"])
+    pregnancy_week, pregnancy_context = AIService.get_verified_pregnancy_context(
+        current_user["uid"], current_user["role"]
+    )
+    enriched_context = {
+        **(pregnancy_context or {}),
+        **({"pregnancy_week": pregnancy_week} if pregnancy_week else {}),
+    }
+    return AIService.generate_doctor_questions(
+        uid=current_user["uid"],
+        request=request,
+        pregnancy_context=enriched_context,
+    )
+
+
+@router.post(
+    "/explain-record",
+    response_model=AIExplainRecordResponse,
+)
+def explain_health_record(
+    request: AIExplainRecordRequest,
+    current_user: dict = Depends(require_role("mom")),
+):
+    _enforce_rate_limit(current_user["uid"])
+    record = HealthRecordService.get_record(request.record_id, current_user)
+    attachment_bytes = None
+    attachment_mime = None
+    attachment = record.get("attachment")
+    if isinstance(attachment, dict) and attachment.get("storage_path"):
+        try:
+            content, content_type, _ = HealthRecordService.download_attachment(
+                request.record_id, current_user
+            )
+            attachment_bytes = content
+            attachment_mime = content_type
+        except HTTPException:
+            # Fall back to explaining record metadata/notes if attachment cannot be loaded.
+            attachment_bytes = None
+            attachment_mime = None
+
+    pregnancy_week, pregnancy_context = AIService.get_verified_pregnancy_context(
+        current_user["uid"], current_user["role"]
+    )
+    enriched_context = {
+        **(pregnancy_context or {}),
+        **({"pregnancy_week": pregnancy_week} if pregnancy_week else {}),
+    }
+    return AIService.explain_health_record(
+        record=record,
+        language=request.language,
+        pregnancy_context=enriched_context,
+        attachment_bytes=attachment_bytes,
+        attachment_mime=attachment_mime,
+    )
+
+
+@router.post(
+    "/wellness-checkin",
+    response_model=AIWellnessCheckinResponse,
+)
+def generate_wellness_checkin(
+    request: AIWellnessCheckinRequest,
+    current_user: dict = Depends(require_role("mom")),
+):
+    _enforce_rate_limit(current_user["uid"])
+    pregnancy_week, pregnancy_context = AIService.get_verified_pregnancy_context(
+        current_user["uid"], current_user["role"]
+    )
+    enriched_context = {
+        **(pregnancy_context or {}),
+        **({"pregnancy_week": pregnancy_week} if pregnancy_week else {}),
+    }
+    return AIService.generate_wellness_checkin(
+        request=request,
+        pregnancy_context=enriched_context,
+    )
+
+
+@router.post(
+    "/vitals-trend",
+    response_model=AIVitalsTrendResponse,
+)
+def generate_vitals_trend(
+    request: AIVitalsTrendRequest,
+    current_user: dict = Depends(require_role("mom")),
+):
+    _enforce_rate_limit(current_user["uid"])
+    pregnancy_week, pregnancy_context = AIService.get_verified_pregnancy_context(
+        current_user["uid"], current_user["role"]
+    )
+    enriched_context = {
+        **(pregnancy_context or {}),
+        **({"pregnancy_week": pregnancy_week} if pregnancy_week else {}),
+    }
+    return AIService.generate_vitals_trend(
+        request=request,
+        pregnancy_context=enriched_context,
+    )
+
+
+@router.post(
+    "/partner-brief",
+    response_model=AIPartnerBriefResponse,
+)
+def generate_partner_brief(
+    request: AIPartnerBriefRequest,
+    current_user: dict = Depends(require_role("dad")),
+):
+    _enforce_rate_limit(current_user["uid"])
+    pregnancy_week, pregnancy_context = AIService.get_verified_pregnancy_context(
+        current_user["uid"], current_user["role"]
+    )
+    enriched_context = {
+        **(pregnancy_context or {}),
+        **({"pregnancy_week": pregnancy_week} if pregnancy_week else {}),
+    }
+    return AIService.generate_partner_brief(
+        language=request.language,
+        pregnancy_context=enriched_context,
+    )
+
+
+@router.post(
+    "/postpartum-summary",
+    response_model=AIPostpartumSummaryResponse,
+)
+def generate_postpartum_summary(
+    request: AIPostpartumSummaryRequest,
+    current_user: dict = Depends(require_role("mom")),
+):
+    _enforce_rate_limit(current_user["uid"])
+    return AIService.generate_postpartum_summary(request=request)

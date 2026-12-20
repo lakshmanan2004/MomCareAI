@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../core/network/ai_chat_api_client.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
 import 'health_tracking_store.dart';
@@ -309,6 +310,11 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                                       .toList(),
                                 ),
                         ),
+                        const SizedBox(height: 14),
+                        _AiWellnessCheckinCard(
+                          palette: palette,
+                          store: _store,
+                        ),
                         const SizedBox(height: 22),
                         Text(
                           l10n.moodHistoryLabel,
@@ -397,6 +403,148 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
             },
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AiWellnessCheckinCard extends StatefulWidget {
+  const _AiWellnessCheckinCard({
+    required this.palette,
+    required this.store,
+  });
+
+  final MomDashboardPalette palette;
+  final LocalHealthTrackingStore store;
+
+  @override
+  State<_AiWellnessCheckinCard> createState() => _AiWellnessCheckinCardState();
+}
+
+class _AiWellnessCheckinCardState extends State<_AiWellnessCheckinCard> {
+  bool _loading = false;
+  String? _summary;
+  String? _disclaimer;
+  String? _error;
+
+  Future<void> _generate() async {
+    final isTamil = AppLocalizations.of(context).isTamil;
+    final now = DateTime.now();
+    final cutoff =
+        DateTime(now.year, now.month, now.day).subtract(const Duration(days: 6));
+    final moods = widget.store.moodEntries
+        .where((m) => !m.recordedAt.isBefore(cutoff))
+        .map((m) => m.label)
+        .toList();
+    final exerciseCount = widget.store.exerciseSessions
+        .where((e) => !e.completedAt.isBefore(cutoff))
+        .length;
+    final waterByDay = <String, num>{};
+    for (final w in widget.store.waterEntries) {
+      if (w.recordedAt.isBefore(cutoff)) continue;
+      final key = '${w.recordedAt.year}-${w.recordedAt.month}-${w.recordedAt.day}';
+      waterByDay[key] = (waterByDay[key] ?? 0) + w.glasses;
+    }
+    final avgWater = waterByDay.isEmpty
+        ? 0.0
+        : waterByDay.values.fold<num>(0, (a, b) => a + b) / waterByDay.length;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final res = await AiChatApiClient().generateWellnessCheckin(
+        language: isTamil ? 'ta' : 'en',
+        recentMoods: moods,
+        exerciseSessionsCount: exerciseCount,
+        avgWaterGlasses: avgWater,
+        waterTargetGlasses: widget.store.waterTargetGlasses,
+      );
+      if (!mounted) return;
+      setState(() {
+        _summary = res['summary'] as String? ?? '';
+        _disclaimer = res['disclaimer'] as String?;
+      });
+    } on AiChatApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = isTamil
+            ? 'நலச் சுருக்கத்தை உருவாக்க முடியவில்லை.'
+            : 'Unable to generate wellness check-in right now.';
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final isTamil = AppLocalizations.of(context).isTamil;
+    return MomGlassCard(
+      palette: palette,
+      borderRadius: 22,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, color: palette.accentColor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  isTamil ? 'AI வாராந்திர நலப் பார்வை' : 'AI Weekly Check-in',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: palette.titleColor,
+                  ),
+                ),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: _loading ? null : _generate,
+                icon: _loading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.auto_awesome_rounded, size: 16),
+                label: Text(isTamil ? 'பார்' : 'Check-in'),
+              ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _error!,
+              style: const TextStyle(fontSize: 12.5, color: Color(0xFFD9385A)),
+            ),
+          ],
+          if (_summary != null && _summary!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              _summary!,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: palette.titleColor,
+              ),
+            ),
+            if (_disclaimer != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _disclaimer!,
+                style: TextStyle(fontSize: 11.5, color: palette.subtitleColor),
+              ),
+            ],
+          ],
+        ],
       ),
     );
   }

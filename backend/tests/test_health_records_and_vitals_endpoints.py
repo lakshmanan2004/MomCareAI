@@ -33,7 +33,7 @@ def fake_db(monkeypatch):
 
 
 def _mock_users_and_tokens(monkeypatch, users_by_uid: dict[str, dict]):
-    def verify_token(token: str):
+    def verify_token(token: str, **_kwargs):
         if token not in users_by_uid:
             raise Exception("Invalid token")
         return {

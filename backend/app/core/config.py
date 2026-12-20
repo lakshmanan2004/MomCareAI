@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     APP_NAME: str = "MomCare AI"
     APP_ENV: str = "development"
-    DEBUG: bool = True
+    DEBUG: bool = False
     API_V1_PREFIX: str = "/api/v1"
 
     ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:8080"
@@ -53,6 +53,22 @@ class Settings(BaseSettings):
             for origin in self.ALLOWED_ORIGINS.split(",")
             if origin.strip()
         ]
+
+    def validate_production_settings(self) -> None:
+        if self.APP_ENV.strip().lower() != "production":
+            return
+        if self.DEBUG:
+            raise RuntimeError("DEBUG must be false when APP_ENV=production.")
+        origins = self.cors_origins
+        if not origins or any(
+            origin == "*" or "localhost" in origin or "127.0.0.1" in origin
+            for origin in origins
+        ):
+            raise RuntimeError(
+                "ALLOWED_ORIGINS must specify explicit non-localhost production origins."
+            )
+        if not self.FIREBASE_PROJECT_ID.strip():
+            raise RuntimeError("FIREBASE_PROJECT_ID must be configured in production.")
 
 
 @lru_cache

@@ -150,7 +150,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
       firstDate: DateTime(2020),
       lastDate: DateTime.now().add(const Duration(days: 7)),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _selectedDate = picked;
       });
@@ -162,7 +162,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
       context: context,
       initialTime: _selectedTime,
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _selectedTime = picked;
       });
@@ -200,9 +200,18 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
       return 'Please enter a reading or value.';
     }
     if (_selectedType == HealthEntryType.bloodPressure) {
-      final bpRegex = RegExp(r'^\d{2,3}\s*/\s*\d{2,3}$');
-      if (!bpRegex.hasMatch(value)) {
+      final match = RegExp(r'^(\d{2,3})\s*/\s*(\d{2,3})$').firstMatch(value);
+      if (match == null) {
         return 'Enter blood pressure as systolic/diastolic (e.g. 118/76).';
+      }
+      final systolic = int.tryParse(match.group(1)!) ?? 0;
+      final diastolic = int.tryParse(match.group(2)!) ?? 0;
+      if (systolic < 50 ||
+          systolic > 260 ||
+          diastolic < 30 ||
+          diastolic > 160 ||
+          diastolic >= systolic) {
+        return 'Enter a realistic blood pressure reading (e.g. 118/76).';
       }
       return null;
     }
@@ -210,6 +219,35 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
       final numVal = double.tryParse(value);
       if (numVal == null || numVal <= 0) {
         return 'Please enter a valid positive number.';
+      }
+      switch (_selectedType) {
+        case HealthEntryType.weight:
+          if (numVal < 20 || numVal > 300) {
+            return 'Enter a realistic weight reading (20–300).';
+          }
+          break;
+        case HealthEntryType.bloodSugar:
+          if (numVal < 20 || numVal > 600) {
+            return 'Enter a realistic blood sugar reading (20–600).';
+          }
+          break;
+        case HealthEntryType.heartRate:
+          if (numVal < 30 || numVal > 240) {
+            return 'Enter a realistic heart rate (30–240 bpm).';
+          }
+          break;
+        case HealthEntryType.temperature:
+          final unit = _unitController.text.trim().toLowerCase();
+          final isFahrenheit = unit.contains('f');
+          if (isFahrenheit ? (numVal < 90 || numVal > 113) : (numVal < 32 || numVal > 45)) {
+            return isFahrenheit
+                ? 'Enter a realistic temperature (90–113 °F).'
+                : 'Enter a realistic temperature (32–45 °C).';
+          }
+          break;
+        case HealthEntryType.bloodPressure:
+        case HealthEntryType.other:
+          break;
       }
     }
     return null;
@@ -228,6 +266,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
       _selectedTime.minute,
     );
 
+    final generation = _store.accountGeneration;
     final editing = _editingEntry;
     final value = _valueController.text.trim();
     final unit = _unitController.text.trim();
@@ -245,7 +284,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
         final persisted = editing == null
             ? await _vitalsRepository.createVital(payload)
             : await _vitalsRepository.updateVital(editing.id, payload);
-        if (!mounted) return;
+        if (!mounted || generation != _store.accountGeneration) return;
         if (editing == null) {
           _store.addVitalReading(persisted);
         } else {
@@ -304,9 +343,11 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
   }
 
   Future<void> _deleteEntry(ManualHealthEntry entry) async {
+    final generation = _store.accountGeneration;
     try {
       if (_shouldUseBackend) {
         await _vitalsRepository.deleteVital(entry.id);
+        if (!mounted || generation != _store.accountGeneration) return;
         _store.deleteVitalReading(entry.id);
       } else {
         _store.deleteManualHealthEntry(entry.id);

@@ -10,6 +10,7 @@ import '../../../app/localization/app_localizations.dart';
 import '../health/health_records_screen.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
+import '../home/widgets/mom_filter_dropdown.dart';
 import 'memories_checklist_store.dart';
 
 String memoryCategoryLabel(MemoryCategory category, bool isTamil) {
@@ -237,43 +238,24 @@ class _PregnancyMemoriesScreenState extends State<PregnancyMemoriesScreen> {
                         ),
                         const SizedBox(height: 10),
 
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  label: Text(l10n.allCategoriesLabel),
-                                  selected: _selectedCategory == null,
-                                  onSelected: (_) =>
-                                      setState(() => _selectedCategory = null),
-                                  selectedColor: palette.accentColor.withValues(
-                                    alpha: 0.18,
-                                  ),
-                                ),
+                        MomFilterDropdown<MemoryCategory?>(
+                          palette: palette,
+                          label: l10n.isTamil ? 'வகை' : 'Category',
+                          value: _selectedCategory,
+                          options: [
+                            MomFilterOption<MemoryCategory?>(
+                              value: null,
+                              label: l10n.allCategoriesLabel,
+                            ),
+                            ...MemoryCategory.values.map(
+                              (cat) => MomFilterOption<MemoryCategory?>(
+                                value: cat,
+                                label: memoryCategoryLabel(cat, l10n.isTamil),
                               ),
-                              ...MemoryCategory.values.map((cat) {
-                                final selected = _selectedCategory == cat;
-                                return Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ChoiceChip(
-                                    label: Text(
-                                      memoryCategoryLabel(cat, l10n.isTamil),
-                                    ),
-                                    selected: selected,
-                                    onSelected: (_) => setState(
-                                      () => _selectedCategory = selected
-                                          ? null
-                                          : cat,
-                                    ),
-                                    selectedColor: palette.accentColor
-                                        .withValues(alpha: 0.18),
-                                  ),
-                                );
-                              }),
-                            ],
-                          ),
+                            ),
+                          ],
+                          onChanged: (next) =>
+                              setState(() => _selectedCategory = next),
                         ),
                         const SizedBox(height: 16),
 

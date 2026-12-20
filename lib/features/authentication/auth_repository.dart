@@ -19,6 +19,8 @@ class AuthRepository {
   final FirebaseAuthGateway _firebaseGateway;
   final BackendAuthApi _backendApi;
   final TokenStorage _tokenStorage;
+  static final Map<String, Future<String>> _inFlightRefreshes =
+      <String, Future<String>>{};
 
   Future<AuthUser?> restoreSession() async {
     final saved = await _tokenStorage.readSession();
@@ -358,29 +360,45 @@ class AuthRepository {
     final session = await _requireActiveSession();
     if ((forceRefresh || session.isExpired) &&
         session.refreshToken.isNotEmpty) {
-      final refreshed = await _firebaseGateway.refreshIdToken(
-        refreshToken: session.refreshToken,
-      );
-      final activeSession = await _tokenStorage.readSession();
-      if (activeSession == null ||
-          activeSession.uid != session.uid ||
-          activeSession.refreshToken != session.refreshToken) {
-        throw const AuthException(
-          message: 'The active account changed. Please retry your request.',
-          code: 'SESSION_CHANGED',
-          isExpiredSession: true,
-        );
+      final existing = _inFlightRefreshes[session.uid];
+      if (existing != null) {
+        return existing;
       }
-      final refreshedSession = session.copyWith(
-        idToken: refreshed.idToken,
-        refreshToken: refreshed.refreshToken,
-        expiresAtEpochMs: refreshed.expiresAtEpochMs,
-        emailVerified: refreshed.emailVerified,
-      );
-      await _tokenStorage.saveSession(refreshedSession);
-      return refreshedSession.idToken;
+      final future = _performTokenRefresh(session);
+      _inFlightRefreshes[session.uid] = future;
+      try {
+        return await future;
+      } finally {
+        if (identical(_inFlightRefreshes[session.uid], future)) {
+          _inFlightRefreshes.remove(session.uid);
+        }
+      }
     }
     return session.idToken;
+  }
+
+  Future<String> _performTokenRefresh(PersistedAuthSession session) async {
+    final refreshed = await _firebaseGateway.refreshIdToken(
+      refreshToken: session.refreshToken,
+    );
+    final activeSession = await _tokenStorage.readSession();
+    if (activeSession == null ||
+        activeSession.uid != session.uid ||
+        activeSession.refreshToken != session.refreshToken) {
+      throw const AuthException(
+        message: 'The active account changed. Please retry your request.',
+        code: 'SESSION_CHANGED',
+        isExpiredSession: true,
+      );
+    }
+    final refreshedSession = session.copyWith(
+      idToken: refreshed.idToken,
+      refreshToken: refreshed.refreshToken,
+      expiresAtEpochMs: refreshed.expiresAtEpochMs,
+      emailVerified: refreshed.emailVerified,
+    );
+    await _tokenStorage.saveSession(refreshedSession);
+    return refreshedSession.idToken;
   }
 
   Future<void> reauthenticate({required String password}) async {

@@ -253,3 +253,41 @@ class AIRepository:
             "next_cursor": next_cursor,
             "has_more": has_more,
         }
+
+    @staticmethod
+    def rename_conversation(
+        conversation_id: str,
+        uid: str,
+        portal_role: str,
+        title: str,
+    ) -> dict | None:
+        db = get_firestore_client()
+        doc_ref = db.collection(AIRepository.COLLECTION).document(conversation_id)
+        snapshot = doc_ref.get()
+        if not snapshot.exists:
+            return None
+        data = snapshot.to_dict() or {}
+        if data.get("uid") != uid or data.get("portal_role") != portal_role:
+            raise PermissionError("You do not have access to this conversation.")
+        cleaned_title = title.strip()[:120]
+        now = datetime.now(timezone.utc)
+        doc_ref.update({"title": cleaned_title, "updated_at": now})
+        merged = {**data, "title": cleaned_title, "updated_at": now}
+        return AIRepository._to_metadata(conversation_id, merged)
+
+    @staticmethod
+    def delete_conversation(
+        conversation_id: str,
+        uid: str,
+        portal_role: str,
+    ) -> bool:
+        db = get_firestore_client()
+        doc_ref = db.collection(AIRepository.COLLECTION).document(conversation_id)
+        snapshot = doc_ref.get()
+        if not snapshot.exists:
+            return False
+        data = snapshot.to_dict() or {}
+        if data.get("uid") != uid or data.get("portal_role") != portal_role:
+            raise PermissionError("You do not have access to this conversation.")
+        doc_ref.delete()
+        return True

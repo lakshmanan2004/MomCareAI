@@ -68,10 +68,13 @@ class NotificationScheduler {
   void _routeIfAuthorized() {
     final user = AuthController.instance.currentUser;
     final navigator = careNavigatorKey.currentState;
-    if (user == null || user.role != AuthPortalRole.mom || navigator == null) {
+    if (user == null || user.role == null || navigator == null) {
       return;
     }
-    navigator.pushNamed(AppRoutes.momHome);
+    final route = user.role == AuthPortalRole.dad
+        ? AppRoutes.dadHome
+        : AppRoutes.momHome;
+    navigator.pushNamedAndRemoveUntil(route, (_) => false);
   }
 
   void _clearAccountScopes() {
@@ -98,6 +101,9 @@ class NotificationScheduler {
     }
     final user = AuthController.instance.currentUser;
     if (user == null) return false;
+    if (_presentedRemoteIds.length >= 200) {
+      _presentedRemoteIds.remove(_presentedRemoteIds.first);
+    }
     _presentedRemoteIds.add(messageId);
     await _plugin.show(
       id: _id('remote', messageId),

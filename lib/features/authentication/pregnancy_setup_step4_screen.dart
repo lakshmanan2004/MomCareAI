@@ -75,6 +75,8 @@ class _PregnancySetupStep4ScreenState extends State<PregnancySetupStep4Screen> {
   bool _isConfirmed = false;
   bool _isCompleting = false;
   String? _validationError;
+  String _doctorVisitFrequency = 'none';
+  DateTime? _doctorVisitStartDate;
 
   AuthController get _controller => widget.controller ?? AuthController.instance;
 
@@ -133,6 +135,9 @@ class _PregnancySetupStep4ScreenState extends State<PregnancySetupStep4Screen> {
       setState(() => _validationError = strings.finalConfirmRequiredError);
       return;
     }
+    if (_doctorVisitFrequency != 'none') {
+      _doctorVisitStartDate ??= DateTime.now();
+    }
 
     setState(() {
       _validationError = null;
@@ -169,6 +174,15 @@ class _PregnancySetupStep4ScreenState extends State<PregnancySetupStep4Screen> {
           setState(() => _validationError = e.message);
           return;
         }
+        await AuthenticatedApiClient().patchJson(
+          '/users/profile',
+          body: {
+            'doctor_visit_frequency': _doctorVisitFrequency,
+            if (_doctorVisitFrequency != 'none' && _doctorVisitStartDate != null)
+              'doctor_visit_start_date':
+                  '${_doctorVisitStartDate!.year.toString().padLeft(4, '0')}-${_doctorVisitStartDate!.month.toString().padLeft(2, '0')}-${_doctorVisitStartDate!.day.toString().padLeft(2, '0')}',
+          },
+        );
         final photo = widget.step3Data.photo;
         if (photo != null) await savePrivatePhoto(photo.bytes);
         await _controller.completePregnancySetup();
@@ -419,6 +433,45 @@ class _PregnancySetupStep4ScreenState extends State<PregnancySetupStep4Screen> {
                     ),
                   ),
                 ),
+                const SizedBox(height: 18),
+
+                Text(
+                  'Doctor Visit Schedule',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: palette.titleColor,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: _doctorVisitFrequency,
+                  decoration: const InputDecoration(
+                    labelText: 'How often do you visit your doctor?',
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 'none', child: Text('No fixed schedule')),
+                    DropdownMenuItem(value: 'weekly', child: Text('Weekly')),
+                    DropdownMenuItem(value: 'monthly', child: Text('Monthly')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() {
+                        _doctorVisitFrequency = value;
+                        if (value != 'none') _doctorVisitStartDate = DateTime.now();
+                      });
+                    }
+                  },
+                ),
+                if (_doctorVisitFrequency != 'none') ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _doctorVisitFrequency == 'weekly'
+                        ? 'Starts today and resets every 7 days.'
+                        : 'Starts today and resets every month.',
+                    style: TextStyle(fontSize: 13, color: palette.subtitleColor),
+                  ),
+                ],
                 const SizedBox(height: 18),
 
                 // Final Confirmation Checkbox
