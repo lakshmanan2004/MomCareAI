@@ -1,11 +1,71 @@
+import html
+import logging
+
+import httpx
 from fastapi import HTTPException, status
 
+from app.core.config import settings
 from app.repositories.family_repository import FamilyRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.family import FamilyCreate
 
+logger = logging.getLogger(__name__)
+
 
 class FamilyService:
+
+    @staticmethod
+    def _send_invitation_email(recipient_email: str, inviter_name: str) -> bool:
+        api_key = (settings.BREVO_API_KEY or "").strip()
+        sender_email = (settings.BREVO_SENDER_EMAIL or settings.SMTP_FROM_EMAIL or "").strip()
+        if not api_key or not sender_email:
+            return False
+
+        sender_name = (settings.BREVO_SENDER_NAME or settings.APP_NAME).strip()
+        safe_name = (inviter_name or "Mom").strip()[:80]
+        escaped_name = html.escape(safe_name)
+        app_name = html.escape(settings.APP_NAME)
+        payload = {
+            "sender": {"name": sender_name, "email": sender_email},
+            "to": [{"email": recipient_email}],
+            "subject": f"{safe_name} invited you to join {settings.APP_NAME}",
+            "textContent": (
+                f"{safe_name} has invited you to connect on {settings.APP_NAME}.\n\n"
+                "To accept:\n"
+                f"1. Open {settings.APP_NAME} and sign in with this verified email address ({recipient_email}).\n"
+                "2. Select the Dad Portal and open Family Sharing.\n"
+                "3. Tap Accept on the invitation.\n\n"
+                "This invitation stays valid for 7 days."
+            ),
+            "htmlContent": (
+                f"<p><strong>{escaped_name}</strong> has invited you to connect on "
+                f"<strong>{app_name}</strong>.</p>"
+                "<p>To accept your invitation:</p>"
+                "<ol>"
+                f"<li>Open <strong>{app_name}</strong> and sign in with this verified email address "
+                f"(<code>{html.escape(recipient_email)}</code>).</li>"
+                "<li>Open the <strong>Dad Portal</strong> &rarr; <strong>Family Sharing</strong>.</li>"
+                "<li>Tap <strong>Accept</strong>.</li>"
+                "</ol>"
+                "<p>This invitation stays valid for 7 days.</p>"
+            ),
+        }
+        try:
+            response = httpx.post(
+                "https://api.brevo.com/v3/smtp/email",
+                headers={
+                    "api-key": api_key,
+                    "accept": "application/json",
+                    "content-type": "application/json",
+                },
+                json=payload,
+                timeout=15.0,
+            )
+            response.raise_for_status()
+            return True
+        except Exception as exc:
+            logger.warning("Family invitation email failed to send: %s", exc)
+            return False
 
     @staticmethod
     def create_family(mom_uid: str, request: FamilyCreate):
@@ -45,6 +105,11 @@ class FamilyService:
             raise HTTPException(409, "A family link or invitation already exists.")
         if not partner_email:
             return {"success": True, "family": family}
+        inviter_name = (mom_profile.get("display_name") or "Mom").strip()
+        email_sent = FamilyService._send_invitation_email(
+            recipient_email=partner_email,
+            inviter_name=inviter_name,
+        )
         return {
             "success": True,
             "message": "Family invitation created successfully.",
@@ -53,6 +118,7 @@ class FamilyService:
                 "invitation_id": family["invitation_id"],
                 "partner_email": partner_email,
                 "status": "pending",
+                "email_sent": email_sent,
             },
         }
 
