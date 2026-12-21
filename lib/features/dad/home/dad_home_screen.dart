@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/language_controller.dart';
+import '../../../app/theme/portal_background_controller.dart';
 import '../../../app/theme/theme_controller.dart';
 import '../../../core/data/family_context_store.dart';
 import '../../../core/data/pregnancy_calculations.dart';
@@ -428,27 +429,58 @@ class _DadHomeScreenState extends State<DadHomeScreen>
     DadDashboardPalette palette,
     double shortestSide,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final overlayAlpha = isDark ? 0.46 : 0.22;
     final largeCircle = (shortestSide * 0.86).clamp(240.0, 360.0);
     final mediumCircle = (shortestSide * 0.54).clamp(160.0, 240.0);
 
-    return Stack(
-      children: [
-        Positioned(
-          top: -largeCircle * 0.30,
-          right: -largeCircle * 0.24,
-          child: _glowCircle(largeCircle, palette.topGlow),
-        ),
-        Positioned(
-          bottom: -largeCircle * 0.25,
-          left: -largeCircle * 0.26,
-          child: _glowCircle(largeCircle, palette.bottomGlow),
-        ),
-        Positioned(
-          top: largeCircle * 0.48,
-          left: -mediumCircle * 0.40,
-          child: _glowCircle(mediumCircle, palette.highlightGlow),
-        ),
-      ],
+    return ValueListenableBuilder<String>(
+      valueListenable: PortalBackgroundController.dadBg,
+      builder: (context, bgMode, _) {
+        if (bgMode == PortalBackgroundController.artworkMode) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.asset(
+                'assets/images/dad_theme_bg.jpg',
+                fit: BoxFit.cover,
+                alignment: Alignment.center,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: palette.backgroundGradient
+                        .map((c) => c.withValues(alpha: overlayAlpha))
+                        .toList(),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        return Stack(
+          children: [
+            Positioned(
+              top: -largeCircle * 0.30,
+              right: -largeCircle * 0.24,
+              child: _glowCircle(largeCircle, palette.topGlow),
+            ),
+            Positioned(
+              bottom: -largeCircle * 0.25,
+              left: -largeCircle * 0.26,
+              child: _glowCircle(largeCircle, palette.bottomGlow),
+            ),
+            Positioned(
+              top: largeCircle * 0.48,
+              left: -mediumCircle * 0.40,
+              child: _glowCircle(mediumCircle, palette.highlightGlow),
+            ),
+          ],
+        );
+      },
     );
   }
 

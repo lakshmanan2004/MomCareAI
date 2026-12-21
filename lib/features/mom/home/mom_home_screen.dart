@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_locale_controller.dart';
 import '../../../app/localization/app_localizations.dart';
+import '../../../app/theme/portal_background_controller.dart';
 import '../../../app/theme/theme_controller.dart';
 import '../../../core/data/family_context_store.dart';
 import '../../../core/data/pregnancy_calculations.dart';
@@ -496,7 +497,10 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                       Column(
                         children: [
                           AnimatedBuilder(
-                            animation: LocalNotificationsStore.instance,
+                            animation: Listenable.merge([
+                              LocalNotificationsStore.instance,
+                              _familyStore,
+                            ]),
                             builder: (context, _) {
                               return MomPortalHeader(
                                 palette: palette,
@@ -600,27 +604,58 @@ class _MomHomeScreenState extends State<MomHomeScreen>
     MomDashboardPalette palette,
     double shortestSide,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final overlayAlpha = isDark ? 0.46 : 0.22;
     final largeCircle = (shortestSide * 0.86).clamp(240.0, 360.0);
     final mediumCircle = (shortestSide * 0.54).clamp(160.0, 240.0);
 
-    return Stack(
-      children: [
-        Positioned(
-          top: -largeCircle * 0.30,
-          right: -largeCircle * 0.24,
-          child: _glowCircle(largeCircle, palette.topGlow),
-        ),
-        Positioned(
-          bottom: -largeCircle * 0.25,
-          left: -largeCircle * 0.26,
-          child: _glowCircle(largeCircle, palette.bottomGlow),
-        ),
-        Positioned(
-          top: largeCircle * 0.48,
-          left: -mediumCircle * 0.40,
-          child: _glowCircle(mediumCircle, palette.highlightGlow),
-        ),
-      ],
+    return ValueListenableBuilder<String>(
+      valueListenable: PortalBackgroundController.momBg,
+      builder: (context, bgMode, _) {
+        if (bgMode == PortalBackgroundController.artworkMode) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Image.asset(
+                'assets/images/mom_theme_bg.jpg',
+                fit: BoxFit.cover,
+                alignment: Alignment.center,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: palette.backgroundGradient
+                        .map((c) => c.withValues(alpha: overlayAlpha))
+                        .toList(),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
+        return Stack(
+          children: [
+            Positioned(
+              top: -largeCircle * 0.30,
+              right: -largeCircle * 0.24,
+              child: _glowCircle(largeCircle, palette.topGlow),
+            ),
+            Positioned(
+              bottom: -largeCircle * 0.25,
+              left: -largeCircle * 0.26,
+              child: _glowCircle(largeCircle, palette.bottomGlow),
+            ),
+            Positioned(
+              top: largeCircle * 0.48,
+              left: -mediumCircle * 0.40,
+              child: _glowCircle(mediumCircle, palette.highlightGlow),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -873,13 +908,23 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                                   upcoming++;
                                 }
                               }
+                              final isTamil =
+                                  AppLocalizations.of(context).isTamil;
                               final label = upcoming > 0 && overdue > 0
-                                  ? '$upcoming upcoming · $overdue overdue'
+                                  ? (isTamil
+                                        ? '$upcoming வரவிருப்பவை · $overdue கடந்தவை'
+                                        : '$upcoming upcoming · $overdue overdue')
                                   : overdue > 0
-                                  ? '$overdue overdue'
+                                  ? (isTamil
+                                        ? '$overdue கடந்தவை'
+                                        : '$overdue overdue')
                                   : upcoming > 0
-                                  ? '$upcoming upcoming'
-                                  : 'All caught up';
+                                  ? (isTamil
+                                        ? '$upcoming வரவிருப்பவை'
+                                        : '$upcoming upcoming')
+                                  : (isTamil
+                                        ? 'எல்லாம் முடிந்தது'
+                                        : 'All caught up');
                               return Text(
                                 label,
                                 style: overdue > 0 && upcoming == 0
@@ -1072,10 +1117,16 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                         shape: BoxShape.circle,
                         color: palette.badgeFill,
                       ),
-                      child: Icon(
-                        Icons.favorite_rounded,
-                        size: 28,
-                        color: palette.accentColor,
+                      child: ClipOval(
+                        child: Image.asset(
+                          'assets/images/momcare_logo.png',
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Icon(
+                            Icons.favorite_rounded,
+                            size: 28,
+                            color: palette.accentColor,
+                          ),
+                        ),
                       ),
                     ),
                     Positioned(

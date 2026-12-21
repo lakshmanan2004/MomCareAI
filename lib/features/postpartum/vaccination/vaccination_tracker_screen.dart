@@ -369,7 +369,7 @@ class _VaccinationTrackerScreenState extends State<VaccinationTrackerScreen> {
                                 palette: palette,
                               ),
                               _VacStat(
-                                label: 'Total',
+                                label: l10n.isTamil ? 'மொத்தம்' : 'Total',
                                 value: '${all.length}',
                                 palette: palette,
                               ),
@@ -379,20 +379,20 @@ class _VaccinationTrackerScreenState extends State<VaccinationTrackerScreen> {
                         const SizedBox(height: 12),
                         MomFilterDropdown<_VaccineDateFilter>(
                           palette: palette,
-                          label: 'Filter',
+                          label: l10n.isTamil ? 'வடிப்பான்' : 'Filter',
                           value: _dateFilter,
-                          options: const [
+                          options: [
                             MomFilterOption(
                               value: _VaccineDateFilter.all,
-                              label: 'All Dates',
+                              label: l10n.isTamil ? 'அனைத்து தேதிகள்' : 'All Dates',
                             ),
                             MomFilterOption(
                               value: _VaccineDateFilter.upcoming,
-                              label: 'Upcoming',
+                              label: l10n.isTamil ? 'வரவிருப்பவை' : 'Upcoming',
                             ),
                             MomFilterOption(
                               value: _VaccineDateFilter.past,
-                              label: 'Past',
+                              label: l10n.isTamil ? 'கடந்தவை' : 'Past',
                             ),
                           ],
                           onChanged: (next) =>
@@ -405,7 +405,9 @@ class _VaccinationTrackerScreenState extends State<VaccinationTrackerScreen> {
                             borderRadius: 20,
                             padding: const EdgeInsets.all(20),
                             child: Text(
-                              'No vaccinations match this date filter.',
+                              l10n.isTamil
+                                  ? 'இந்த தேதி வடிப்பானில் தடுப்பூசிகள் இல்லை.'
+                                  : 'No vaccinations match this date filter.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 13.5,

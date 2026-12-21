@@ -69,10 +69,17 @@ class MomPortalHeader extends StatelessWidget implements PreferredSizeWidget {
                             width: 1,
                           ),
                         ),
-                        child: Icon(
-                          Icons.favorite_rounded,
-                          size: 16,
-                          color: palette.accentColor,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(9),
+                          child: Image.asset(
+                            'assets/images/momcare_logo.png',
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => Icon(
+                              Icons.favorite_rounded,
+                              size: 16,
+                              color: palette.accentColor,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),

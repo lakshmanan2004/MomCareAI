@@ -171,13 +171,13 @@ class _LiquidGlassBottomNavBarState extends State<LiquidGlassBottomNavBar>
 
     // Outer floating glass capsule styling.
     final barFill = isDark
-        ? Colors.white.withValues(alpha: 0.10)
+        ? const Color(0xFF11131C).withValues(alpha: 0.62)
         : Colors.white.withValues(alpha: 0.52);
     final barTopReflection = isDark
-        ? Colors.white.withValues(alpha: 0.12)
+        ? Colors.white.withValues(alpha: 0.08)
         : Colors.white.withValues(alpha: 0.40);
     final barBorder = isDark
-        ? Colors.white.withValues(alpha: 0.22)
+        ? Colors.white.withValues(alpha: 0.18)
         : Colors.white.withValues(alpha: 0.86);
     final barShadow = isDark
         ? Colors.black.withValues(alpha: 0.45)
@@ -185,13 +185,13 @@ class _LiquidGlassBottomNavBarState extends State<LiquidGlassBottomNavBar>
 
     // Colorless, transparent Liquid Glass active selection pill (no pink/blue fill).
     final pillTopSheen = isDark
-        ? Colors.white.withValues(alpha: 0.22)
+        ? Colors.white.withValues(alpha: 0.16)
         : Colors.white.withValues(alpha: 0.72);
     final pillBottomGlass = isDark
-        ? Colors.white.withValues(alpha: 0.06)
+        ? Colors.white.withValues(alpha: 0.04)
         : Colors.white.withValues(alpha: 0.22);
     final pillBorder = isDark
-        ? Colors.white.withValues(alpha: 0.36)
+        ? Colors.white.withValues(alpha: 0.26)
         : Colors.white.withValues(alpha: 0.94);
     final pillShadow = isDark
         ? Colors.black.withValues(alpha: 0.34)

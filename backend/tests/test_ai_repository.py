@@ -46,7 +46,12 @@ class _FakeQuery:
         self._store = store
         self._filters = list(filters or [])
 
-    def where(self, field: str, op: str, value: object):
+    def where(self, field: str | None = None, op: str | None = None, value: object = None, *, filter=None):
+        if filter is not None:
+            return _FakeQuery(
+                self._store,
+                [*self._filters, (filter.field_path, filter.op_string, filter.value)],
+            )
         return _FakeQuery(self._store, [*self._filters, (field, op, value)])
 
     def stream(self):
@@ -69,8 +74,8 @@ class _FakeCollection:
     def document(self, doc_id: str):
         return _FakeDocumentRef(self._store, doc_id)
 
-    def where(self, field: str, op: str, value: object):
-        return _FakeQuery(self._store).where(field, op, value)
+    def where(self, field: str | None = None, op: str | None = None, value: object = None, *, filter=None):
+        return _FakeQuery(self._store).where(field, op, value, filter=filter)
 
 
 class _FakeFirestoreClient:

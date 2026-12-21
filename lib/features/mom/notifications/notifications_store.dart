@@ -181,6 +181,8 @@ class LocalNotificationsStore extends ChangeNotifier {
   }
 
   void clearForAccountChange() {
-    resetMockDataForTest();
+    _items = [];
+    _preferences = const NotificationCategoryPreferences();
+    notifyListeners();
   }
 }

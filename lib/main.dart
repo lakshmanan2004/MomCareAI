@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app/localization/app_locale_controller.dart';
 import 'app/localization/app_localizations.dart';
 import 'app/router/app_router.dart';
+import 'app/theme/portal_background_controller.dart';
 import 'app/theme/theme_controller.dart';
 import 'features/splash/splash_screen.dart';
 
@@ -14,6 +15,7 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   AppLocaleController.loadSavedLocale();
   AppThemeController.loadSavedTheme();
+  PortalBackgroundController.loadSaved();
   runApp(const MomCareApp());
 }
 

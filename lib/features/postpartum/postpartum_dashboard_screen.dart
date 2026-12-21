@@ -71,8 +71,12 @@ class PostpartumDashboardScreen extends StatelessWidget {
                         const SizedBox(height: 4),
                         Text(
                           recoveryDay != null
-                              ? 'Recovery Day $recoveryDay · Postpartum care'
-                              : 'Organize recovery check-ins, baby care logs, and vaccinations.',
+                              ? (l10n.isTamil
+                                    ? 'குணமடையும் நாள் $recoveryDay · பிரசவத்திற்குப் பிந்தைய பராமரிப்பு'
+                                    : 'Recovery Day $recoveryDay · Postpartum care')
+                              : (l10n.isTamil
+                                    ? 'நலச் சரிபார்ப்பு, குழந்தை பராமரிப்பு மற்றும் தடுப்பூசிகளை நிர்வகிக்கவும்.'
+                                    : 'Organize recovery check-ins, baby care logs, and vaccinations.'),
                           style: TextStyle(
                             fontSize: 13.5,
                             color: palette.subtitleColor,
@@ -83,8 +87,9 @@ class PostpartumDashboardScreen extends StatelessWidget {
                           palette: palette,
                           icon: Icons.favorite_outline_rounded,
                           title: l10n.momRecoveryTitle,
-                          subtitle:
-                              '${store.checkIns.length} check-ins · ${store.journalEntries.length} journal entries',
+                          subtitle: l10n.isTamil
+                              ? '${store.checkIns.length} சரிபார்ப்புகள் · ${store.journalEntries.length} குறிப்புகள்'
+                              : '${store.checkIns.length} check-ins · ${store.journalEntries.length} journal entries',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => const MomRecoveryScreen(),
@@ -96,8 +101,9 @@ class PostpartumDashboardScreen extends StatelessWidget {
                           palette: palette,
                           icon: Icons.child_friendly_outlined,
                           title: l10n.babyCareTitle,
-                          subtitle:
-                              '${store.babyCareRecords.length} care records logged',
+                          subtitle: l10n.isTamil
+                              ? '${store.babyCareRecords.length} பராமரிப்புப் பதிவுகள்'
+                              : '${store.babyCareRecords.length} care records logged',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => const BabyCareScreen(),
@@ -109,8 +115,9 @@ class PostpartumDashboardScreen extends StatelessWidget {
                           palette: palette,
                           icon: Icons.vaccines_outlined,
                           title: l10n.vaccinationTrackerTitle,
-                          subtitle:
-                              '${store.vaccinations.length} vaccination entries',
+                          subtitle: l10n.isTamil
+                              ? '${store.vaccinations.length} தடுப்பூசிப் பதிவுகள்'
+                              : '${store.vaccinations.length} vaccination entries',
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => const VaccinationTrackerScreen(),

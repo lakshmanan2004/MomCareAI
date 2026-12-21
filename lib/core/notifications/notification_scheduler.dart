@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -34,6 +35,12 @@ class NotificationScheduler {
       _cleanupRegistered = true;
     }
     tz_data.initializeTimeZones();
+    try {
+      final tzInfo = await FlutterTimezone.getLocalTimezone();
+      tz.setLocalLocation(tz.getLocation(tzInfo.identifier));
+    } catch (_) {
+      // Keep default UTC location in tests or if platform timezone is unavailable.
+    }
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     final initialized = await _plugin.initialize(
       settings: const InitializationSettings(android: android),

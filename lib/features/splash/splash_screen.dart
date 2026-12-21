@@ -440,11 +440,20 @@ class _SplashScreenState extends State<SplashScreen>
                   ),
                 ),
               ),
-              // Clean minimal heart emblem.
-              Icon(
-                Icons.favorite_rounded,
-                size: iconSize,
-                color: palette.heartColor,
+              // Custom MomCare AI logo filling the rounded glass box edge-to-edge.
+              Positioned.fill(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(radius),
+                  child: Image.asset(
+                    'assets/images/momcare_logo.png',
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => Icon(
+                      Icons.favorite_rounded,
+                      size: iconSize,
+                      color: palette.heartColor,
+                    ),
+                  ),
+                ),
               ),
             ],
           ),

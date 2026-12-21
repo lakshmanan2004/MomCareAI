@@ -1,45 +1,31 @@
-import 'dart:io';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:flutter/foundation.dart';
-
-/// Lightweight local persistence for onboarding completion without external
-/// package dependencies.
+/// Durable local persistence for onboarding completion using SharedPreferences.
 class OnboardingStorage {
   OnboardingStorage._();
 
-  static const String _fileName = 'momcare_onboarding_completed.flag';
+  static const String _prefKey = 'momcare_onboarding_completed';
   static bool _inMemoryCompleted = false;
-
-  static File _flagFile() {
-    return File('${Directory.systemTemp.path}${Platform.pathSeparator}$_fileName');
-  }
 
   /// Returns whether the user has already completed onboarding.
   static Future<bool> isCompleted() async {
     if (_inMemoryCompleted) return true;
-    if (kIsWeb) return false;
-
     try {
-      final file = _flagFile();
-      if (file.existsSync()) {
-        final content = file.readAsStringSync().trim();
-        _inMemoryCompleted = content == '1';
-        return _inMemoryCompleted;
-      }
+      final prefs = await SharedPreferences.getInstance();
+      _inMemoryCompleted = prefs.getBool(_prefKey) ?? false;
+      return _inMemoryCompleted;
     } catch (_) {
-      // Fallback safely to in-memory state if filesystem is unavailable.
+      // Fallback safely to in-memory state if preferences are unavailable.
+      return false;
     }
-    return false;
   }
 
   /// Marks onboarding as completed for subsequent launches.
   static Future<void> markCompleted() async {
     _inMemoryCompleted = true;
-    if (kIsWeb) return;
-
     try {
-      final file = _flagFile();
-      file.writeAsStringSync('1', flush: true);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_prefKey, true);
     } catch (_) {
       // In-memory flag remains set for the current session.
     }
@@ -48,13 +34,9 @@ class OnboardingStorage {
   /// Resets onboarding completion state (useful for testing/debugging).
   static Future<void> reset() async {
     _inMemoryCompleted = false;
-    if (kIsWeb) return;
-
     try {
-      final file = _flagFile();
-      if (file.existsSync()) {
-        file.deleteSync();
-      }
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_prefKey);
     } catch (_) {
       // Ignore cleanup errors.
     }

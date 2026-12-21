@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:momcareai/app/localization/app_locale_controller.dart';
 import 'package:momcareai/app/localization/app_localizations.dart';
 import 'package:momcareai/app/localization/language_selection_screen.dart';
@@ -9,6 +10,7 @@ import 'package:momcareai/features/mom/home/mom_home_screen.dart';
 
 void main() {
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     AppLocaleController.reset();
     AuthController.instance.setLanguage(AuthLanguage.english);
   });
@@ -86,15 +88,21 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
 
-    expect(find.text('Good Morning Mom!'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp(r'^Good (Morning|Afternoon|Evening|Night) Mom!$')),
+      findsOneWidget,
+    );
     expect(find.text('Home'), findsOneWidget);
 
     AppLocaleController.setLocale(AppLocaleController.tamil);
     await tester.pumpAndSettle();
 
-    expect(find.text('காலை வணக்கம் அம்மா!'), findsOneWidget);
+    expect(
+      find.textContaining(RegExp(r'^(காலை|மதிய|மாலை) வணக்கம் அம்மா!$|^இனிய இரவு அம்மா!$')),
+      findsOneWidget,
+    );
     expect(find.text('முகப்பு'), findsOneWidget);
-    expect(find.text('சுயவிவரம்'), findsOneWidget);
+    expect(find.text('Home'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

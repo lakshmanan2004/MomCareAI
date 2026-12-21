@@ -178,11 +178,18 @@ class YourJourneyVisual extends StatelessWidget {
             width: coreSize,
             height: coreSize,
             borderRadius: coreSize * 0.32,
-            child: Center(
-              child: Icon(
-                Icons.favorite_rounded,
-                size: coreSize * 0.48,
-                color: palette.accentColor,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(coreSize * 0.32),
+              child: Image.asset(
+                'assets/images/momcare_logo.png',
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Center(
+                  child: Icon(
+                    Icons.favorite_rounded,
+                    size: coreSize * 0.48,
+                    color: palette.accentColor,
+                  ),
+                ),
               ),
             ),
           ),
@@ -425,11 +432,18 @@ class TogetherVisual extends StatelessWidget {
             width: size * 0.22,
             height: size * 0.22,
             borderRadius: size * 0.11,
-            child: Center(
-              child: Icon(
-                Icons.favorite_rounded,
-                size: size * 0.11,
-                color: palette.accentColor,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(size * 0.11),
+              child: Image.asset(
+                'assets/images/momcare_logo.png',
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Center(
+                  child: Icon(
+                    Icons.favorite_rounded,
+                    size: size * 0.11,
+                    color: palette.accentColor,
+                  ),
+                ),
               ),
             ),
           ),

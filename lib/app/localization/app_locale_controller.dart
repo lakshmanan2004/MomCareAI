@@ -1,9 +1,10 @@
-import 'dart:io';
+import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-/// App-wide locale controller allowing live English / Tamil switching.
+/// App-wide locale controller allowing live English / Tamil switching
+/// with durable SharedPreferences persistence.
 class AppLocaleController {
   AppLocaleController._();
 
@@ -16,20 +17,16 @@ class AppLocaleController {
 
   static bool get isTamil => locale.value.languageCode == 'ta';
 
-  static const String _fileName = 'momcare_app_locale.flag';
-
-  static File _localeFile() {
-    return File(
-      '${Directory.systemTemp.path}${Platform.pathSeparator}$_fileName',
-    );
-  }
+  static const String _prefKey = 'momcare_app_locale';
 
   static void loadSavedLocale() {
-    if (kIsWeb) return;
+    unawaited(_loadSavedLocaleAsync());
+  }
+
+  static Future<void> _loadSavedLocaleAsync() async {
     try {
-      final file = _localeFile();
-      if (!file.existsSync()) return;
-      final code = file.readAsStringSync().trim();
+      final prefs = await SharedPreferences.getInstance();
+      final code = prefs.getString(_prefKey)?.trim();
       if (code == 'ta') {
         locale.value = tamil;
       } else if (code == 'en') {
@@ -45,9 +42,13 @@ class AppLocaleController {
     if (locale.value != normalized) {
       locale.value = normalized;
     }
-    if (kIsWeb) return;
+    unawaited(_persistLocale(normalized.languageCode));
+  }
+
+  static Future<void> _persistLocale(String code) async {
     try {
-      _localeFile().writeAsStringSync(normalized.languageCode, flush: true);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefKey, code);
     } catch (_) {
       // Keep in-memory locale active.
     }
@@ -59,10 +60,13 @@ class AppLocaleController {
 
   static void reset() {
     locale.value = english;
-    if (kIsWeb) return;
+    unawaited(_clearLocale());
+  }
+
+  static Future<void> _clearLocale() async {
     try {
-      final file = _localeFile();
-      if (file.existsSync()) file.deleteSync();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_prefKey);
     } catch (_) {}
   }
 }

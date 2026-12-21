@@ -112,7 +112,9 @@ class _PregnancyChecklistScreenState extends State<PregnancyChecklistScreen> {
         builder: (ctx, setDialogState) => AlertDialog(
           backgroundColor: palette.scaffoldBackground,
           title: Text(
-            existing != null ? 'Edit Task' : 'Add Custom Task',
+            existing != null
+                ? (l10n.isTamil ? 'பணியைத் திருத்து' : 'Edit Task')
+                : (l10n.isTamil ? 'தனிப்பயன் பணி சேர்க்கவும்' : 'Add Custom Task'),
             style: TextStyle(
               color: palette.titleColor,
               fontWeight: FontWeight.w700,
@@ -126,14 +128,18 @@ class _PregnancyChecklistScreenState extends State<PregnancyChecklistScreen> {
                 TextFormField(
                   controller: titleCtrl,
                   decoration: InputDecoration(
-                    labelText: 'Task Title *',
-                    hintText: 'e.g. Pack baby blanket',
+                    labelText: l10n.isTamil ? 'பணி தலைப்பு *' : 'Task Title *',
+                    hintText: l10n.isTamil
+                        ? 'எ.கா. மருந்து எடுத்துக்கொள்ள'
+                        : 'e.g. Take evening walk',
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                   validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'Please enter a task title.'
+                      ? (l10n.isTamil
+                            ? 'பணி தலைப்பை உள்ளிடவும்.'
+                            : 'Please enter a task title.')
                       : null,
                 ),
                 const SizedBox(height: 12),
@@ -141,7 +147,7 @@ class _PregnancyChecklistScreenState extends State<PregnancyChecklistScreen> {
                   initialValue: selectedCategory,
                   dropdownColor: palette.scaffoldBackground,
                   decoration: InputDecoration(
-                    labelText: 'Category',
+                    labelText: l10n.isTamil ? 'வகை' : 'Category',
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -475,7 +481,9 @@ class _PregnancyChecklistScreenState extends State<PregnancyChecklistScreen> {
                                   const SizedBox(height: 8),
                                   if (catFiltered.isEmpty)
                                     Text(
-                                      'No tasks in this view.',
+                                      l10n.isTamil
+                                          ? 'இந்தப் பிரிவில் பணிகள் இல்லை.'
+                                          : 'No tasks in this view.',
                                       style: TextStyle(
                                         fontSize: 13,
                                         color: palette.subtitleColor,

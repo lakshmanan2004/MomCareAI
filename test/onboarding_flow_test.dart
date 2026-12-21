@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:momcareai/app/localization/app_locale_controller.dart';
 import 'package:momcareai/core/security/token_storage.dart';
 import 'package:momcareai/features/authentication/auth_controller.dart';
@@ -13,6 +14,7 @@ import 'package:momcareai/features/splash/splash_screen.dart';
 
 void main() {
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     AppLocaleController.reset();
     await OnboardingStorage.reset();
   });

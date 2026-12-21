@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/localization/app_locale_controller.dart';
 import '../../../app/localization/app_localizations.dart';
 import '../../../app/localization/language_selection_screen.dart';
+import '../../../app/theme/portal_background_controller.dart';
 import '../../../app/theme/theme_controller.dart';
 import '../../../core/network/authenticated_api_client.dart';
 import '../../../core/utils/phone_dialer.dart';
@@ -37,92 +38,6 @@ class MomProfileView extends StatefulWidget {
 
   @override
   State<MomProfileView> createState() => _MomProfileViewState();
-}
-
-class _DoctorVisitScheduleSheet extends StatefulWidget {
-  const _DoctorVisitScheduleSheet({
-    required this.palette,
-    required this.initial,
-  });
-
-  final MomDashboardPalette palette;
-  final MomAppPreferences initial;
-
-  @override
-  State<_DoctorVisitScheduleSheet> createState() =>
-      _DoctorVisitScheduleSheetState();
-}
-
-class _DoctorVisitScheduleSheetState
-    extends State<_DoctorVisitScheduleSheet> {
-  late DoctorVisitFrequency _frequency;
-
-  @override
-  void initState() {
-    super.initState();
-    _frequency = widget.initial.doctorVisitFrequency;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = widget.palette;
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-        child: Material(
-          color: palette.scaffoldBackground,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Doctor Visit Schedule',
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: palette.titleColor),
-                ),
-                const SizedBox(height: 14),
-                DropdownButtonFormField<DoctorVisitFrequency>(
-                  initialValue: _frequency,
-                  decoration: const InputDecoration(labelText: 'Visit frequency'),
-                  items: const [
-                    DropdownMenuItem(value: DoctorVisitFrequency.none, child: Text('No fixed schedule')),
-                    DropdownMenuItem(value: DoctorVisitFrequency.weekly, child: Text('Weekly')),
-                    DropdownMenuItem(value: DoctorVisitFrequency.monthly, child: Text('Monthly')),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) setState(() => _frequency = value);
-                  },
-                ),
-                if (_frequency != DoctorVisitFrequency.none) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _frequency == DoctorVisitFrequency.weekly
-                        ? 'Checklist resets every 7 days from today.'
-                        : 'Checklist resets every month from today.',
-                    style: TextStyle(fontSize: 13, color: palette.subtitleColor),
-                  ),
-                ],
-                const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: () => Navigator.of(context).pop(
-                            widget.initial.copyWith(
-                              doctorVisitFrequency: _frequency,
-                              doctorVisitStartDate: _frequency == DoctorVisitFrequency.none
-                                  ? null
-                                  : DateTime.now(),
-                            ),
-                          ),
-                  child: const Text('Save Schedule'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _MomProfileViewState extends State<MomProfileView> {
@@ -159,7 +74,10 @@ class _MomProfileViewState extends State<MomProfileView> {
     // A profile request must never be started after logout has begun. This
     // also prevents a pending screen rebuild from making a second request
     // with the token that logout has already cleared.
-    if (_isSigningOut || !AuthController.instance.isAuthenticated) return;
+    if (_isSigningOut) return;
+    if (widget.repository == null && !AuthController.instance.isAuthenticated) {
+      return;
+    }
     setState(() {
       _status = MomProfileLoadStatus.loading;
       _errorMessage = null;
@@ -1026,28 +944,6 @@ class _MomProfileViewState extends State<MomProfileView> {
     );
   }
 
-  Future<void> _openDoctorVisitScheduleSheet(
-    MomDashboardPalette palette,
-    MomProfileData data,
-  ) async {
-    final updated = await showModalBottomSheet<MomAppPreferences>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => _DoctorVisitScheduleSheet(
-        palette: palette,
-        initial: data.preferences,
-      ),
-    );
-    if (updated == null || !mounted) return;
-    try {
-      await _updatePreferences(updated);
-    } on BackendApiException catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
-    }
-  }
-
   Widget _buildDoctorVisitScheduleCard(
     MomDashboardPalette palette,
     MomAppPreferences preferences,
@@ -1547,6 +1443,57 @@ class _MomProfileViewState extends State<MomProfileView> {
                           2 => ThemeMode.dark,
                           _ => ThemeMode.system,
                         },
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          // Portal Background Theme (Default gradient / Illustrated wallpaper).
+          ValueListenableBuilder<String>(
+            valueListenable: PortalBackgroundController.momBg,
+            builder: (context, bgMode, _) {
+              final isTamil = AppLocalizations.of(context).isTamil;
+              return Row(
+                children: [
+                  Icon(
+                    Icons.wallpaper_rounded,
+                    size: 19,
+                    color: palette.subtitleColor,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      isTamil ? 'பின்னணி' : 'Background',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.titleColor,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 174,
+                    child: IosSegmentedControl(
+                      options: [
+                        isTamil ? 'எதுவுமில்லை' : 'Default',
+                        isTamil ? 'படம்' : 'Artwork',
+                      ],
+                      selectedIndex:
+                          bgMode == PortalBackgroundController.artworkMode
+                              ? 1
+                              : 0,
+                      accentColor: palette.accentColor,
+                      subtitleColor: palette.subtitleColor,
+                      trackColor: palette.trackColor,
+                      onChanged: (idx) => PortalBackgroundController.setMomBg(
+                        idx == 1
+                            ? PortalBackgroundController.artworkMode
+                            : PortalBackgroundController.defaultMode,
                       ),
                     ),
                   ),

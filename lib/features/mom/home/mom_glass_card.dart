@@ -36,6 +36,7 @@ class _MomGlassCardState extends State<MomGlassCard> {
     final interactive = widget.onTap != null;
     final scale = (interactive && _isPressed) ? 0.975 : 1.0;
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final glassContent = Container(
       width: widget.expand ? double.infinity : null,
       height: widget.expand ? double.infinity : null,
@@ -45,10 +46,20 @@ class _MomGlassCardState extends State<MomGlassCard> {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: widget.palette.glassFillGradient,
+          colors: isDark
+              ? [
+                  const Color(0xFF1F111A).withValues(alpha: 0.56),
+                  const Color(0xFF160C12).withValues(alpha: 0.36),
+                  const Color(0xFF23131D).withValues(alpha: 0.46),
+                ]
+              : [
+                  Colors.white.withValues(alpha: 0.72),
+                  Colors.white.withValues(alpha: 0.46),
+                  Colors.white.withValues(alpha: 0.58),
+                ],
         ),
         border: Border.all(
-          color: widget.palette.glassBorder,
+          color: Colors.white.withValues(alpha: isDark ? 0.18 : 0.65),
           width: 1.25,
         ),
       ),
@@ -60,16 +71,18 @@ class _MomGlassCardState extends State<MomGlassCard> {
         borderRadius: BorderRadius.circular(widget.borderRadius),
         boxShadow: [
           BoxShadow(
-            color: widget.palette.glassShadow,
-            blurRadius: 28,
-            offset: const Offset(0, 12),
+            color: widget.palette.glassShadow.withValues(
+              alpha: isDark ? 0.32 : 0.14,
+            ),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(widget.borderRadius),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
           child: interactive
               ? Material(
                   color: Colors.transparent,

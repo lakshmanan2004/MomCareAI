@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 import uuid
 
+from google.cloud.firestore_v1.base_query import FieldFilter
+
 from app.services.firebase import get_firestore_client
 
 
@@ -226,8 +228,8 @@ class AIRepository:
 
         snapshots = (
             db.collection(AIRepository.COLLECTION)
-            .where("uid", "==", uid)
-            .where("portal_role", "==", portal_role)
+            .where(filter=FieldFilter("uid", "==", uid))
+            .where(filter=FieldFilter("portal_role", "==", portal_role))
             .stream()
         )
 

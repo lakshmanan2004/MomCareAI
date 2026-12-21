@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/language_controller.dart';
+import '../../../app/theme/portal_background_controller.dart';
 import '../../../app/theme/theme_controller.dart';
 import '../../../core/widgets/ios_segmented_control.dart';
 import '../home/dad_dashboard_palette.dart';
@@ -234,6 +235,52 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                                             },
                                           );
                                         },
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 14),
+                            ValueListenableBuilder<String>(
+                              valueListenable: PortalBackgroundController.dadBg,
+                              builder: (context, bgMode, _) {
+                                return Row(
+                                  children: [
+                                    Icon(
+                                      Icons.wallpaper_rounded,
+                                      size: 19,
+                                      color: palette.subtitleColor,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        'Background',
+                                        style: TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: palette.titleColor,
+                                        ),
+                                      ),
+                                    ),
+                                    Flexible(
+                                      child: _SegmentedPillRow(
+                                        palette: palette,
+                                        options: const ['Default', 'Artwork'],
+                                        selectedIndex:
+                                            bgMode ==
+                                                    PortalBackgroundController
+                                                        .artworkMode
+                                                ? 1
+                                                : 0,
+                                        onSelect: (idx) =>
+                                            PortalBackgroundController.setDadBg(
+                                          idx == 1
+                                              ? PortalBackgroundController
+                                                    .artworkMode
+                                              : PortalBackgroundController
+                                                    .defaultMode,
+                                        ),
                                       ),
                                     ),
                                   ],
