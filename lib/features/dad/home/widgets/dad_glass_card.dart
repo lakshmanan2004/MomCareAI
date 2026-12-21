@@ -77,7 +77,7 @@ class _DadGlassCardState extends State<DadGlassCard> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(widget.borderRadius),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
           child: interactive
               ? Material(
                   color: Colors.transparent,

@@ -232,7 +232,7 @@ class _LiquidGlassBottomNavBarState extends State<LiquidGlassBottomNavBar>
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(999),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
                     child: Stack(
                       children: [
                         // Outer glass capsule fill & top reflection.
