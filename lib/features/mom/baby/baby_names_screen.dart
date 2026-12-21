@@ -98,6 +98,42 @@ class LocalBabyNamesStore extends ChangeNotifier {
     _names = List.of(_defaultSampleNames());
     notifyListeners();
   }
+
+  Map<String, dynamic> careSnapshot() => {
+    'names': _names
+        .map(
+          (n) => {
+            'id': n.id,
+            'name': n.name,
+            'meaning': n.meaning,
+            'gender': n.gender.name,
+            'isFavorite': n.isFavorite,
+            'isCustom': n.isCustom,
+          },
+        )
+        .toList(),
+  };
+
+  void restoreCare(Map<String, dynamic> data) {
+    final rows = data['names'] as List<dynamic>? ?? const [];
+    _names = rows
+        .whereType<Map<String, dynamic>>()
+        .map(
+          (r) => BabyNameIdea(
+            id: r['id'] as String? ?? 'bn_${DateTime.now().microsecondsSinceEpoch}',
+            name: r['name'] as String? ?? '',
+            meaning: r['meaning'] as String? ?? '',
+            gender: BabyNameGender.values.byName(
+              (r['gender'] as String?) ?? 'unisex',
+            ),
+            isFavorite: r['isFavorite'] as bool? ?? false,
+            isCustom: r['isCustom'] as bool? ?? true,
+          ),
+        )
+        .where((n) => n.name.isNotEmpty)
+        .toList();
+    notifyListeners();
+  }
 }
 
 /// Baby Name Ideas screen with curated sample names, search, gender/saved

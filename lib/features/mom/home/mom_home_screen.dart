@@ -4,7 +4,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -13,7 +12,6 @@ import '../../../app/localization/app_localizations.dart';
 import '../../../app/theme/theme_controller.dart';
 import '../../../core/data/family_context_store.dart';
 import '../../../core/data/pregnancy_calculations.dart';
-import '../../../core/widgets/ios_cupertino_date_picker.dart';
 import '../../authentication/auth_controller.dart';
 import '../../authentication/pregnancy_setup_screen.dart';
 import '../../postpartum/postpartum_dashboard_screen.dart';
@@ -62,11 +60,8 @@ class _MomHomeScreenState extends State<MomHomeScreen>
     with WidgetsBindingObserver {
   List<LiquidGlassNavItem> _localizedNavItems(AppLocalizations l10n) => [
     LiquidGlassNavItem(label: l10n.navHome, icon: Icons.home_rounded),
-    LiquidGlassNavItem(label: l10n.navBaby, icon: Icons.favorite_rounded),
-    LiquidGlassNavItem(
-      label: l10n.navHealth,
-      icon: CupertinoIcons.waveform_path_ecg,
-    ),
+    LiquidGlassNavItem(label: l10n.navBaby, icon: Icons.crib_rounded),
+    LiquidGlassNavItem(label: l10n.navHealth, icon: Icons.favorite_rounded),
     LiquidGlassNavItem(label: l10n.navAi, icon: Icons.auto_awesome_rounded),
     LiquidGlassNavItem(label: l10n.navProfile, icon: Icons.person_rounded),
   ];
@@ -543,7 +538,8 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                                     // Authenticated dashboards are the source
                                     // of truth; retain the preview default
                                     // only when no live pregnancy is loaded.
-                                    initialWeek: _data?.overview.currentWeek ?? 24,
+                                    initialWeek:
+                                        _data?.overview.currentWeek ?? 24,
                                   ),
                                 ),
                                 _KeepAliveTabPage(
@@ -638,6 +634,21 @@ class _MomHomeScreenState extends State<MomHomeScreen>
     );
   }
 
+  String _timeBasedGreeting(BuildContext context) {
+    final isTamil = AppLocalizations.of(context).isTamil;
+    final hour = DateTime.now().hour;
+    if (hour < 12) {
+      return isTamil ? 'காலை வணக்கம் அம்மா!' : 'Good Morning Mom!';
+    }
+    if (hour < 17) {
+      return isTamil ? 'மதிய வணக்கம் அம்மா!' : 'Good Afternoon Mom!';
+    }
+    if (hour < 21) {
+      return isTamil ? 'மாலை வணக்கம் அம்மா!' : 'Good Evening Mom!';
+    }
+    return isTamil ? 'இனிய இரவு அம்மா!' : 'Good Night Mom!';
+  }
+
   Widget _buildHomeTab(MomDashboardPalette palette, double screenWidth) {
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -654,7 +665,7 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      AppLocalizations.of(context).goodMorningMom,
+                      _timeBasedGreeting(context),
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
@@ -673,27 +684,6 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                   ],
                 ),
               ),
-              if (AuthController.instance.isAuthenticated &&
-                  _familyStore.family?.dadUid != null)
-                Material(
-                  type: MaterialType.transparency,
-                  child: ListTile(
-                    title: Text(
-                      AppLocalizations.of(context).isTamil
-                          ? 'குடும்பப் பணிகள்'
-                          : 'Family tasks',
-                    ),
-                    subtitle: _familyStore.tasks.isEmpty
-                        ? null
-                        : Text(
-                            '${_familyStore.tasks.where((t) => t['completed'] == true).length}/${_familyStore.tasks.length}',
-                          ),
-                    leading: const Icon(Icons.checklist),
-                    onTap: _openFamilyTasks,
-                  ),
-                ),
-              if (_useBackendStore && _familyStore.recentVitals.isNotEmpty)
-                _latestReading(palette, _familyStore.recentVitals.first),
               if (_useBackendStore &&
                   (_status == MomDashboardLoadStatus.ready ||
                       _status == MomDashboardLoadStatus.empty) &&
@@ -813,6 +803,115 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                     );
                   },
                 ),
+                if (AuthController.instance.isAuthenticated &&
+                    _familyStore.family?.dadUid != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: MomGlassCard(
+                      palette: palette,
+                      borderRadius: 22,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: ListTile(
+                          title: Text(
+                            AppLocalizations.of(context).isTamil
+                                ? 'குடும்பப் பணிகள்'
+                                : 'Family tasks',
+                          ),
+                          subtitle: _familyStore.tasks.isEmpty
+                              ? null
+                              : Text(
+                                  '${_familyStore.tasks.where((t) => t['completed'] == true).length}/${_familyStore.tasks.length}',
+                                ),
+                          leading: Icon(
+                            Icons.checklist,
+                            color: palette.accentColor,
+                          ),
+                          trailing: Icon(
+                            Icons.chevron_right_rounded,
+                            color: palette.subtitleColor,
+                          ),
+                          onTap: _openFamilyTasks,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_useBackendStore && _familyStore.reminders.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: MomGlassCard(
+                      palette: palette,
+                      borderRadius: 22,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.notifications_active_outlined,
+                            color: palette.accentColor,
+                          ),
+                          title: Text(
+                            AppLocalizations.of(context).isTamil
+                                ? 'தனிப்பட்ட நினைவூட்டல்கள்'
+                                : 'Personal reminders',
+                          ),
+                          subtitle: Builder(
+                            builder: (context) {
+                              final now = DateTime.now();
+                              var upcoming = 0;
+                              var overdue = 0;
+                              for (final r in _familyStore.reminders) {
+                                if (r['completed'] == true) continue;
+                                final at = DateTime.tryParse(
+                                  (r['remind_at'] ?? '').toString(),
+                                )?.toLocal();
+                                if (at != null && at.isBefore(now)) {
+                                  overdue++;
+                                } else {
+                                  upcoming++;
+                                }
+                              }
+                              final label = upcoming > 0 && overdue > 0
+                                  ? '$upcoming upcoming · $overdue overdue'
+                                  : overdue > 0
+                                  ? '$overdue overdue'
+                                  : upcoming > 0
+                                  ? '$upcoming upcoming'
+                                  : 'All caught up';
+                              return Text(
+                                label,
+                                style: overdue > 0 && upcoming == 0
+                                    ? const TextStyle(color: Color(0xFFD9385A))
+                                    : null,
+                              );
+                            },
+                          ),
+                          trailing: Icon(
+                            Icons.chevron_right_rounded,
+                            color: palette.subtitleColor,
+                          ),
+                          onTap: () {
+                            _healthTabNotifier.value = MomHealthTab.reminders;
+                            _selectDestination(2);
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_useBackendStore && _familyStore.recentVitals.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: MomGlassCard(
+                      palette: palette,
+                      borderRadius: 22,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: _latestReading(
+                        palette,
+                        _familyStore.recentVitals.first,
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 24),
                 _buildSectionHeader(
                   palette: palette,
@@ -1087,8 +1186,6 @@ class _MomHomeScreenState extends State<MomHomeScreen>
     double screenWidth,
   ) {
     final crossAxisCount = screenWidth >= 520 ? 3 : 2;
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.6);
-    final cardHeight = 136.0 + (textScale - 1.0) * 60.0;
 
     return GridView.builder(
       padding: EdgeInsets.zero,
@@ -1099,31 +1196,32 @@ class _MomHomeScreenState extends State<MomHomeScreen>
         crossAxisCount: crossAxisCount,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        // Tight, balanced height at default text scale while growing smoothly
-        // for larger system fonts so wrapped subtitles never clip.
-        mainAxisExtent: cardHeight,
+        // Keep enough vertical room for wrapped titles/descriptions on
+        // devices with larger system font sizes. The previous wide ratio
+        // clipped the second subtitle line on real phones.
+        childAspectRatio: crossAxisCount == 3 ? 0.92 : 0.88,
       ),
       itemBuilder: (context, index) {
         final feature = features[index];
         return MomGlassCard(
           palette: palette,
           borderRadius: 22,
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(15),
           expand: true,
           onTap: () => _openFeature(feature),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 40,
-                height: 40,
+                width: 42,
+                height: 42,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(13),
+                  borderRadius: BorderRadius.circular(14),
                   color: palette.badgeFill,
                 ),
-                child: Icon(feature.icon, size: 21, color: palette.accentColor),
+                child: Icon(feature.icon, size: 22, color: palette.accentColor),
               ),
-              const SizedBox(height: 11),
+              const SizedBox(height: 14),
               Text(
                 AppLocalizations.of(context)
                     .quickFeatureTitle(feature.id, feature.title),
@@ -1496,6 +1594,59 @@ class _MomHomeScreenState extends State<MomHomeScreen>
           ),
           const SizedBox(height: 12),
         ],
+        // Emergency & SOS Quick-Access Card
+        MomGlassCard(
+          palette: palette,
+          borderRadius: 22,
+          padding: const EdgeInsets.all(14),
+          onTap: () => _openEmergencySheet(palette),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFFD9385A).withValues(alpha: 0.14),
+                ),
+                child: const Icon(
+                  Icons.emergency_rounded,
+                  color: Color(0xFFD9385A),
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppLocalizations.of(context).isTamil
+                          ? 'அவசர உதவி (SOS)'
+                          : 'Emergency & SOS',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: palette.titleColor,
+                      ),
+                    ),
+                    Text(
+                      AppLocalizations.of(context).isTamil
+                          ? 'ஆம்புலன்ஸ் 108 · அவசரத் தொடர்புகள் · எச்சரிக்கை அறிகுறிகள்'
+                          : 'Ambulance 108 · Saved contacts · Warning signs',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: palette.subtitleColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: Color(0xFFD9385A)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
         // Pregnancy Memories shortcut card.
         AnimatedBuilder(
           animation: LocalMemoriesChecklistStore.instance,
@@ -1774,11 +1925,12 @@ class _MomHomeScreenState extends State<MomHomeScreen>
       var delivered = store.userProfile?.actualDeliveryDate;
       if (delivered == null) {
         final today = DateTime.now();
-        final picked = await showIosCupertinoDatePicker(
+        final picked = await showDatePicker(
           context: context,
-          minimumDate:
+          helpText: tamil ? 'குழந்தை பிறந்த தேதி' : 'When was your baby born?',
+          firstDate:
               store.pregnancyProfile?.lastMenstrualPeriod ?? DateTime(1900),
-          maximumDate: today,
+          lastDate: today,
           initialDate: today,
         );
         if (!mounted || picked == null || account != store.userProfile?.uid) {
@@ -1786,7 +1938,8 @@ class _MomHomeScreenState extends State<MomHomeScreen>
         }
         final date = '${picked.day}/${picked.month}/${picked.year}';
         final expectedDue = store.pregnancyProfile?.expectedDueDate;
-        final isEarly = expectedDue != null &&
+        final isEarly =
+            expectedDue != null &&
             DateTime(picked.year, picked.month, picked.day).isBefore(
               DateTime(expectedDue.year, expectedDue.month, expectedDue.day),
             );
@@ -1848,6 +2001,152 @@ class _MomHomeScreenState extends State<MomHomeScreen>
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => const PostpartumDashboardScreen(),
+      ),
+    );
+  }
+
+  Future<void> _openEmergencySheet(MomDashboardPalette palette) async {
+    final isTamil = AppLocalizations.of(context).isTamil;
+    final delivery = LocalDeliveryPreparationStore.instance;
+    final contacts = delivery.contacts;
+
+    Future<void> copyNumber(String number) async {
+      await Clipboard.setData(ClipboardData(text: number));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isTamil ? '$number நகலெடுக்கப்பட்டது' : 'Copied $number',
+          ),
+        ),
+      );
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: palette.scaffoldBackground,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.emergency_rounded, color: Color(0xFFD9385A)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      isTamil ? 'அவசர உதவி (SOS)' : 'Emergency & SOS',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: palette.titleColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0x22D9385A),
+                  child: Icon(
+                    Icons.local_hospital_rounded,
+                    color: Color(0xFFD9385A),
+                  ),
+                ),
+                title: Text(isTamil ? 'ஆம்புலன்ஸ்' : 'Ambulance (India)'),
+                subtitle: const Text('108 / 112'),
+                trailing: IconButton(
+                  tooltip: isTamil ? 'எண்ணை நகலெடு' : 'Copy number',
+                  icon: Icon(Icons.copy_rounded, color: palette.accentColor),
+                  onPressed: () => copyNumber('108'),
+                ),
+              ),
+              if (contacts.isNotEmpty) ...[
+                const Divider(),
+                Text(
+                  isTamil
+                      ? 'சேமிக்கப்பட்ட அவசரத் தொடர்புகள்'
+                      : 'Saved Emergency Contacts',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: palette.subtitleColor,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                ...contacts
+                    .take(4)
+                    .map(
+                      (c) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          Icons.person_rounded,
+                          color: palette.accentColor,
+                        ),
+                        title: Text(c.name),
+                        subtitle: Text('${c.relationship} · ${c.phoneNumber}'),
+                        trailing: IconButton(
+                          tooltip: isTamil ? 'எண்ணை நகலெடு' : 'Copy number',
+                          icon: Icon(
+                            Icons.copy_rounded,
+                            color: palette.accentColor,
+                          ),
+                          onPressed: () => copyNumber(c.phoneNumber),
+                        ),
+                      ),
+                    ),
+              ],
+              const Divider(),
+              Text(
+                isTamil
+                    ? 'உடனடி மருத்துவ உதவி தேவைப்படும் அறிகுறிகள்:'
+                    : 'Seek immediate medical care for:',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFFD9385A),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                isTamil
+                    ? '• அதிக இரத்தப்போக்கு அல்லது நீர் கசிவு\n• கடுமையான தலைவலி, பார்வை மங்குதல் அல்லது முகம்/கை வீக்கம்\n• கடுமையான வயிற்று வலி, காய்ச்சல் அல்லது மூச்சுத் திணறல்\n• குழந்தை அசைவு மிகவும் குறைதல்'
+                    : '• Heavy bleeding or leaking fluid\n• Severe headache, vision changes, or sudden swelling\n• Severe abdominal pain, high fever, or shortness of breath\n• Noticeably reduced baby movements',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.4,
+                  color: palette.titleColor,
+                ),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const DeliveryPreparationScreen(),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.contacts_outlined, size: 18),
+                label: Text(
+                  isTamil
+                      ? 'தொடர்புகளை நிர்வகிக்கவும்'
+                      : 'Manage Emergency Contacts',
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1932,7 +2231,10 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                   shape: BoxShape.circle,
                   color: palette.badgeFill,
                 ),
-                child: Icon(Icons.child_care_rounded, color: palette.accentColor),
+                child: Icon(
+                  Icons.child_care_rounded,
+                  color: palette.accentColor,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1940,7 +2242,9 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      tamil ? 'பிரசவத்திற்குப் பிந்தைய பராமரிப்பு' : 'Postpartum care',
+                      tamil
+                          ? 'பிரசவத்திற்குப் பிந்தைய பராமரிப்பு'
+                          : 'Postpartum care',
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
@@ -1975,7 +2279,9 @@ class _MomHomeScreenState extends State<MomHomeScreen>
             child: ElevatedButton.icon(
               icon: const Icon(Icons.favorite_outline_rounded),
               onPressed: _openPostpartum,
-              label: Text(AppLocalizations.of(context).postpartumDashboardTitle),
+              label: Text(
+                AppLocalizations.of(context).postpartumDashboardTitle,
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -1986,10 +2292,7 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                 tamil
                     ? 'தவறுதலாகத் தேர்ந்தெடுக்கப்பட்டதா? கர்ப்ப நிலைக்குத் திரும்புக'
                     : 'Selected by mistake? Switch back to Pregnancy',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: palette.subtitleColor,
-                ),
+                style: TextStyle(fontSize: 12.5, color: palette.subtitleColor),
               ),
             ),
           ),

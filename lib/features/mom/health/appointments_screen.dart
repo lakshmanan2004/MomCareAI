@@ -2251,7 +2251,17 @@ class _StandaloneRemindersCardState extends State<StandaloneRemindersCard> {
                 ),
               ),
               subtitle: Text(
-                '${MaterialLocalizations.of(context).formatMediumDate(item.remindAt)} · ${TimeOfDay.fromDateTime(item.remindAt).format(context)}',
+                () {
+                  final base =
+                      '${MaterialLocalizations.of(context).formatMediumDate(item.remindAt)} · ${TimeOfDay.fromDateTime(item.remindAt).format(context)}';
+                  if (!item.completed && item.remindAt.isBefore(DateTime.now())) {
+                    return '$base · Overdue';
+                  }
+                  return base;
+                }(),
+                style: (!item.completed && item.remindAt.isBefore(DateTime.now()))
+                    ? const TextStyle(color: Color(0xFFD9385A))
+                    : null,
               ),
               trailing: Wrap(
                 children: [

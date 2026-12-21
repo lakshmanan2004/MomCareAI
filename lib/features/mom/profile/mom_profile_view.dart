@@ -1175,8 +1175,12 @@ class _MomProfileViewState extends State<MomProfileView> {
   ) {
     final sharing = data.sharing;
     final l10n = AppLocalizations.of(context);
+    final isAuthenticated = AuthController.instance.isAuthenticated;
+    final liveLinked =
+        isAuthenticated && FamilyContextStore.shared.family?.dadUid != null;
+    final isLinked = liveLinked || sharing.isPartnerLinked;
 
-    if (!sharing.isPartnerLinked) {
+    if (!isLinked) {
       const dadBlue = Color(0xFF5794D6);
       return MomGlassCard(
         palette: palette,
@@ -1320,9 +1324,13 @@ class _MomProfileViewState extends State<MomProfileView> {
                       ),
                     ),
                     Text(
-                      sharing.isPartnerLinked
-                          ? 'Connected · ${sharing.partnerPhone ?? ''}'
-                          : 'Not linked yet',
+                      isLinked
+                          ? (sharing.partnerPhone?.isNotEmpty == true
+                                ? 'Connected · ${sharing.partnerPhone}'
+                                : (l10n.isTamil
+                                      ? 'இணைக்கப்பட்டது'
+                                      : 'Connected'))
+                          : (l10n.isTamil ? 'இன்னும் இணைக்கப்படவில்லை' : 'Not linked yet'),
                       style: TextStyle(
                         fontSize: 12.5,
                         color: palette.subtitleColor,
@@ -1484,6 +1492,8 @@ class _MomProfileViewState extends State<MomProfileView> {
                   Expanded(
                     child: Text(
                       AppLocalizations.of(context).appearanceLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
@@ -1492,7 +1502,7 @@ class _MomProfileViewState extends State<MomProfileView> {
                     ),
                   ),
                   SizedBox(
-                    width: 192,
+                    width: 174,
                     child: IosSegmentedControl(
                       options: [
                         AppLocalizations.of(context).themeSystem,

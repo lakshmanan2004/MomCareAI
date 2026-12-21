@@ -5,13 +5,19 @@ from google.cloud import firestore
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.security import require_role
-from app.schemas.care import Delivery, Memories, Postpartum, Wellness
+from app.schemas.care import BabyNames, Delivery, Memories, Postpartum, Wellness
 from app.services import memory_media
 from app.services.storage_service import StorageService
 from app.services.firebase import get_firestore_client
 
 router = APIRouter(prefix="/care", tags=["Private care"])
-MODELS = dict(delivery=Delivery, memories=Memories, postpartum=Postpartum, wellness=Wellness)
+MODELS = dict(
+    baby_names=BabyNames,
+    delivery=Delivery,
+    memories=Memories,
+    postpartum=Postpartum,
+    wellness=Wellness,
+)
 
 
 class Change(BaseModel):

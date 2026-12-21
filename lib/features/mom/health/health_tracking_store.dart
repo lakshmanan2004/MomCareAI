@@ -650,7 +650,7 @@ class LocalHealthTrackingStore extends ChangeNotifier {
             .where(
               (a) =>
                   a.status == AppointmentStatus.upcoming &&
-                  !a.dateTime.isBefore(DateTime(now.year, now.month, now.day)),
+                  !a.dateTime.isBefore(now),
             )
             .toList()
           ..sort((a, b) => a.dateTime.compareTo(b.dateTime));

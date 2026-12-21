@@ -166,3 +166,16 @@ class Wellness(CareData):
     doctorQuestions: list[DoctorQuestionItem] = Field(max_length=2000)
     waterTarget: int = Field(ge=1, le=100)
     defaultReminder: Literal["none","atTime","minutes15","minutes30","hour1","day1"]
+
+
+class BabyNameEntry(CareData):
+    id: str = Field(min_length=1, max_length=120)
+    name: str = Field(min_length=1, max_length=120)
+    meaning: str = Field(default="", max_length=300)
+    gender: Literal["girl", "boy", "unisex"]
+    isFavorite: bool = False
+    isCustom: bool = True
+
+
+class BabyNames(CareData):
+    names: list[BabyNameEntry] = Field(default_factory=list, max_length=500)

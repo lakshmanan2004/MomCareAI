@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/mom/baby/baby_names_screen.dart';
 import '../../features/mom/delivery/delivery_preparation_store.dart';
 import '../../features/mom/health/health_tracking_store.dart';
 import '../../features/mom/memories/memories_checklist_store.dart';
@@ -58,7 +59,13 @@ class CareSync extends ValueNotifier<CareState> {
     final health = LocalHealthTrackingStore.instance;
     final delivery = LocalDeliveryPreparationStore.instance;
     final memories = LocalMemoriesChecklistStore.instance;
+    final babyNames = LocalBabyNamesStore.instance;
     _sections.addAll({
+      'baby_names': _Section(
+        babyNames,
+        babyNames.careSnapshot,
+        babyNames.restoreCare,
+      ),
       'wellness': _Section(health, health.careSnapshot, health.restoreCare),
       'delivery': _Section(
         delivery,
