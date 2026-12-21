@@ -13,7 +13,7 @@ from app.schemas.ai import AIChatRequest
 from app.services.pregnancy_service import PregnancyService
 
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error")
 
 _MEDICAL_SAFETY_GUARDRAILS = (
     "Safety & Medical Guardrails:\n"
@@ -213,7 +213,7 @@ class AIService:
         system_instruction: str,
     ) -> str:
         client = AIService._create_client()
-        model_name = (settings.GEMINI_MODEL or "gemini-2.5-flash").strip()
+        model_name = (settings.GEMINI_MODEL or "gemini-3.5-flash-lite").strip()
         config = types.GenerateContentConfig(
             system_instruction=system_instruction,
             max_output_tokens=AIService.MAX_OUTPUT_TOKENS,
@@ -244,6 +244,7 @@ class AIService:
         except HTTPException:
             raise
         except Exception as exc:
+            logger.warning("Gemini API call failed (model=%s, type=%s): %s", model_name, type(exc).__name__, exc)
             if "timeout" in str(exc).lower() or "timed out" in str(exc).lower():
                 raise HTTPException(
                     status_code=status.HTTP_504_GATEWAY_TIMEOUT,
@@ -807,7 +808,7 @@ class AIService:
         max_output_tokens: int = 4096,
     ) -> dict:
         client = AIService._create_client()
-        model_name = (settings.GEMINI_MODEL or "gemini-2.5-flash").strip()
+        model_name = (settings.GEMINI_MODEL or "gemini-3.5-flash-lite").strip()
         config = types.GenerateContentConfig(
             system_instruction=system_instruction,
             max_output_tokens=max_output_tokens,
