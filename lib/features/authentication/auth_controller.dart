@@ -113,10 +113,12 @@ class AuthController extends ChangeNotifier {
   Future<AuthDestination> completeProfileSetup({
     required String displayName,
     required AuthPortalRole role,
+    String? phoneNumber,
   }) async {
     final user = await _repository.completeProfileSetup(
       displayName: displayName,
       role: role,
+      phoneNumber: phoneNumber,
     );
     _currentUser = user;
     notifyListeners();

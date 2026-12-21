@@ -12,6 +12,7 @@ import '../../../app/localization/app_localizations.dart';
 import '../../../app/theme/theme_controller.dart';
 import '../../../core/data/family_context_store.dart';
 import '../../../core/data/pregnancy_calculations.dart';
+import '../../../core/utils/phone_dialer.dart';
 import '../../authentication/auth_controller.dart';
 import '../../authentication/pregnancy_setup_screen.dart';
 import '../../postpartum/postpartum_dashboard_screen.dart';
@@ -2008,18 +2009,53 @@ class _MomHomeScreenState extends State<MomHomeScreen>
   Future<void> _openEmergencySheet(MomDashboardPalette palette) async {
     final isTamil = AppLocalizations.of(context).isTamil;
     final delivery = LocalDeliveryPreparationStore.instance;
-    final contacts = delivery.contacts;
+    final family = _familyStore.family;
+    final profile = _familyStore.userProfile;
+    final seenPhones = <String>{};
+    final contacts = <DeliveryEmergencyContact>[];
 
-    Future<void> copyNumber(String number) async {
-      await Clipboard.setData(ClipboardData(text: number));
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isTamil ? '$number நகலெடுக்கப்பட்டது' : 'Copied $number',
-          ),
+    void addUnique(DeliveryEmergencyContact contact) {
+      final phone = contact.phoneNumber.trim();
+      final name = contact.name.trim();
+      if (phone.isEmpty || name.isEmpty) return;
+      if (!seenPhones.add(phone)) return;
+      contacts.add(contact);
+    }
+
+    // 1. Linked Partner (Dad)
+    if (family?.dadUid != null && (family?.partnerPhone?.isNotEmpty ?? false)) {
+      addUnique(
+        DeliveryEmergencyContact(
+          id: 'linked_partner',
+          name: (family!.partnerName?.isNotEmpty ?? false)
+              ? family.partnerName!
+              : (isTamil ? 'துணை' : 'Partner'),
+          relationship:
+              isTamil ? 'துணை (தானாக இணைக்கப்பட்டது)' : 'Partner (Linked)',
+          phoneNumber: family.partnerPhone!,
         ),
       );
+    }
+
+    // 2. Saved Mom Profile Emergency Contacts
+    for (final raw in profile?.emergencyContacts ?? const []) {
+      addUnique(
+        DeliveryEmergencyContact(
+          id: (raw['id'] as String?) ?? 'profile_ec_${contacts.length}',
+          name: (raw['name'] as String?) ?? '',
+          relationship: (raw['role'] as String?) ?? 'Emergency Contact',
+          phoneNumber: (raw['phone_number'] as String?) ?? '',
+        ),
+      );
+    }
+
+    // 3. Delivery Preparation Emergency Contacts
+    for (final c in delivery.contacts) {
+      addUnique(c);
+    }
+
+    Future<void> dialNumber(String number) async {
+      await openPhoneDialer(context, number, isTamil: isTamil);
     }
 
     await showModalBottomSheet<void>(
@@ -2065,9 +2101,12 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                 title: Text(isTamil ? 'ஆம்புலன்ஸ்' : 'Ambulance (India)'),
                 subtitle: const Text('108 / 112'),
                 trailing: IconButton(
-                  tooltip: isTamil ? 'எண்ணை நகலெடு' : 'Copy number',
-                  icon: Icon(Icons.copy_rounded, color: palette.accentColor),
-                  onPressed: () => copyNumber('108'),
+                  tooltip: isTamil ? 'அழைக்கவும்' : 'Call 108',
+                  icon: const Icon(
+                    Icons.phone_rounded,
+                    color: Color(0xFF1C8F5B),
+                  ),
+                  onPressed: () => dialNumber('108'),
                 ),
               ),
               if (contacts.isNotEmpty) ...[
@@ -2095,12 +2134,12 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                         title: Text(c.name),
                         subtitle: Text('${c.relationship} · ${c.phoneNumber}'),
                         trailing: IconButton(
-                          tooltip: isTamil ? 'எண்ணை நகலெடு' : 'Copy number',
-                          icon: Icon(
-                            Icons.copy_rounded,
-                            color: palette.accentColor,
+                          tooltip: isTamil ? 'அழைக்கவும்' : 'Call',
+                          icon: const Icon(
+                            Icons.phone_rounded,
+                            color: Color(0xFF1C8F5B),
                           ),
-                          onPressed: () => copyNumber(c.phoneNumber),
+                          onPressed: () => dialNumber(c.phoneNumber),
                         ),
                       ),
                     ),

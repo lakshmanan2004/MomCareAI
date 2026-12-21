@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.security import require_role
+from app.repositories.user_repository import UserRepository
 from app.schemas.family import FamilyCreate
 from app.services.auth_service import AuthService
 from app.services.family_service import FamilyService
@@ -48,6 +49,20 @@ async def get_family(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not a member of this family.",
         )
+
+    if is_active_mom and family.get("dad_uid"):
+        dad_profile = UserRepository.get_user(family["dad_uid"])
+        if isinstance(dad_profile, dict):
+            return {
+                **family,
+                "partner_summary": {
+                    "display_name": dad_profile.get("display_name") or "",
+                    "email": dad_profile.get("email") or "",
+                    "phone_number": dad_profile.get("phone_number")
+                    or dad_profile.get("contact_phone")
+                    or "",
+                },
+            }
 
     return family
 

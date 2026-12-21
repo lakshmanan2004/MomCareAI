@@ -293,6 +293,9 @@ class FamilyModel {
     required this.status,
     required this.createdAt,
     this.ownerUid,
+    this.partnerName,
+    this.partnerEmail,
+    this.partnerPhone,
   });
 
   final String familyId;
@@ -301,8 +304,17 @@ class FamilyModel {
   final String status;
   final DateTime createdAt;
   final String? ownerUid;
+  final String? partnerName;
+  final String? partnerEmail;
+  final String? partnerPhone;
 
   factory FamilyModel.fromJson(Map<String, dynamic> json) {
+    final partner = json['partner_summary'] is Map<String, dynamic>
+        ? json['partner_summary'] as Map<String, dynamic>
+        : null;
+    final rawName = (partner?['display_name'] as String?)?.trim();
+    final rawEmail = (partner?['email'] as String?)?.trim();
+    final rawPhone = (partner?['phone_number'] as String?)?.trim();
     return FamilyModel(
       familyId: json['family_id'] as String? ?? '',
       momUid: json['mom_uid'] as String? ?? '',
@@ -310,6 +322,9 @@ class FamilyModel {
       status: json['status'] as String? ?? 'pending',
       createdAt: _tryParseDate(json['created_at']) ?? DateTime.now().toUtc(),
       ownerUid: json['owner_uid'] as String?,
+      partnerName: (rawName?.isNotEmpty ?? false) ? rawName : null,
+      partnerEmail: (rawEmail?.isNotEmpty ?? false) ? rawEmail : null,
+      partnerPhone: (rawPhone?.isNotEmpty ?? false) ? rawPhone : null,
     );
   }
 }

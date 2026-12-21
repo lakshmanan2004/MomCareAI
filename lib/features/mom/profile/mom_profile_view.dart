@@ -7,6 +7,7 @@ import '../../../app/localization/app_localizations.dart';
 import '../../../app/localization/language_selection_screen.dart';
 import '../../../app/theme/theme_controller.dart';
 import '../../../core/network/authenticated_api_client.dart';
+import '../../../core/utils/phone_dialer.dart';
 import '../../../core/widgets/ios_cupertino_date_picker.dart';
 import '../../../core/widgets/ios_segmented_control.dart';
 import '../../authentication/auth_controller.dart';
@@ -1281,6 +1282,17 @@ class _MomProfileViewState extends State<MomProfileView> {
     final badgeFg =
         isDark ? const Color(0xFF6EE7B7) : const Color(0xFF1C8F5B);
 
+    final liveFamily = isAuthenticated ? FamilyContextStore.shared.family : null;
+    final partnerDisplayName = (liveFamily?.partnerName?.isNotEmpty ?? false)
+        ? liveFamily!.partnerName!
+        : ((sharing.partnerName?.isNotEmpty ?? false)
+              ? sharing.partnerName!
+              : (l10n.isTamil ? 'துணை' : 'Partner'));
+    final partnerDisplayPhone = (liveFamily?.partnerPhone?.isNotEmpty ?? false)
+        ? liveFamily!.partnerPhone!
+        : (sharing.partnerPhone ?? '');
+    final partnerDisplayEmail = liveFamily?.partnerEmail ?? '';
+
     return MomGlassCard(
       palette: palette,
       borderRadius: 24,
@@ -1299,9 +1311,7 @@ class _MomProfileViewState extends State<MomProfileView> {
                 ),
                 child: Center(
                   child: Text(
-                    (sharing.partnerName?.isNotEmpty ?? false)
-                        ? sharing.partnerName![0].toUpperCase()
-                        : 'P',
+                    partnerDisplayName[0].toUpperCase(),
                     style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
@@ -1316,7 +1326,7 @@ class _MomProfileViewState extends State<MomProfileView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      sharing.partnerName ?? 'Partner',
+                      partnerDisplayName,
                       style: TextStyle(
                         fontSize: 15.5,
                         fontWeight: FontWeight.w700,
@@ -1325,17 +1335,31 @@ class _MomProfileViewState extends State<MomProfileView> {
                     ),
                     Text(
                       isLinked
-                          ? (sharing.partnerPhone?.isNotEmpty == true
-                                ? 'Connected · ${sharing.partnerPhone}'
+                          ? (partnerDisplayPhone.isNotEmpty
+                                ? 'Connected · $partnerDisplayPhone'
                                 : (l10n.isTamil
                                       ? 'இணைக்கப்பட்டது'
                                       : 'Connected'))
-                          : (l10n.isTamil ? 'இன்னும் இணைக்கப்படவில்லை' : 'Not linked yet'),
+                          : (l10n.isTamil
+                                ? 'இன்னும் இணைக்கப்படவில்லை'
+                                : 'Not linked yet'),
                       style: TextStyle(
                         fontSize: 12.5,
                         color: palette.subtitleColor,
                       ),
                     ),
+                    if (isLinked && partnerDisplayEmail.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        partnerDisplayEmail,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: palette.subtitleColor,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1667,10 +1691,10 @@ class _MomProfileViewState extends State<MomProfileView> {
                             shape: const CircleBorder(),
                             child: InkWell(
                               customBorder: const CircleBorder(),
-                              onTap: () => _showInfoDialog(
-                                palette,
-                                contact.name,
-                                'Phone: ${contact.phoneNumber}',
+                              onTap: () => openPhoneDialer(
+                                context,
+                                contact.phoneNumber,
+                                isTamil: AppLocalizations.of(context).isTamil,
                               ),
                               child: SizedBox(
                                 width: 34,

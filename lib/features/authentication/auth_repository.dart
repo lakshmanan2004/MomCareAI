@@ -285,6 +285,7 @@ class AuthRepository {
   Future<AuthUser> completeProfileSetup({
     required String displayName,
     required AuthPortalRole role,
+    String? phoneNumber,
   }) async {
     var session = await _requireActiveSession();
     if (session.isExpired && session.refreshToken.isNotEmpty) {
@@ -305,6 +306,7 @@ class AuthRepository {
           idToken: session.idToken,
           displayName: displayName,
           role: role,
+          phoneNumber: phoneNumber,
         );
 
     final completedAt = DateTime.now().toUtc();

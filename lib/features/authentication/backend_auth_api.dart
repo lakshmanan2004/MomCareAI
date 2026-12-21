@@ -30,6 +30,7 @@ abstract class BackendAuthApi {
     required String idToken,
     required String displayName,
     required AuthPortalRole role,
+    String? phoneNumber,
   });
 
   Future<VerificationStatusResult> getVerificationStatus({
@@ -84,6 +85,7 @@ class LocalBackendAuthApi implements BackendAuthApi {
     required String idToken,
     required String displayName,
     required AuthPortalRole role,
+    String? phoneNumber,
   }) async {
     _profile = BackendProfileRecord(
       uid: 'local_user',
@@ -216,8 +218,10 @@ class FastApiBackendAuthApi implements BackendAuthApi {
     required String idToken,
     required String displayName,
     required AuthPortalRole role,
+    String? phoneNumber,
   }) async {
     try {
+      final trimmedPhone = phoneNumber?.trim();
       final response = await _httpClient.requestJson(
         method: 'POST',
         uri: _uri('/users/profile'),
@@ -225,6 +229,8 @@ class FastApiBackendAuthApi implements BackendAuthApi {
         body: {
           'display_name': displayName.trim(),
           'role': role.apiValue,
+          if (trimmedPhone != null && trimmedPhone.isNotEmpty)
+            'phone_number': trimmedPhone,
         },
       );
       return BackendProfileRecord(

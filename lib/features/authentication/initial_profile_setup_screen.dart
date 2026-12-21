@@ -209,6 +209,9 @@ class _InitialProfileSetupScreenState extends State<InitialProfileSetupScreen> {
       final destination = await _controller.completeProfileSetup(
         displayName: _nameController.text.trim(),
         role: widget.role,
+        phoneNumber: _phoneController.text.trim().isEmpty
+            ? null
+            : _phoneController.text.trim(),
       );
       if (!mounted) return;
       await navigateToAuthDestination(

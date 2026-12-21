@@ -63,6 +63,23 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "momcareai/dialer").setMethodCallHandler { call, result ->
+            val raw = call.argument<String>("number")?.trim() ?: ""
+            val cleaned = raw.replace(Regex("[^0-9+*#]"), "")
+            if (call.method != "dial" || cleaned.isEmpty()) {
+                result.success(false)
+            } else {
+                try {
+                    val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$cleaned")).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                    result.success(true)
+                } catch (_: Exception) {
+                    result.success(false)
+                }
+            }
+        }
         MethodChannel(messenger, "momcareai/pdf", io.flutter.plugin.common.StandardMethodCodec.INSTANCE,
             messenger.makeBackgroundTaskQueue()).setMethodCallHandler { call, result ->
             val bytes = call.argument<ByteArray>("bytes")

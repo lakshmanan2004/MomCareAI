@@ -193,6 +193,7 @@ class MockBackendAuthApi implements BackendAuthApi {
     required String idToken,
     required String displayName,
     required AuthPortalRole role,
+    String? phoneNumber,
   }) async {
     profile = BackendProfileRecord(
       uid: 'uid_123',
