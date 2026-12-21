@@ -68,6 +68,7 @@ class HealthRecordRepository:
             "doctor_or_hospital": data.get("doctor_or_hospital", ""),
             "description": data.get("description", ""),
             "attachment": data.get("attachment"),
+            "ai_analysis": data.get("ai_analysis"),
             "is_deleted": bool(data.get("is_deleted", False)),
             "deleted_at": data.get("deleted_at"),
             "created_at": data["created_at"],
@@ -102,6 +103,7 @@ class HealthRecordRepository:
             "doctor_or_hospital": payload.get("doctor_or_hospital", ""),
             "description": payload.get("description", ""),
             "attachment": attachment,
+            "ai_analysis": None,
             "is_deleted": False,
             "deleted_at": None,
             "created_at": now,
@@ -243,12 +245,42 @@ class HealthRecordRepository:
             updates["description"] = update_data["description"]
         if clear_attachment:
             updates["attachment"] = None
+            updates["ai_analysis"] = None
         elif "attachment" in update_data and update_data["attachment"] is not None:
             attachment = update_data["attachment"]
             if hasattr(attachment, "model_dump"):
                 attachment = attachment.model_dump()
             updates["attachment"] = attachment
+            updates["ai_analysis"] = None
 
+        doc_ref.update(updates)
+        merged = {**existing, **updates}
+        return HealthRecordRepository._to_response(record_id, merged)
+
+    @staticmethod
+    def save_ai_analysis(
+        record_id: str,
+        owner_uid: str,
+        analysis: dict,
+    ) -> dict | None:
+        uid = HealthRecordRepository._validate_owner_uid(owner_uid)
+        db = get_firestore_client()
+        doc_ref = db.collection(HealthRecordRepository.COLLECTION).document(record_id)
+        snapshot = doc_ref.get()
+        if not snapshot.exists:
+            return None
+
+        existing = snapshot.to_dict()
+        if existing.get("owner_uid") != uid:
+            raise PermissionError("You do not have access to this health record.")
+        if existing.get("is_deleted", False):
+            return None
+
+        now = datetime.now(timezone.utc)
+        updates = {
+            "ai_analysis": analysis,
+            "updated_at": now,
+        }
         doc_ref.update(updates)
         merged = {**existing, **updates}
         return HealthRecordRepository._to_response(record_id, merged)

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
 import '../../../core/network/ai_chat_api_client.dart';
+import '../../../core/widgets/mom_ai_response_view.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
 import 'health_tracking_store.dart';
@@ -529,22 +530,15 @@ class _AiVitalsTrendCardState extends State<_AiVitalsTrendCard> {
             ),
           ],
           if (_summary != null && _summary!.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              _summary!,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.45,
-                color: palette.titleColor,
-              ),
+            const SizedBox(height: 12),
+            MomAiResponseView(
+              content: _summary!,
+              disclaimer: _disclaimer,
+              textColor: palette.titleColor,
+              subtitleColor: palette.subtitleColor,
+              accentColor: palette.accentColor,
+              baseFontSize: 13.5,
             ),
-            if (_disclaimer != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _disclaimer!,
-                style: TextStyle(fontSize: 11.5, color: palette.subtitleColor),
-              ),
-            ],
           ],
         ],
       ),

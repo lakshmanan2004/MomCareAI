@@ -289,8 +289,8 @@ class AppLocalizations {
   String get relationshipRequired =>
       isTamil ? 'உறவு முறையைத் தேர்ந்தெடுக்கவும்.' : 'Please select a relationship.';
   String get invitationSentSuccess => isTamil
-      ? 'அழைப்பு உருவாக்கப்பட்டது (உள்ளூர் மாதிரி காட்சி மட்டுமே).'
-      : 'Invitation prepared (local preview only — no email sent).';
+      ? 'அழைப்பு சேமிக்கப்பட்டது! அப்பா தனது சரிபார்த்த மின்னஞ்சலில் உள்நுழைந்து இதை ஏற்கலாம் (7 நாட்கள் செல்லும்).'
+      : 'Invitation saved! Ask Dad to sign in with this verified email to accept (valid for 7 days).';
   String get returnToFamilyOverview =>
       isTamil ? 'குடும்பப் பக்கத்திற்குத் திரும்பு' : 'Return to Family Overview';
   String get invitationPendingLabel =>

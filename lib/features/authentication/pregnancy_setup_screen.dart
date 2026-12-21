@@ -6,6 +6,7 @@ import 'auth_models.dart';
 import 'auth_strings.dart';
 import 'auth_navigation.dart';
 import '../../core/data/pregnancy_calculations.dart';
+import '../../core/widgets/ios_cupertino_date_picker.dart';
 import 'pregnancy_setup_step2_screen.dart';
 import 'pregnancy_setup_step4_screen.dart';
 
@@ -120,11 +121,16 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
               ? today
               : today.add(const Duration(days: 180)));
 
-    final picked = await showDatePicker(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final picked = await showIosCupertinoDatePicker(
       context: context,
       initialDate: initialDate,
-      firstDate: firstDate,
-      lastDate: lastDate,
+      minimumDate: firstDate,
+      maximumDate: lastDate,
+      surfaceColor: isDark ? const Color(0xFF1F1620) : Colors.white,
+      accentColor: const Color(0xFFE2477D),
+      textSecondaryColor: isDark ? const Color(0xFFD5A9BC) : const Color(0xFF8C5E73),
+      borderColor: const Color(0xFFE2477D).withValues(alpha: 0.16),
     );
 
     if (picked == null || !mounted) return;
@@ -197,12 +203,16 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
     final lmp = _selectedDate;
     if (_selectedDateOption != PregnancyDateOption.lmp || lmp == null) return;
     final calculated = PregnancyCalculations.shift(lmp, 280);
-    final picked = await showDatePicker(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final picked = await showIosCupertinoDatePicker(
       context: context,
       initialDate: _dueDateOverride ?? calculated,
-      firstDate: lmp.add(const Duration(days: 1)),
-      lastDate: lmp.add(const Duration(days: 365)),
-      helpText: strings.isTamil ? 'EDD-ஐத் திருத்தவும்' : 'Edit estimated due date',
+      minimumDate: lmp.add(const Duration(days: 1)),
+      maximumDate: lmp.add(const Duration(days: 365)),
+      surfaceColor: isDark ? const Color(0xFF1F1620) : Colors.white,
+      accentColor: const Color(0xFFE2477D),
+      textSecondaryColor: isDark ? const Color(0xFFD5A9BC) : const Color(0xFF8C5E73),
+      borderColor: const Color(0xFFE2477D).withValues(alpha: 0.16),
     );
     if (picked == null || !mounted) return;
     final normalized = DateTime(picked.year, picked.month, picked.day);

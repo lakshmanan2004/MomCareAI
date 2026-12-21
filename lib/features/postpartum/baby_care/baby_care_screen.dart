@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../core/widgets/ios_cupertino_date_picker.dart';
 import '../../mom/health/health_entry_screen.dart';
 import '../../mom/health/health_records_screen.dart';
 import '../../mom/home/mom_dashboard_palette.dart';
@@ -61,11 +62,11 @@ class _BabyCareScreenState extends State<BabyCareScreen> {
                 OutlinedButton.icon(
                   onPressed: () async {
                     final now = DateTime.now();
-                    final picked = await showDatePicker(
+                    final picked = await showIosCupertinoDatePicker(
                       context: ctx,
                       initialDate: birthDate ?? now,
-                      firstDate: now.subtract(const Duration(days: 730)),
-                      lastDate: now,
+                      minimumDate: now.subtract(const Duration(days: 730)),
+                      maximumDate: now,
                     );
                     if (picked != null) {
                       setDialogState(() => birthDate = picked);
@@ -166,11 +167,11 @@ class _BabyCareScreenState extends State<BabyCareScreen> {
                       Expanded(
                         child: OutlinedButton(
                           onPressed: () async {
-                            final picked = await showDatePicker(
+                            final picked = await showIosCupertinoDatePicker(
                               context: ctx,
                               initialDate: recordedAt,
-                              firstDate: DateTime(2020),
-                              lastDate: DateTime.now(),
+                              minimumDate: DateTime(2020),
+                              maximumDate: DateTime.now(),
                             );
                             if (picked != null) {
                               setDialogState(() {
@@ -191,7 +192,7 @@ class _BabyCareScreenState extends State<BabyCareScreen> {
                       Expanded(
                         child: OutlinedButton(
                           onPressed: () async {
-                            final picked = await showTimePicker(
+                            final picked = await showIosCupertinoTimePicker(
                               context: ctx,
                               initialTime: TimeOfDay.fromDateTime(recordedAt),
                             );

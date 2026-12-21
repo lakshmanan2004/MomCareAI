@@ -1,7 +1,9 @@
-﻿import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
 import '../../../core/network/ai_chat_api_client.dart';
+import '../../../core/widgets/ios_cupertino_date_picker.dart';
+import '../../../core/widgets/mom_ai_response_view.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
 import '../home/widgets/mom_filter_dropdown.dart';
@@ -13,10 +15,67 @@ import 'mom_health_data.dart';
 
 String mealSlotLabel(MealSlot slot, bool isTamil) {
   return switch (slot) {
-    MealSlot.breakfast => isTamil ? 'à®•à®¾à®²à¯ˆ à®‰à®£à®µà¯' : 'Breakfast',
-    MealSlot.lunch => isTamil ? 'à®®à®¤à®¿à®¯ à®‰à®£à®µà¯' : 'Lunch',
-    MealSlot.eveningSnacks => isTamil ? 'à®®à®¾à®²à¯ˆ à®šà®¿à®±à¯à®±à¯à®£à¯à®Ÿà®¿' : 'Evening Snacks',
-    MealSlot.dinner => isTamil ? 'à®‡à®°à®µà¯ à®‰à®£à®µà¯' : 'Dinner',
+    MealSlot.breakfast => isTamil ? 'காலை உணவு' : 'Breakfast',
+    MealSlot.lunch => isTamil ? 'மதிய உணவு' : 'Lunch',
+    MealSlot.eveningSnacks => isTamil ? 'மாலை சிற்றுண்டி' : 'Evening Snacks',
+    MealSlot.dinner => isTamil ? 'இரவு உணவு' : 'Dinner',
+  };
+}
+
+List<String> _quickMealIdeas(MealSlot slot, bool isTamil) {
+  return switch (slot) {
+    MealSlot.breakfast => isTamil
+        ? const [
+            'இட்லி & சாம்பார்',
+            'ராகி கூழ் / கஞ்சி',
+            'ஓட்ஸ் & வாழைப்பழம்',
+            'வேகவைத்த முட்டை & டோஸ்ட்',
+          ]
+        : const [
+            'Idli & sambar',
+            'Ragi porridge',
+            'Oats & banana',
+            'Boiled egg & toast',
+          ],
+    MealSlot.lunch => isTamil
+        ? const [
+            'சாதம், பருப்பு & கீரை',
+            'சப்பாத்தி & பனீர் கறி',
+            'தயிர் சாதம் & மாதுளை',
+            'கிச்சடி & காய்கறி கூட்டு',
+          ]
+        : const [
+            'Rice, dal & greens',
+            'Chapati & paneer curry',
+            'Curd rice & pomegranate',
+            'Khichdi & veggie side',
+          ],
+    MealSlot.eveningSnacks => isTamil
+        ? const [
+            'முளைகட்டிய பயறு கிண்ணம்',
+            'பழங்கள் & பாதாம்',
+            'சுண்டல்',
+            'வறுத்த மக்கானா',
+          ]
+        : const [
+            'Sprouts bowl',
+            'Fruit & almonds',
+            'Chana sundal',
+            'Roasted makhana',
+          ],
+    MealSlot.dinner => isTamil
+        ? const [
+            'கோதுமை தோசை & சட்னி',
+            'பருப்பு சூப் & சப்பாத்தி',
+            'வெஜிடபிள் உப்புமா',
+            'மென்மையான கிச்சடி & தயிர்',
+          ]
+        : const [
+            'Wheat dosa & chutney',
+            'Lentil soup & chapati',
+            'Vegetable upma',
+            'Soft khichdi & curd',
+          ],
   };
 }
 
@@ -97,6 +156,28 @@ class NutritionDietSection extends StatefulWidget {
 class _NutritionDietSectionState extends State<NutritionDietSection> {
   final LocalHealthTrackingStore _store = LocalHealthTrackingStore.instance;
 
+  void _quickAddMeal(MealSlot slot, String title, bool isTamil) {
+    final entry = MealEntry(
+      id: 'meal_${DateTime.now().microsecondsSinceEpoch}',
+      slot: slot,
+      title: title,
+      mealTime: DateTime.now(),
+      notes: isTamil ? 'பொதுவான உணவு யோசனை' : 'Quick meal idea',
+    );
+    _store.addMealEntry(entry);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isTamil ? '$title சேர்க்கப்பட்டது' : 'Added $title',
+        ),
+        action: SnackBarAction(
+          label: isTamil ? 'நீக்கு' : 'Undo',
+          onPressed: () => _store.deleteMealEntry(entry.id),
+        ),
+      ),
+    );
+  }
+
   Future<void> _openMealDialog({
     MealSlot initialSlot = MealSlot.breakfast,
     MealEntry? existing,
@@ -170,11 +251,11 @@ class _NutritionDietSectionState extends State<NutritionDietSection> {
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: () async {
-                            final picked = await showDatePicker(
+                            final picked = await showIosCupertinoDatePicker(
                               context: ctx,
                               initialDate: mealTime,
-                              firstDate: DateTime(2020),
-                              lastDate:
+                              minimumDate: DateTime(2020),
+                              maximumDate:
                                   DateTime.now().add(const Duration(days: 7)),
                             );
                             if (picked != null) {
@@ -197,7 +278,7 @@ class _NutritionDietSectionState extends State<NutritionDietSection> {
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: () async {
-                            final picked = await showTimePicker(
+                            final picked = await showIosCupertinoTimePicker(
                               context: ctx,
                               initialTime: TimeOfDay.fromDateTime(mealTime),
                             );
@@ -659,17 +740,18 @@ class _NutritionDietSectionState extends State<NutritionDietSection> {
                                 ),
                               ],
                             ),
-                            if (slotMeals.isEmpty)
+                            if (slotMeals.isEmpty) ...[
                               Text(
                                 l10n.isTamil
-                                    ? 'à®‡à®©à¯à®©à¯à®®à¯ à®‰à®£à®µà¯ à®ªà®¤à®¿à®µà¯ à®šà¯†à®¯à¯à®¯à®ªà¯à®ªà®Ÿà®µà®¿à®²à¯à®²à¯ˆ.'
+                                    ? 'இன்னும் உணவு பதிவு செய்யப்படவில்லை.'
                                     : 'No meals logged yet.',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: palette.subtitleColor,
                                 ),
-                              )
-                            else
+                              ),
+                              const SizedBox(height: 8),
+                            ] else
                               ...slotMeals.map(
                                 (meal) => ListTile(
                                   dense: true,
@@ -695,8 +777,8 @@ class _NutritionDietSectionState extends State<NutritionDietSection> {
                                   ),
                                   subtitle: Text(
                                     meal.notes.isEmpty
-                                        ? '${formatRecordDate(meal.mealTime)} Â· ${formatEntryTime(meal.mealTime)}'
-                                        : '${formatEntryTime(meal.mealTime)} Â· ${meal.notes}',
+                                        ? '${formatRecordDate(meal.mealTime)} · ${formatEntryTime(meal.mealTime)}'
+                                        : '${formatEntryTime(meal.mealTime)} · ${meal.notes}',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: palette.subtitleColor,
@@ -727,6 +809,55 @@ class _NutritionDietSectionState extends State<NutritionDietSection> {
                                   ),
                                 ),
                               ),
+                            const SizedBox(height: 8),
+                            Text(
+                              l10n.isTamil
+                                  ? 'விரைவு யோசனைகள் (தட்டிச் சேர்க்கவும்):'
+                                  : 'Quick ideas (tap to add):',
+                              style: TextStyle(
+                                fontSize: 11.2,
+                                fontWeight: FontWeight.w600,
+                                color: palette.subtitleColor,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: _quickMealIdeas(slot, l10n.isTamil)
+                                  .map(
+                                    (idea) => ActionChip(
+                                      avatar: Icon(
+                                        Icons.add_rounded,
+                                        size: 14,
+                                        color: palette.accentColor,
+                                      ),
+                                      label: Text(
+                                        idea,
+                                        style: TextStyle(
+                                          fontSize: 11.6,
+                                          fontWeight: FontWeight.w600,
+                                          color: palette.titleColor,
+                                        ),
+                                      ),
+                                      backgroundColor: palette.accentColor
+                                          .withValues(alpha: 0.08),
+                                      side: BorderSide(
+                                        color: palette.accentColor
+                                            .withValues(alpha: 0.22),
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      materialTapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      onPressed: () => _quickAddMeal(
+                                        slot,
+                                        idea,
+                                        l10n.isTamil,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
                           ],
                         ),
                       ),
@@ -861,7 +992,7 @@ class _AiDietReviewCardState extends State<_AiDietReviewCard> {
     if (meals.isEmpty && waters.isEmpty) {
       setState(() {
         _error = isTamil
-            ? 'AI à®®à®¤à®¿à®ªà¯à®ªà¯€à®Ÿà¯à®Ÿà¯ˆà®ªà¯ à®ªà¯†à®± à®®à¯à®¤à®²à®¿à®²à¯ à®‰à®£à®µà¯ à®…à®²à¯à®²à®¤à¯ à®¤à®£à¯à®£à¯€à®°à¯ à®µà®¿à®µà®°à®™à¯à®•à®³à¯ˆà®ªà¯ à®ªà®¤à®¿à®µà¯ à®šà¯†à®¯à¯à®¯à®µà¯à®®à¯.'
+            ? 'AI மதிப்பீட்டைப் பெற முதலில் உணவு அல்லது தண்ணீர் விவரங்களைப் பதிவு செய்யவும்.'
             : 'Log at least one meal or water entry first to generate an AI review.';
         _review = null;
       });
@@ -917,7 +1048,7 @@ class _AiDietReviewCardState extends State<_AiDietReviewCard> {
       if (!mounted) return;
       setState(() {
         _error = isTamil
-            ? 'AI à®®à®¤à®¿à®ªà¯à®ªà¯€à®Ÿà¯à®Ÿà¯ˆ à®‰à®°à¯à®µà®¾à®•à¯à®• à®®à¯à®Ÿà®¿à®¯à®µà®¿à®²à¯à®²à¯ˆ. à®®à¯€à®£à¯à®Ÿà¯à®®à¯ à®®à¯à®¯à®±à¯à®šà®¿à®•à¯à®•à®µà¯à®®à¯.'
+            ? 'AI மதிப்பீட்டை உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.'
             : 'Unable to generate AI diet review right now. Please try again.';
       });
     } finally {
@@ -944,7 +1075,7 @@ class _AiDietReviewCardState extends State<_AiDietReviewCard> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  isTamil ? 'AI à®‰à®£à®µà¯ à®®à®¤à®¿à®ªà¯à®ªà®¾à®¯à¯à®µà¯' : 'AI Diet Review',
+                  isTamil ? 'AI உணவு மதிப்பாய்வு' : 'AI Diet Review',
                   style: TextStyle(
                     fontSize: 16.5,
                     fontWeight: FontWeight.w700,
@@ -957,7 +1088,7 @@ class _AiDietReviewCardState extends State<_AiDietReviewCard> {
           const SizedBox(height: 6),
           Text(
             isTamil
-                ? 'à®‰à®™à¯à®•à®³à¯ à®µà®¾à®°à®¾à®¨à¯à®¤à®¿à®°/à®®à®¾à®¤à®¾à®¨à¯à®¤à®¿à®° à®‰à®£à®µà¯ à®®à®±à¯à®±à¯à®®à¯ à®¤à®£à¯à®£à¯€à®°à¯ à®ªà®¤à®¿à®µà¯à®•à®³à¯ˆà®ªà¯ à®ªà¯Šà®°à¯à®¤à¯à®¤à¯ AI à®šà¯à®°à¯à®•à¯à®•à®®à¯.'
+                ? 'உங்கள் வாராந்திர/மாதாந்திர உணவு மற்றும் தண்ணீர் பதிவுகளைப் பொருத்து AI சுருக்கம்.'
                 : 'Get an AI summary of your diet & hydration habits from your logged entries.',
             style: TextStyle(fontSize: 12.5, color: palette.subtitleColor),
           ),
@@ -967,16 +1098,16 @@ class _AiDietReviewCardState extends State<_AiDietReviewCard> {
               Expanded(
                 child: MomFilterDropdown<String>(
                   palette: palette,
-                  label: isTamil ? 'à®•à®¾à®²à®®à¯' : 'Period',
+                  label: isTamil ? 'காலம்' : 'Period',
                   value: _period,
                   options: [
                     MomFilterOption(
                       value: 'weekly',
-                      label: isTamil ? 'à®•à®Ÿà®¨à¯à®¤ 7 à®¨à®¾à®Ÿà¯à®•à®³à¯' : 'Last 7 days',
+                      label: isTamil ? 'கடந்த 7 நாட்கள்' : 'Last 7 days',
                     ),
                     MomFilterOption(
                       value: 'monthly',
-                      label: isTamil ? 'à®•à®Ÿà®¨à¯à®¤ 30 à®¨à®¾à®Ÿà¯à®•à®³à¯' : 'Last 30 days',
+                      label: isTamil ? 'கடந்த 30 நாட்கள்' : 'Last 30 days',
                     ),
                   ],
                   onChanged: (next) => setState(() {
@@ -999,7 +1130,7 @@ class _AiDietReviewCardState extends State<_AiDietReviewCard> {
                         ),
                       )
                     : const Icon(Icons.auto_awesome_rounded, size: 17),
-                label: Text(isTamil ? 'à®‰à®°à¯à®µà®¾à®•à¯à®•à¯' : 'Review'),
+                label: Text(isTamil ? 'உருவாக்கு' : 'Review'),
                 style: FilledButton.styleFrom(
                   backgroundColor: palette.accentColor,
                   foregroundColor: Colors.white,
@@ -1032,28 +1163,13 @@ class _AiDietReviewCardState extends State<_AiDietReviewCard> {
                 color: palette.accentColor.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _review!,
-                    style: TextStyle(
-                      fontSize: 13,
-                      height: 1.45,
-                      color: palette.titleColor,
-                    ),
-                  ),
-                  if (_disclaimer != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      _disclaimer!,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: palette.subtitleColor,
-                      ),
-                    ),
-                  ],
-                ],
+              child: MomAiResponseView(
+                content: _review!,
+                disclaimer: _disclaimer,
+                textColor: palette.titleColor,
+                subtitleColor: palette.subtitleColor,
+                accentColor: palette.accentColor,
+                baseFontSize: 13.5,
               ),
             ),
           ],

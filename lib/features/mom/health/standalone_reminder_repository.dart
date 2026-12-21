@@ -109,12 +109,21 @@ class StandaloneReminderRepository {
           key: reminder.id,
         );
       } else {
+        final local = reminder.remindAt.toLocal();
+        final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+        final minute = local.minute.toString().padLeft(2, '0');
+        final period = local.hour >= 12 ? 'PM' : 'AM';
+        final timeStr = '$hour:$minute $period';
+        final note = reminder.note.trim();
         await NotificationScheduler.instance.schedule(
           scope: uid,
           key: reminder.id,
-          title: 'MomCare reminder',
-          body: 'You have a personal reminder.',
+          title: '⏰ ${reminder.title.trim()}',
+          body: note.isNotEmpty
+              ? '$note · Tap to open & mark as done'
+              : 'Time for your $timeStr reminder · Tap to mark as done',
           at: reminder.remindAt,
+          payloadPrefix: 'reminder',
         );
       }
     } catch (_) {}

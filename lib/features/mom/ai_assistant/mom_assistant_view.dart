@@ -471,7 +471,7 @@ class _MomAssistantViewState extends State<MomAssistantView>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = MomDashboardPalette.fromBrightness(isDark);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final navClearance = bottomInset > 0 ? 12.0 : 94.0;
+    final navClearance = bottomInset > 0 ? 12.0 : 114.0;
 
     return LayoutBuilder(
       builder: (context, constraints) {

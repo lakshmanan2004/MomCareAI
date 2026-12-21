@@ -12,6 +12,7 @@ import '../../../app/theme/theme_controller.dart';
 import '../../../core/data/family_context_store.dart';
 import '../../../core/data/pregnancy_calculations.dart';
 import '../../../core/network/ai_chat_api_client.dart';
+import '../../../core/widgets/mom_ai_response_view.dart';
 import '../../authentication/auth_controller.dart';
 import '../../mom/home/widgets/liquid_glass_bottom_nav.dart';
 import '../ai_chat/dad_ai_assistant_view.dart';
@@ -1471,22 +1472,15 @@ class _DadPartnerBriefCardState extends State<_DadPartnerBriefCard> {
             ),
           ],
           if (_brief != null && _brief!.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              _brief!,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.45,
-                color: palette.titleColor,
-              ),
+            const SizedBox(height: 12),
+            MomAiResponseView(
+              content: _brief!,
+              disclaimer: _disclaimer,
+              textColor: palette.titleColor,
+              subtitleColor: palette.subtitleColor,
+              accentColor: palette.accentColor,
+              baseFontSize: 13.5,
             ),
-            if (_disclaimer != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _disclaimer!,
-                style: TextStyle(fontSize: 11.5, color: palette.subtitleColor),
-              ),
-            ],
           ],
         ],
       ),

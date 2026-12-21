@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, statu
 
 from app.core.security import require_role
 from app.schemas.health_records import (
+    HealthRecordAnalyzeRequest,
     HealthRecordCategory,
     HealthRecordCreate,
     HealthRecordListResponse,
@@ -150,4 +151,23 @@ async def delete_health_record_attachment(
         "success": True,
         "message": "Attachment deleted successfully.",
         "record": record,
+    }
+
+
+@router.post("/{record_id}/analyze")
+async def analyze_health_record(
+    record_id: str,
+    request: HealthRecordAnalyzeRequest | None = None,
+    current_user: dict = Depends(require_role("mom")),
+):
+    payload = request or HealthRecordAnalyzeRequest()
+    result = HealthRecordService.analyze_record(
+        record_id=record_id,
+        current_user=current_user,
+        language=payload.language,
+        force=payload.force,
+    )
+    return {
+        "success": True,
+        **result,
     }

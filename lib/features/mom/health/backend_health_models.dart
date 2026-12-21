@@ -60,6 +60,61 @@ RecordAttachment? recordAttachmentFromApi(dynamic raw) {
   );
 }
 
+HealthRecordAIAnalysis? healthRecordAIAnalysisFromApi(dynamic raw) {
+  if (raw is! Map<String, dynamic>) return null;
+  final summary = _string(raw['summary']).trim();
+  if (summary.isEmpty) return null;
+
+  final rawValues = raw['key_values'];
+  final keyValues = <HealthRecordExtractedValue>[];
+  if (rawValues is List) {
+    for (final item in rawValues) {
+      if (item is Map<String, dynamic>) {
+        final label = _string(item['label']).trim();
+        final value = _string(item['value']).trim();
+        if (label.isNotEmpty && value.isNotEmpty) {
+          keyValues.add(
+            HealthRecordExtractedValue(
+              label: label,
+              value: value,
+              unit: _string(item['unit']).trim(),
+              meaning: _string(item['meaning']).trim(),
+              status: _string(item['status']).trim().isEmpty
+                  ? 'info'
+                  : _string(item['status']).trim().toLowerCase(),
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  List<String> stringList(dynamic value) {
+    if (value is! List) return const [];
+    return value
+        .whereType<String>()
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+  }
+
+  final analyzedRaw = _string(raw['analyzed_at']).trim();
+  final analyzedAt = DateTime.tryParse(analyzedRaw)?.toLocal() ?? DateTime.now();
+
+  return HealthRecordAIAnalysis(
+    summary: summary,
+    keyValues: keyValues,
+    flagsToDiscuss: stringList(raw['flags_to_discuss']),
+    suggestedQuestions: stringList(raw['suggested_questions']),
+    disclaimer: _string(raw['disclaimer']).trim(),
+    language: _string(raw['language']).trim().isEmpty
+        ? 'en'
+        : _string(raw['language']).trim(),
+    analyzedAt: analyzedAt,
+    hasUrgentWarning: raw['has_urgent_warning'] == true,
+  );
+}
+
 class BackendHealthRecord {
   const BackendHealthRecord({
     required this.id,
@@ -69,6 +124,7 @@ class BackendHealthRecord {
     required this.doctorOrHospital,
     required this.description,
     this.attachment,
+    this.aiAnalysis,
   });
 
   final String id;
@@ -78,6 +134,7 @@ class BackendHealthRecord {
   final String doctorOrHospital;
   final String description;
   final RecordAttachment? attachment;
+  final HealthRecordAIAnalysis? aiAnalysis;
 
   factory BackendHealthRecord.fromJson(Map<String, dynamic> json) {
     return BackendHealthRecord(
@@ -88,6 +145,7 @@ class BackendHealthRecord {
       doctorOrHospital: _string(json['doctor_or_hospital']),
       description: _string(json['description']),
       attachment: recordAttachmentFromApi(json['attachment']),
+      aiAnalysis: healthRecordAIAnalysisFromApi(json['ai_analysis']),
     );
   }
 
@@ -99,6 +157,7 @@ class BackendHealthRecord {
         doctorOrHospital: doctorOrHospital,
         description: description,
         attachment: attachment,
+        aiAnalysis: aiAnalysis,
       );
 }
 

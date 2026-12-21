@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
 import '../../../core/network/ai_chat_api_client.dart';
+import '../../../core/widgets/ios_cupertino_date_picker.dart';
+import '../../../core/widgets/mom_ai_response_view.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
 import 'health_tracking_store.dart';
@@ -61,11 +63,17 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MomDashboardPalette.fromBrightness(isDark);
+    final picked = await showIosCupertinoDatePicker(
       context: context,
       initialDate: _selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now(),
+      minimumDate: DateTime(2020),
+      maximumDate: DateTime.now(),
+      surfaceColor: palette.scaffoldBackground,
+      accentColor: palette.accentColor,
+      textSecondaryColor: palette.subtitleColor,
+      borderColor: palette.trackColor,
     );
     if (picked != null && mounted) {
       setState(() => _selectedDate = picked);
@@ -176,6 +184,7 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                               Wrap(
                                 spacing: 8,
                                 runSpacing: 8,
+                                alignment: WrapAlignment.center,
                                 children: _moods.map((mood) {
                                   final selected = _selectedMoodId == mood.id;
                                   final label = l10n.isTamil
@@ -189,6 +198,15 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                                     ),
                                     selectedColor: palette.accentColor,
                                     backgroundColor: palette.badgeFill,
+                                    side: BorderSide(
+                                      color: selected
+                                          ? palette.accentColor
+                                          : palette.accentColor
+                                              .withValues(alpha: 0.18),
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
                                     labelStyle: TextStyle(
                                       fontWeight: FontWeight.w600,
                                       color: selected
@@ -208,24 +226,37 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                                     vertical: 12,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: palette.trackColor
-                                        .withValues(alpha: 0.35),
+                                    color: Theme.of(context).brightness ==
+                                            Brightness.dark
+                                        ? Colors.white.withValues(alpha: 0.06)
+                                        : Colors.white.withValues(alpha: 0.72),
                                     borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: palette.accentColor
+                                          .withValues(alpha: 0.22),
+                                    ),
                                   ),
                                   child: Row(
                                     children: [
                                       Icon(
                                         Icons.calendar_today_rounded,
-                                        size: 18,
+                                        size: 17,
                                         color: palette.accentColor,
                                       ),
                                       const SizedBox(width: 10),
-                                      Text(
-                                        _formatDate(_selectedDate),
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          color: palette.titleColor,
+                                      Expanded(
+                                        child: Text(
+                                          _formatDate(_selectedDate),
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            color: palette.titleColor,
+                                          ),
                                         ),
+                                      ),
+                                      Icon(
+                                        Icons.keyboard_arrow_down_rounded,
+                                        size: 20,
+                                        color: palette.accentColor,
                                       ),
                                     ],
                                   ),
@@ -242,8 +273,31 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                                   hintStyle: TextStyle(
                                     color: palette.subtitleColor,
                                   ),
+                                  filled: true,
+                                  fillColor: Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? Colors.white.withValues(alpha: 0.06)
+                                      : Colors.white.withValues(alpha: 0.72),
                                   border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(14),
+                                    borderRadius: BorderRadius.circular(16),
+                                    borderSide: BorderSide(
+                                      color: palette.accentColor
+                                          .withValues(alpha: 0.22),
+                                    ),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    borderSide: BorderSide(
+                                      color: palette.accentColor
+                                          .withValues(alpha: 0.22),
+                                    ),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    borderSide: BorderSide(
+                                      color: palette.accentColor,
+                                      width: 1.5,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -257,6 +311,11 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                                       : () => _saveMood(l10n.isTamil),
                                   style: FilledButton.styleFrom(
                                     backgroundColor: palette.accentColor,
+                                    foregroundColor: Colors.white,
+                                    disabledBackgroundColor: palette.accentColor
+                                        .withValues(alpha: 0.14),
+                                    disabledForegroundColor:
+                                        palette.subtitleColor,
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(14),
                                     ),
@@ -266,7 +325,6 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                                         ? 'Update Mood'
                                         : 'Save Mood',
                                     style: const TextStyle(
-                                      color: Colors.white,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -285,30 +343,86 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        MomGlassCard(
-                          palette: palette,
-                          padding: const EdgeInsets.all(16),
-                          child: weeklyEntries.isEmpty
-                              ? Text(
-                                  'No mood check-ins recorded this week yet.',
-                                  style: TextStyle(color: palette.subtitleColor),
-                                )
-                              : Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: weeklyEntries
-                                      .map(
-                                        (e) => Chip(
-                                          label: Text('${e.emoji} ${e.label}'),
-                                          backgroundColor: palette.badgeFill,
-                                          labelStyle: TextStyle(
-                                            color: palette.titleColor,
-                                            fontWeight: FontWeight.w600,
+                        SizedBox(
+                          width: double.infinity,
+                          child: MomGlassCard(
+                            palette: palette,
+                            padding: const EdgeInsets.all(16),
+                            child: weeklyEntries.isEmpty
+                                ? Text(
+                                    'No mood check-ins recorded this week yet.',
+                                    style:
+                                        TextStyle(color: palette.subtitleColor),
+                                  )
+                                : Builder(
+                                    builder: (context) {
+                                      final counts = <String, int>{};
+                                      final meta = <String, MoodJournalEntry>{};
+                                      for (final e in weeklyEntries) {
+                                        counts[e.moodId] =
+                                            (counts[e.moodId] ?? 0) + 1;
+                                        meta.putIfAbsent(e.moodId, () => e);
+                                      }
+                                      final sorted = counts.entries.toList()
+                                        ..sort(
+                                          (a, b) => b.value.compareTo(a.value),
+                                        );
+                                      final total = weeklyEntries.length;
+                                      return Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            l10n.isTamil
+                                                ? 'இந்த வாரம் $total பதிவுகள்'
+                                                : '$total check-in${total == 1 ? '' : 's'} this week',
+                                            style: TextStyle(
+                                              fontSize: 12.2,
+                                              fontWeight: FontWeight.w600,
+                                              color: palette.subtitleColor,
+                                            ),
                                           ),
-                                        ),
-                                      )
-                                      .toList(),
-                                ),
+                                          const SizedBox(height: 10),
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 8,
+                                            children: sorted.map((item) {
+                                              final e = meta[item.key]!;
+                                              return Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 12,
+                                                  vertical: 7,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: palette.badgeFill,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                    999,
+                                                  ),
+                                                  border: Border.all(
+                                                    color: palette.accentColor
+                                                        .withValues(
+                                                      alpha: 0.16,
+                                                    ),
+                                                  ),
+                                                ),
+                                                child: Text(
+                                                  '${e.emoji} ${e.label} · ${item.value}',
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    color: palette.titleColor,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              );
+                                            }).toList(),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                          ),
                         ),
                         const SizedBox(height: 14),
                         _AiWellnessCheckinCard(
@@ -343,6 +457,9 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                             ),
                             child: Column(
                               children: entries.map((entry) {
+                                final timeStr =
+                                    TimeOfDay.fromDateTime(entry.recordedAt)
+                                        .format(context);
                                 return Material(
                                   type: MaterialType.transparency,
                                   child: ListTile(
@@ -352,22 +469,36 @@ class _MoodTrackerScreenState extends State<MoodTrackerScreen> {
                                       style: const TextStyle(fontSize: 26),
                                     ),
                                     title: Text(
-                                      '${entry.label} · ${_formatDate(entry.recordedAt)}',
+                                      entry.label,
                                       style: TextStyle(
-                                        fontSize: 14,
+                                        fontSize: 14.5,
                                         fontWeight: FontWeight.w700,
                                         color: palette.titleColor,
                                       ),
                                     ),
-                                    subtitle: entry.notes.isNotEmpty
-                                        ? Text(
+                                    subtitle: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${_formatDate(entry.recordedAt)} · $timeStr',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: palette.subtitleColor,
+                                          ),
+                                        ),
+                                        if (entry.notes.isNotEmpty) ...[
+                                          const SizedBox(height: 2),
+                                          Text(
                                             entry.notes,
                                             style: TextStyle(
                                               fontSize: 12.5,
                                               color: palette.subtitleColor,
                                             ),
-                                          )
-                                        : null,
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                     trailing: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
@@ -527,22 +658,15 @@ class _AiWellnessCheckinCardState extends State<_AiWellnessCheckinCard> {
             ),
           ],
           if (_summary != null && _summary!.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              _summary!,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.45,
-                color: palette.titleColor,
-              ),
+            const SizedBox(height: 12),
+            MomAiResponseView(
+              content: _summary!,
+              disclaimer: _disclaimer,
+              textColor: palette.titleColor,
+              subtitleColor: palette.subtitleColor,
+              accentColor: palette.accentColor,
+              baseFontSize: 13.5,
             ),
-            if (_disclaimer != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _disclaimer!,
-                style: TextStyle(fontSize: 11.5, color: palette.subtitleColor),
-              ),
-            ],
           ],
         ],
       ),

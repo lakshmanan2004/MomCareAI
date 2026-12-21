@@ -1,13 +1,73 @@
+import 'dart:ui';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
 import '../../../core/data/family_context_store.dart';
 import '../../../core/network/authenticated_api_client.dart';
 import '../../authentication/auth_controller.dart';
+import '../../dad/home/dad_dashboard_palette.dart';
 import '../family/connected_family_view.dart';
 import '../health/appointments_screen.dart';
+import '../home/mom_dashboard_palette.dart';
 
 enum ActivityPage { tasks, inbox, settings }
+
+/// Unified lightweight theme tokens so Notifications, Tasks, and Settings
+/// automatically match the active Mom (pink) or Dad (blue) portal palette.
+class _PortalStyle {
+  const _PortalStyle({
+    required this.scaffoldBackground,
+    required this.backgroundGradient,
+    required this.cardFill,
+    required this.cardBorder,
+    required this.titleColor,
+    required this.subtitleColor,
+    required this.accentColor,
+    required this.badgeFill,
+  });
+
+  final Color scaffoldBackground;
+  final List<Color> backgroundGradient;
+  final Color cardFill;
+  final Color cardBorder;
+  final Color titleColor;
+  final Color subtitleColor;
+  final Color accentColor;
+  final Color badgeFill;
+
+  static _PortalStyle resolve(BuildContext context, bool isDad) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    if (isDad) {
+      final p = DadDashboardPalette.fromBrightness(isDark);
+      return _PortalStyle(
+        scaffoldBackground: p.scaffoldBackground,
+        backgroundGradient: p.backgroundGradient,
+        cardFill: isDark
+            ? Colors.white.withValues(alpha: 0.09)
+            : Colors.white.withValues(alpha: 0.86),
+        cardBorder: p.accentColor.withValues(alpha: isDark ? 0.24 : 0.16),
+        titleColor: p.titleColor,
+        subtitleColor: p.subtitleColor,
+        accentColor: p.accentColor,
+        badgeFill: p.badgeFill,
+      );
+    }
+    final p = MomDashboardPalette.fromBrightness(isDark);
+    return _PortalStyle(
+      scaffoldBackground: p.scaffoldBackground,
+      backgroundGradient: p.backgroundGradient,
+      cardFill: isDark
+          ? Colors.white.withValues(alpha: 0.08)
+          : Colors.white.withValues(alpha: 0.86),
+      cardBorder: p.accentColor.withValues(alpha: isDark ? 0.24 : 0.16),
+      titleColor: p.titleColor,
+      subtitleColor: p.subtitleColor,
+      accentColor: p.accentColor,
+      badgeFill: p.badgeFill,
+    );
+  }
+}
 
 class FamilyActivityScreen extends StatefulWidget {
   const FamilyActivityScreen({super.key, required this.page});
@@ -140,23 +200,105 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
     if (active) await _refresh();
   }
 
+  IconData _notificationIcon(dynamic kind) => switch (kind) {
+        'appointment' => Icons.calendar_today_rounded,
+        'invitation' => Icons.family_restroom_rounded,
+        'completed' => Icons.task_alt_rounded,
+        _ => Icons.assignment_outlined,
+      };
+
+  Widget _portalCard({
+    required _PortalStyle style,
+    required Widget child,
+    EdgeInsetsGeometry padding = const EdgeInsets.all(14),
+    bool highlighted = false,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final topColor = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.white.withValues(alpha: 0.74);
+    final bottomColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.white.withValues(alpha: 0.42);
+    final borderColor = highlighted
+        ? style.accentColor.withValues(alpha: isDark ? 0.42 : 0.34)
+        : (isDark
+            ? Colors.white.withValues(alpha: 0.22)
+            : Colors.white.withValues(alpha: 0.92));
+
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: isDark
+                ? Colors.black.withValues(alpha: 0.36)
+                : style.accentColor.withValues(alpha: 0.12),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [topColor, bottomColor],
+              ),
+              border: Border.all(
+                color: borderColor,
+                width: highlighted ? 1.35 : 1.2,
+              ),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: Padding(padding: padding, child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tasks = widget.page == ActivityPage.tasks;
     final settings = widget.page == ActivityPage.settings;
+    final isDad = (store.userProfile?.role ?? account?.role) == 'dad';
+    final style = _PortalStyle.resolve(context, isDad);
+
     return Scaffold(
+      backgroundColor: style.scaffoldBackground,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: style.titleColor),
         title: Text(
           tasks
               ? tr('Family tasks', 'குடும்பப் பணிகள்')
               : settings
               ? tr('Notification settings', 'அறிவிப்பு அமைப்புகள்')
               : tr('Notifications', 'அறிவிப்புகள்'),
+          style: TextStyle(
+            fontSize: 19,
+            fontWeight: FontWeight.w700,
+            color: style.titleColor,
+          ),
         ),
         actions: [
           if (!tasks && !settings)
             IconButton(
-              icon: const Icon(Icons.tune),
+              icon: Icon(Icons.tune_rounded, color: style.accentColor),
               tooltip: tr('Settings', 'அமைப்புகள்'),
               onPressed: () => Navigator.push(
                 context,
@@ -168,219 +310,620 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
             ),
           IconButton(
             onPressed: saving ? null : _refresh,
-            icon: const Icon(Icons.refresh),
+            icon: Icon(Icons.refresh_rounded, color: style.titleColor),
             tooltip: tr('Refresh', 'புதுப்பி'),
           ),
         ],
       ),
-      body: SafeArea(
-        child: AnimatedBuilder(
-          animation: store,
-          builder: (context, _) {
-            if (!active) return const SizedBox.shrink();
-            if (store.isLoading) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (store.errorMessage != null ||
-                store.userProfile?.uid != account?.uid) {
-              return Center(
-                child: TextButton(
-                  onPressed: _refresh,
-                  child: Text(
-                    tr('Couldn’t load. Tap to retry.', 'மீண்டும் முயலவும்.'),
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: style.backgroundGradient,
+          ),
+        ),
+        child: SafeArea(
+          child: AnimatedBuilder(
+            animation: store,
+            builder: (context, _) {
+              if (!active) return const SizedBox.shrink();
+              if (store.isLoading) {
+                return Center(
+                  child: CircularProgressIndicator(color: style.accentColor),
+                );
+              }
+              if (store.errorMessage != null ||
+                  store.userProfile?.uid != account?.uid) {
+                return Center(
+                  child: _portalCard(
+                    style: style,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 16,
+                    ),
+                    child: TextButton.icon(
+                      onPressed: _refresh,
+                      icon: Icon(Icons.refresh_rounded, color: style.accentColor),
+                      label: Text(
+                        tr(
+                          'Couldn’t load. Tap to retry.',
+                          'ஏற்ற முடியவில்லை. மீண்டும் முயலவும்.',
+                        ),
+                        style: TextStyle(
+                          color: style.titleColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              );
-            }
-            final dad = store.userProfile?.role == 'dad';
-            final prefs = store.notificationPreferences;
-            final items = store.notifications;
-            return AbsorbPointer(
-              absorbing: saving,
-              child: ListView(
-                padding: const EdgeInsets.all(18),
-                children: [
-                  if (saving) const LinearProgressIndicator(),
-                  if (settings) ...[
-                    for (final key in ['family', if (!dad) 'appointments'])
-                      SwitchListTile(
-                        title: Text(
-                          key == 'family'
-                              ? tr('Family activity', 'குடும்ப நிகழ்வுகள்')
-                              : tr(
-                                  'Appointment reminders',
-                                  'சந்திப்பு நினைவூட்டல்கள்',
-                                ),
-                        ),
-                        value: prefs[key] != false,
-                        onChanged: (v) => _save(
-                          () => api.patchJson(
-                            '/notifications/preferences',
-                            body: {
-                              'family': prefs['family'] != false,
-                              'appointments': prefs['appointments'] != false,
-                              key: v,
-                            },
-                          ),
+                );
+              }
+              final dad = store.userProfile?.role == 'dad';
+              final activeStyle = _PortalStyle.resolve(context, dad);
+              final prefs = store.notificationPreferences;
+              final items = store.notifications;
+              final unreadCount =
+                  items.where((n) => n['read'] != true).length;
+
+              return AbsorbPointer(
+                absorbing: saving,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
+                  children: [
+                    if (saving) ...[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          color: activeStyle.accentColor,
+                          backgroundColor: activeStyle.badgeFill,
                         ),
                       ),
-                  ] else if (tasks) ...[
-                    if (store.family?.dadUid == null)
-                      Text(
-                        tr(
-                          'Connect your family to share tasks.',
-                          'பணிகளைப் பகிர குடும்பத்தை இணைக்கவும்.',
-                        ),
-                      )
-                    else ...[
-                      if (!dad) ...[
-                        TextField(
-                          controller: draft,
-                          maxLength: 160,
-                          decoration: InputDecoration(
-                            labelText: tr(
-                              'How can Dad help?',
-                              'அப்பா எப்படி உதவலாம்?',
-                            ),
-                          ),
-                        ),
-                        ElevatedButton(
-                          onPressed: _submit,
-                          child: Text(
-                            editing == null
-                                ? tr('Assign to Dad', 'அப்பாவுக்கு ஒதுக்கு')
-                                : tr('Save changes', 'சேமி'),
-                          ),
-                        ),
-                        if (editing != null)
-                          TextButton(
-                            onPressed: () => setState(() {
-                              draft.clear();
-                              editing = null;
-                            }),
-                            child: Text(tr('Cancel', 'ரத்து')),
-                          ),
-                      ],
-                      if (store.tasks.isEmpty)
-                        Text(tr('No tasks yet.', 'இன்னும் பணிகள் இல்லை.')),
-                      for (final task in store.tasks)
-                        ListTile(
-                          title: Text(task['title'] as String),
-                          leading: Checkbox(
-                            value: task['completed'] == true,
-                            onChanged: dad
-                                ? (v) => _save(
-                                    () => api.patchJson(
-                                      '/tasks/${task['id']}/completion',
-                                      body: {'completed': v},
-                                    ),
-                                  )
-                                : null,
-                          ),
-                          onTap: dad
-                              ? null
-                              : () => setState(() {
-                                  editing = task['id'] as String;
-                                  draft.text = task['title'] as String;
-                                }),
-                          trailing: dad
-                              ? null
-                              : IconButton(
-                                  icon: const Icon(Icons.delete_outline),
-                                  tooltip: tr('Remove task', 'பணியை நீக்கு'),
-                                  onPressed: () async {
-                                    if (await _confirm(
-                                      tr('Remove this task?', 'பணியை நீக்கவா?'),
-                                    )) {
-                                      await _save(
-                                        () => api.deleteJson(
-                                          '/tasks/${task['id']}',
-                                        ),
-                                      );
-                                    }
-                                  },
-                                ),
-                        ),
+                      const SizedBox(height: 12),
                     ],
-                  ] else ...[
-                    if (items.isEmpty)
-                      Text(
-                        tr(
-                          'You’re all caught up.',
-                          'புதிய அறிவிப்புகள் இல்லை.',
+                    if (settings) ...[
+                      _portalCard(
+                        style: activeStyle,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
                         ),
-                      ),
-                    if (items.any((n) => n['read'] != true))
-                      TextButton(
-                        onPressed: () => _mark(
-                          items.map((e) => e['id'] as String).toList(),
-                          'read',
-                        ),
-                        child: Text(
-                          tr(
-                            'Mark all as read',
-                            'அனைத்தையும் படித்ததாகக் குறி',
-                          ),
-                        ),
-                      ),
-                    for (final item in items)
-                      ListTile(
-                        leading: Icon(
-                          item['read'] == true
-                              ? Icons.drafts_outlined
-                              : Icons.mark_email_unread_outlined,
-                        ),
-                        title: Text(switch (item['kind']) {
-                          'appointment' => tr(
-                            'Upcoming visit',
-                            'வரவிருக்கும் சந்திப்பு',
-                          ),
-                          'invitation' => tr(
-                            'Family invitation',
-                            'குடும்ப அழைப்பு',
-                          ),
-                          'completed' => tr(
-                            'Dad finished a task',
-                            'அப்பா பணியை முடித்தார்',
-                          ),
-                          _ => tr('A task from Mom', 'அம்மா கொடுத்த பணி'),
-                        }),
-                        subtitle: Text(item['title'] as String),
-                        onTap: () => _open(item),
-                        trailing: PopupMenuButton<String>(
-                          onSelected: (value) async {
-                            if (value == 'dismissed' &&
-                                !await _confirm(
-                                  tr(
-                                    'Remove notification?',
-                                    'அறிவிப்பை நீக்கவா?',
+                        child: Column(
+                          children: [
+                            for (final key in [
+                              'family',
+                              if (!dad) 'appointments',
+                            ])
+                              SwitchListTile(
+                                activeThumbColor: activeStyle.accentColor,
+                                title: Text(
+                                  key == 'family'
+                                      ? tr(
+                                          'Family activity',
+                                          'குடும்ப நிகழ்வுகள்',
+                                        )
+                                      : tr(
+                                          'Appointment reminders',
+                                          'சந்திப்பு நினைவூட்டல்கள்',
+                                        ),
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: activeStyle.titleColor,
                                   ),
-                                )) {
-                              return;
-                            }
-                            await _mark([item['id'] as String], value);
-                          },
-                          itemBuilder: (_) => [
-                            PopupMenuItem(
-                              value: item['read'] == true ? 'unread' : 'read',
-                              child: Text(
-                                item['read'] == true
-                                    ? tr('Mark unread', 'படிக்காததாகக் குறி')
-                                    : tr('Mark read', 'படித்ததாகக் குறி'),
+                                ),
+                                subtitle: Text(
+                                  key == 'family'
+                                      ? tr(
+                                          'Tasks and family updates',
+                                          'பணிகள் மற்றும் குடும்ப தகவல்கள்',
+                                        )
+                                      : tr(
+                                          'Upcoming visit alerts',
+                                          'வரவிருக்கும் சந்திப்பு எச்சரிக்கைகள்',
+                                        ),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: activeStyle.subtitleColor,
+                                  ),
+                                ),
+                                value: prefs[key] != false,
+                                onChanged: (v) => _save(
+                                  () => api.patchJson(
+                                    '/notifications/preferences',
+                                    body: {
+                                      'family': prefs['family'] != false,
+                                      'appointments':
+                                          prefs['appointments'] != false,
+                                      key: v,
+                                    },
+                                  ),
+                                ),
                               ),
-                            ),
-                            PopupMenuItem(
-                              value: 'dismissed',
-                              child: Text(tr('Remove', 'நீக்கு')),
-                            ),
                           ],
                         ),
                       ),
+                    ] else if (tasks) ...[
+                      if (store.family?.dadUid == null)
+                        _portalCard(
+                          style: activeStyle,
+                          padding: const EdgeInsets.all(20),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: activeStyle.badgeFill,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Icon(
+                                  Icons.family_restroom_rounded,
+                                  color: activeStyle.accentColor,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  tr(
+                                    'Connect your family to share tasks.',
+                                    'பணிகளைப் பகிர குடும்பத்தை இணைக்கவும்.',
+                                  ),
+                                  style: TextStyle(
+                                    color: activeStyle.subtitleColor,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      else ...[
+                        if (!dad) ...[
+                          _portalCard(
+                            style: activeStyle,
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                TextField(
+                                  controller: draft,
+                                  maxLength: 160,
+                                  style: TextStyle(
+                                    color: activeStyle.titleColor,
+                                  ),
+                                  decoration: InputDecoration(
+                                    labelText: tr(
+                                      'How can Dad help?',
+                                      'அப்பா எப்படி உதவலாம்?',
+                                    ),
+                                    labelStyle: TextStyle(
+                                      color: activeStyle.subtitleColor,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                      borderSide: BorderSide(
+                                        color: activeStyle.cardBorder,
+                                      ),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                      borderSide: BorderSide(
+                                        color: activeStyle.cardBorder,
+                                      ),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                      borderSide: BorderSide(
+                                        color: activeStyle.accentColor,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                FilledButton(
+                                  onPressed: _submit,
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: activeStyle.accentColor,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    editing == null
+                                        ? tr(
+                                            'Assign to Dad',
+                                            'அப்பாவுக்கு ஒதுக்கு',
+                                          )
+                                        : tr('Save changes', 'சேமி'),
+                                  ),
+                                ),
+                                if (editing != null)
+                                  TextButton(
+                                    onPressed: () => setState(() {
+                                      draft.clear();
+                                      editing = null;
+                                    }),
+                                    child: Text(
+                                      tr('Cancel', 'ரத்து'),
+                                      style: TextStyle(
+                                        color: activeStyle.subtitleColor,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+                        if (store.tasks.isEmpty)
+                          _portalCard(
+                            style: activeStyle,
+                            padding: const EdgeInsets.all(20),
+                            child: Text(
+                              tr('No tasks yet.', 'இன்னும் பணிகள் இல்லை.'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: activeStyle.subtitleColor,
+                              ),
+                            ),
+                          ),
+                        for (final task in store.tasks) ...[
+                          _portalCard(
+                            style: activeStyle,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            child: ListTile(
+                              title: Text(
+                                task['title'] as String,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: activeStyle.titleColor,
+                                  decoration: task['completed'] == true
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                ),
+                              ),
+                              leading: Checkbox(
+                                activeColor: activeStyle.accentColor,
+                                value: task['completed'] == true,
+                                onChanged: dad
+                                    ? (v) => _save(
+                                        () => api.patchJson(
+                                          '/tasks/${task['id']}/completion',
+                                          body: {'completed': v},
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              onTap: dad
+                                  ? null
+                                  : () => setState(() {
+                                      editing = task['id'] as String;
+                                      draft.text = task['title'] as String;
+                                    }),
+                              trailing: dad
+                                  ? null
+                                  : IconButton(
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        color: Color(0xFFD9385A),
+                                      ),
+                                      tooltip: tr('Remove task', 'பணியை நீக்கு'),
+                                      onPressed: () async {
+                                        if (await _confirm(
+                                          tr(
+                                            'Remove this task?',
+                                            'பணியை நீக்கவா?',
+                                          ),
+                                        )) {
+                                          await _save(
+                                            () => api.deleteJson(
+                                              '/tasks/${task['id']}',
+                                            ),
+                                          );
+                                        }
+                                      },
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                        ],
+                      ],
+                    ] else ...[
+                      if (items.isNotEmpty) ...[
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: unreadCount > 0
+                                    ? activeStyle.badgeFill
+                                    : activeStyle.cardFill,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: activeStyle.cardBorder,
+                                ),
+                              ),
+                              child: Text(
+                                unreadCount > 0
+                                    ? tr(
+                                        '$unreadCount unread',
+                                        '$unreadCount புதியவை',
+                                      )
+                                    : tr(
+                                        'All caught up',
+                                        'அனைத்தும் படிக்கப்பட்டது',
+                                      ),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: unreadCount > 0
+                                      ? activeStyle.accentColor
+                                      : activeStyle.subtitleColor,
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+                            if (unreadCount > 0)
+                              TextButton.icon(
+                                onPressed: () => _mark(
+                                  items.map((e) => e['id'] as String).toList(),
+                                  'read',
+                                ),
+                                icon: Icon(
+                                  Icons.done_all_rounded,
+                                  size: 16,
+                                  color: activeStyle.accentColor,
+                                ),
+                                label: Text(
+                                  tr(
+                                    'Mark all as read',
+                                    'அனைத்தையும் படித்ததாகக் குறி',
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: activeStyle.accentColor,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      if (items.isEmpty)
+                        _portalCard(
+                          style: activeStyle,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 28,
+                          ),
+                          child: Column(
+                            children: [
+                              Container(
+                                width: 52,
+                                height: 52,
+                                decoration: BoxDecoration(
+                                  color: activeStyle.badgeFill,
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                child: Icon(
+                                  Icons.notifications_none_rounded,
+                                  size: 26,
+                                  color: activeStyle.accentColor,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                tr(
+                                  'You’re all caught up.',
+                                  'புதிய அறிவிப்புகள் இல்லை.',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: activeStyle.titleColor,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                dad
+                                    ? tr(
+                                        'Updates from Mom and tasks will appear here.',
+                                        'அம்மாவின் தகவல்களும் பணிகளும் இங்கே தோன்றும்.',
+                                      )
+                                    : tr(
+                                        'Visit reminders and family updates will appear here.',
+                                        'சந்திப்பு நினைவூட்டல்களும் குடும்ப தகவல்களும் இங்கே தோன்றும்.',
+                                      ),
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: activeStyle.subtitleColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      for (final item in items) ...[
+                        Builder(
+                          builder: (context) {
+                            final isUnread = item['read'] != true;
+                            final title = switch (item['kind']) {
+                              'appointment' => tr(
+                                'Upcoming visit',
+                                'வரவிருக்கும் சந்திப்பு',
+                              ),
+                              'invitation' => tr(
+                                'Family invitation',
+                                'குடும்ப அழைப்பு',
+                              ),
+                              'completed' => tr(
+                                'Dad finished a task',
+                                'அப்பா பணியை முடித்தார்',
+                              ),
+                              _ => tr('A task from Mom', 'அம்மா கொடுத்த பணி'),
+                            };
+                            return _portalCard(
+                              style: activeStyle,
+                              highlighted: isUnread,
+                              padding: EdgeInsets.zero,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(20),
+                                onTap: () => _open(item),
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    14,
+                                    12,
+                                    6,
+                                    12,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Stack(
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          Container(
+                                            width: 44,
+                                            height: 44,
+                                            decoration: BoxDecoration(
+                                              color: isUnread
+                                                  ? activeStyle.badgeFill
+                                                  : activeStyle.subtitleColor
+                                                      .withValues(alpha: 0.10),
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                            ),
+                                            child: Icon(
+                                              _notificationIcon(item['kind']),
+                                              size: 21,
+                                              color: isUnread
+                                                  ? activeStyle.accentColor
+                                                  : activeStyle.subtitleColor,
+                                            ),
+                                          ),
+                                          if (isUnread)
+                                            Positioned(
+                                              top: -2,
+                                              right: -2,
+                                              child: Container(
+                                                width: 10,
+                                                height: 10,
+                                                decoration: BoxDecoration(
+                                                  shape: BoxShape.circle,
+                                                  color:
+                                                      activeStyle.accentColor,
+                                                  border: Border.all(
+                                                    color: Colors.white,
+                                                    width: 1.5,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              title,
+                                              style: TextStyle(
+                                                fontSize: 14.5,
+                                                fontWeight: isUnread
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w600,
+                                                color: activeStyle.titleColor,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              item['title'] as String,
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                color:
+                                                    activeStyle.subtitleColor,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      PopupMenuButton<String>(
+                                        icon: Icon(
+                                          Icons.more_vert_rounded,
+                                          color: activeStyle.subtitleColor,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                        ),
+                                        onSelected: (value) async {
+                                          if (value == 'dismissed' &&
+                                              !await _confirm(
+                                                tr(
+                                                  'Remove notification?',
+                                                  'அறிவிப்பை நீக்கவா?',
+                                                ),
+                                              )) {
+                                            return;
+                                          }
+                                          await _mark(
+                                            [item['id'] as String],
+                                            value,
+                                          );
+                                        },
+                                        itemBuilder: (_) => [
+                                          PopupMenuItem(
+                                            value: item['read'] == true
+                                                ? 'unread'
+                                                : 'read',
+                                            child: Text(
+                                              item['read'] == true
+                                                  ? tr(
+                                                      'Mark unread',
+                                                      'படிக்காததாகக் குறி',
+                                                    )
+                                                  : tr(
+                                                      'Mark read',
+                                                      'படித்ததாகக் குறி',
+                                                    ),
+                                            ),
+                                          ),
+                                          PopupMenuItem(
+                                            value: 'dismissed',
+                                            child: Text(
+                                              tr('Remove', 'நீக்கு'),
+                                              style: const TextStyle(
+                                                color: Color(0xFFD9385A),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                    ],
                   ],
-                ],
-              ),
-            );
-          },
+                ),
+              );
+            },
+          ),
         ),
       ),
     );

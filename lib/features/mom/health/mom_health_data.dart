@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/data/family_context_store.dart';
+import '../../../core/data/pregnancy_calculations.dart';
 import 'health_repositories.dart';
 import 'health_tracking_store.dart';
 
@@ -210,37 +212,142 @@ class MomHealthDataSource {
         MoodOption(id: 'anxious', emoji: '😟', label: 'Anxious'),
         MoodOption(id: 'low', emoji: '😢', label: 'Low'),
       ],
-      // Keep these as broad educational ideas, not personalized medical
-      // advice. Condition-specific recommendations belong in the AI
-      // assistant with clinician guidance.
-      nutritionHighlights: [
-        NutritionHighlightItem(
-          code: 'V',
-          name: 'Vegetables',
-          benefit: 'Fibre & variety',
-          badgeColor: Color(0xFF1F9D63),
-        ),
-        NutritionHighlightItem(
-          code: 'P',
-          name: 'Beans & lentils',
-          benefit: 'Plant protein',
-          badgeColor: Color(0xFF8C6B3F),
-        ),
-        NutritionHighlightItem(
-          code: 'F',
-          name: 'Fruit',
-          benefit: 'Fibre & hydration',
-          badgeColor: Color(0xFFE47A4C),
-        ),
+      // General trimester-aware educational ideas derived only from verified
+      // pregnancy dates; falls back to broad balanced-plate guidance when no
+      // pregnancy week is available. Condition-specific advice belongs with
+      // the obstetrician / dietitian.
+      nutritionHighlights: _highlightsForCurrentTrimester(),
+      alsoTryFoods: _nutritionTipForCurrentTrimester(),
+      // Broad, widely established pregnancy food-safety reminders.
+      avoidFoods: const [
+        'Alcohol',
+        'Unpasteurised milk',
+        'Raw eggs & meat',
+        'High-mercury fish',
+        'Excess caffeine',
+        'Unwashed produce',
       ],
-      alsoTryFoods:
-          'Try a varied plate with vegetables, beans or lentils, whole grains, fruit, and water. General ideas only—follow your maternity care team\'s guidance.',
-      // No hardcoded food list in authenticated mode. A future backend/AI
-      // response must provide any pregnancy-stage-specific guidance.
-      avoidFoods: const [],
       isSampleData: false,
       vitalReadings: readings,
     );
+  }
+
+  static int? _currentPregnancyWeek() {
+    final profile = FamilyContextStore.shared.pregnancyProfile;
+    if (profile == null) return null;
+    if (profile.lastMenstrualPeriod == null &&
+        profile.expectedDueDate == null) {
+      return null;
+    }
+    final stats = PregnancyCalculations.calculate(
+      lastMenstrualPeriod: profile.lastMenstrualPeriod,
+      expectedDueDate: profile.expectedDueDate,
+    );
+    return stats.currentWeek;
+  }
+
+  static List<NutritionHighlightItem> _highlightsForCurrentTrimester() {
+    final week = _currentPregnancyWeek();
+    if (week != null && week <= 13) {
+      return const [
+        NutritionHighlightItem(
+          code: 'Fo',
+          name: 'Folate greens',
+          benefit: 'Early growth',
+          badgeColor: Color(0xFF1F9D63),
+        ),
+        NutritionHighlightItem(
+          code: 'H',
+          name: 'Hydration',
+          benefit: 'Steady fluids',
+          badgeColor: Color(0xFF2B88C7),
+        ),
+        NutritionHighlightItem(
+          code: 'C',
+          name: 'Light carbs',
+          benefit: 'Gentle energy',
+          badgeColor: Color(0xFFE47A4C),
+        ),
+      ];
+    }
+    if (week != null && week <= 27) {
+      return const [
+        NutritionHighlightItem(
+          code: 'Fe',
+          name: 'Iron & greens',
+          benefit: 'Blood & energy',
+          badgeColor: Color(0xFF1F9D63),
+        ),
+        NutritionHighlightItem(
+          code: 'Ca',
+          name: 'Calcium foods',
+          benefit: 'Bone support',
+          badgeColor: Color(0xFF7B68EE),
+        ),
+        NutritionHighlightItem(
+          code: 'P',
+          name: 'Dal & beans',
+          benefit: 'Plant protein',
+          badgeColor: Color(0xFF8C6B3F),
+        ),
+      ];
+    }
+    if (week != null && week >= 28) {
+      return const [
+        NutritionHighlightItem(
+          code: 'Fi',
+          name: 'Whole grains',
+          benefit: 'Fibre & digestion',
+          badgeColor: Color(0xFF8C6B3F),
+        ),
+        NutritionHighlightItem(
+          code: 'Ω',
+          name: 'Healthy fats',
+          benefit: 'Nuts & seeds',
+          badgeColor: Color(0xFFE47A4C),
+        ),
+        NutritionHighlightItem(
+          code: 'M',
+          name: 'Small meals',
+          benefit: 'Comfort & energy',
+          badgeColor: Color(0xFF1F9D63),
+        ),
+      ];
+    }
+    return const [
+      NutritionHighlightItem(
+        code: 'V',
+        name: 'Vegetables',
+        benefit: 'Fibre & variety',
+        badgeColor: Color(0xFF1F9D63),
+      ),
+      NutritionHighlightItem(
+        code: 'P',
+        name: 'Dal & beans',
+        benefit: 'Plant protein',
+        badgeColor: Color(0xFF8C6B3F),
+      ),
+      NutritionHighlightItem(
+        code: 'F',
+        name: 'Fruit',
+        benefit: 'Fibre & hydration',
+        badgeColor: Color(0xFFE47A4C),
+      ),
+    ];
+  }
+
+  static String _nutritionTipForCurrentTrimester() {
+    final week = _currentPregnancyWeek();
+    if (week != null && week <= 13) {
+      return '1st trimester (Week $week): small, frequent meals, steady water, and folate-rich foods like leafy greens and dal can help. General ideas only—follow your maternity care team\'s guidance.';
+    }
+    if (week != null && week <= 27) {
+      return '2nd trimester (Week $week): pair iron-rich foods (greens, lentils) with vitamin C fruit, plus protein and calcium-rich foods like curd or paneer. General ideas only—follow your maternity care team\'s guidance.';
+    }
+    if (week != null && week >= 28) {
+      return '3rd trimester (Week $week): lighter, more frequent meals with fibre-rich whole grains, nuts/seeds, and water can feel more comfortable. General ideas only—follow your maternity care team\'s guidance.';
+    }
+    return 'Try a varied plate with vegetables, beans or lentils, whole grains, fruit, and water. General ideas only—follow your maternity care team\'s guidance.';
   }
 
   static List<double> _trendPoints(List<VitalReadingEntry> readings) {

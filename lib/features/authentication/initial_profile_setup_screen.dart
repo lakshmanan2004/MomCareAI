@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/widgets/ios_cupertino_date_picker.dart';
 import '../mom/profile/mom_profile_models.dart';
 import '../mom/profile/mom_profile_repository.dart';
 import 'auth_controller.dart';
@@ -129,11 +130,16 @@ class _InitialProfileSetupScreenState extends State<InitialProfileSetupScreen> {
   Future<void> _pickDateOfBirth() async {
     final now = DateTime.now();
     final initial = _dateOfBirth ?? DateTime(now.year - 26, now.month, now.day);
-    final picked = await showDatePicker(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final picked = await showIosCupertinoDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: DateTime(1950),
-      lastDate: DateTime(now.year - 13, now.month, now.day),
+      minimumDate: DateTime(1950),
+      maximumDate: DateTime(now.year - 13, now.month, now.day),
+      surfaceColor: isDark ? const Color(0xFF1F1620) : Colors.white,
+      accentColor: const Color(0xFFE2477D),
+      textSecondaryColor: isDark ? const Color(0xFFD5A9BC) : const Color(0xFF8C5E73),
+      borderColor: const Color(0xFFE2477D).withValues(alpha: 0.16),
     );
     if (picked != null && mounted) {
       setState(() {

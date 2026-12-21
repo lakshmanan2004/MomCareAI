@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../core/widgets/ios_cupertino_date_picker.dart';
 import '../../authentication/auth_controller.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
@@ -144,11 +145,17 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MomDashboardPalette.fromBrightness(isDark);
+    final picked = await showIosCupertinoDatePicker(
       context: context,
       initialDate: _selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 7)),
+      minimumDate: DateTime(2020),
+      maximumDate: DateTime.now().add(const Duration(days: 7)),
+      surfaceColor: palette.scaffoldBackground,
+      accentColor: palette.accentColor,
+      textSecondaryColor: palette.subtitleColor,
+      borderColor: palette.trackColor,
     );
     if (picked != null && mounted) {
       setState(() {
@@ -158,9 +165,15 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
   }
 
   Future<void> _pickTime() async {
-    final picked = await showTimePicker(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MomDashboardPalette.fromBrightness(isDark);
+    final picked = await showIosCupertinoTimePicker(
       context: context,
       initialTime: _selectedTime,
+      surfaceColor: palette.scaffoldBackground,
+      accentColor: palette.accentColor,
+      textSecondaryColor: palette.subtitleColor,
+      borderColor: palette.trackColor,
     );
     if (picked != null && mounted) {
       setState(() {

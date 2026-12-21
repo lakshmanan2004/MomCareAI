@@ -42,10 +42,14 @@ class _MomGlassCardState extends State<MomGlassCard> {
       padding: widget.padding,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(widget.borderRadius),
-        color: widget.palette.glassFillGradient.first,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: widget.palette.glassFillGradient,
+        ),
         border: Border.all(
           color: widget.palette.glassBorder,
-          width: 1.2,
+          width: 1.25,
         ),
       ),
       child: widget.child,

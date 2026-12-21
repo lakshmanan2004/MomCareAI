@@ -19,6 +19,11 @@ abstract class HealthRecordRepository {
   );
   Future<Uint8List> downloadAttachment(String recordId);
   Future<MedicalRecordItem> removeAttachment(String recordId);
+  Future<MedicalRecordItem> analyzeRecord(
+    String recordId, {
+    String language = 'en',
+    bool force = false,
+  });
 }
 
 class BackendHealthRecordRepository implements HealthRecordRepository {
@@ -122,6 +127,23 @@ class BackendHealthRecordRepository implements HealthRecordRepository {
   Future<MedicalRecordItem> removeAttachment(String recordId) async {
     final response = await _apiClient.deleteJson(
       '/health-records/${Uri.encodeComponent(recordId)}/attachment',
+    );
+    return BackendHealthRecord.fromJson(_nested(response, 'record'))
+        .toUiModel();
+  }
+
+  @override
+  Future<MedicalRecordItem> analyzeRecord(
+    String recordId, {
+    String language = 'en',
+    bool force = false,
+  }) async {
+    final response = await _apiClient.postJson(
+      '/health-records/${Uri.encodeComponent(recordId)}/analyze',
+      body: {
+        'language': language == 'ta' ? 'ta' : 'en',
+        'force': force,
+      },
     );
     return BackendHealthRecord.fromJson(_nested(response, 'record'))
         .toUiModel();

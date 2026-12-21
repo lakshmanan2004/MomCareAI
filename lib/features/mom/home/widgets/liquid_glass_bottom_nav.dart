@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Destination descriptor for [LiquidGlassBottomNavBar].
@@ -331,13 +332,14 @@ class _LiquidGlassBottomNavBarState extends State<LiquidGlassBottomNavBar>
                                                 .abs();
                                         final proximity =
                                             (1.0 - distance).clamp(0.0, 1.0);
+                                        final isSelected =
+                                            index == widget.selectedIndex;
                                         final color = Color.lerp(
                                           inactiveTint,
                                           activeTint,
                                           proximity,
                                         )!;
-                                        final isSelected =
-                                            index == widget.selectedIndex;
+                                        final scale = 0.96 + (0.12 * proximity);
 
                                         return Semantics(
                                           button: true,
@@ -348,6 +350,7 @@ class _LiquidGlassBottomNavBarState extends State<LiquidGlassBottomNavBar>
                                             onTap: () {
                                               if (index !=
                                                   widget.selectedIndex) {
+                                                HapticFeedback.selectionClick();
                                                 _animatePillTo(
                                                     index.toDouble());
                                                 widget.onDestinationSelected(
@@ -365,28 +368,43 @@ class _LiquidGlassBottomNavBarState extends State<LiquidGlassBottomNavBar>
                                                     MainAxisAlignment.center,
                                                 children: [
                                                   Transform.scale(
-                                                    scale: 1.0 +
-                                                        (0.10 * proximity),
+                                                    scale: scale,
                                                     child: Icon(
                                                       item.icon,
                                                       size: 21,
                                                       color: color,
                                                     ),
                                                   ),
-                                                  const SizedBox(height: 2),
-                                                  Text(
-                                                    item.label,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      fontSize: 10.5,
-                                                      fontWeight:
-                                                          proximity > 0.5
-                                                              ? FontWeight.w700
-                                                              : FontWeight.w500,
-                                                      color: color,
+                                                  AnimatedSize(
+                                                    duration: const Duration(
+                                                      milliseconds: 340,
                                                     ),
+                                                    curve:
+                                                        Curves.easeInOutCubic,
+                                                    child: isSelected
+                                                        ? Padding(
+                                                            padding:
+                                                                const EdgeInsets
+                                                                    .only(
+                                                              top: 2,
+                                                            ),
+                                                            child: Text(
+                                                              item.label,
+                                                              maxLines: 1,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: TextStyle(
+                                                                fontSize: 10.5,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                color: color,
+                                                              ),
+                                                            ),
+                                                          )
+                                                        : const SizedBox
+                                                            .shrink(),
                                                   ),
                                                 ],
                                               ),

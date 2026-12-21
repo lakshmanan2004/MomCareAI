@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -9,6 +10,8 @@ import '../data/care_sync.dart';
 import '../../app/router/app_router.dart';
 import '../../features/authentication/auth_controller.dart';
 import '../../features/authentication/auth_models.dart';
+import '../../features/mom/health/appointments_screen.dart';
+import '../../features/mom/notifications/family_activity_screen.dart';
 
 /// Device-local scheduling for non-urgent reminders. Server inbox/push state
 /// remains authoritative; this layer only mirrors authorized local reminders.
@@ -22,8 +25,9 @@ class NotificationScheduler {
   bool _initialized = false;
   bool _permissionDenied = false;
   bool _cleanupRegistered = false;
+  bool _launchChecked = false;
 
-  Future<void> _ensureInitialized() async {
+  Future<void> _ensureInitialized({bool handleLaunchIntent = false}) async {
     if (_initialized) return;
     if (!_cleanupRegistered) {
       AccountSessionCleanup.register(this, _clearAccountScopes);
@@ -43,37 +47,70 @@ class NotificationScheduler {
         >();
     _permissionDenied =
         await androidPlugin?.requestNotificationsPermission() == false;
-    final launch = await _plugin.getNotificationAppLaunchDetails();
-    if (launch?.didNotificationLaunchApp == true &&
-        launch?.notificationResponse != null) {
-      _onResponse(launch!.notificationResponse!);
+    if (handleLaunchIntent && !_launchChecked) {
+      _launchChecked = true;
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp == true &&
+          launch?.notificationResponse != null) {
+        _onResponse(launch!.notificationResponse!);
+      }
     }
   }
 
   void _onResponse(NotificationResponse response) {
-    // Payloads are intentionally non-sensitive. Revalidate the current
-    // account before opening the protected Mom destination.
+    final payload = response.payload;
     final user = AuthController.instance.currentUser;
     if (user == null) return;
     final navigator = careNavigatorKey.currentState;
     if (navigator == null) {
       unawaited(Future<void>.delayed(const Duration(milliseconds: 500), () {
-        _routeIfAuthorized();
+        _routeIfAuthorized(payload);
       }));
       return;
     }
-    _routeIfAuthorized();
+    _routeIfAuthorized(payload);
   }
 
-  void _routeIfAuthorized() {
+  void _routeIfAuthorized([String? payload]) {
     final user = AuthController.instance.currentUser;
     final navigator = careNavigatorKey.currentState;
     if (user == null || user.role == null || navigator == null) {
       return;
     }
-    final route = user.role == AuthPortalRole.dad
-        ? AppRoutes.dadHome
-        : AppRoutes.momHome;
+    final isDad = user.role == AuthPortalRole.dad;
+    final trimmed = (payload ?? '').trim();
+
+    if (!isDad && trimmed.startsWith('appointment:')) {
+      final id = trimmed.substring('appointment:'.length).trim();
+      if (id.isNotEmpty) {
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => AppointmentDetailsScreen(appointmentId: id),
+          ),
+        );
+        return;
+      }
+    }
+
+    if (!isDad && trimmed.startsWith('reminder:')) {
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const PersonalRemindersScreen(),
+        ),
+      );
+      return;
+    }
+
+    if (trimmed.startsWith('remote:')) {
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const FamilyActivityScreen(page: ActivityPage.inbox),
+        ),
+      );
+      return;
+    }
+
+    final route = isDad ? AppRoutes.dadHome : AppRoutes.momHome;
     navigator.pushNamedAndRemoveUntil(route, (_) => false);
   }
 
@@ -109,13 +146,16 @@ class NotificationScheduler {
       id: _id('remote', messageId),
       title: title,
       body: body,
-      notificationDetails: const NotificationDetails(
+      notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
-          'momcare_reminders',
+          'momcare_reminders_v2',
           'MomCare reminders',
-          channelDescription: 'Personal care reminders',
-          importance: Importance.defaultImportance,
-          priority: Priority.defaultPriority,
+          channelDescription: 'Personal care and appointment reminders',
+          importance: Importance.high,
+          priority: Priority.high,
+          visibility: NotificationVisibility.private,
+          subText: 'MomCare AI',
+          styleInformation: BigTextStyleInformation(body),
           playSound: true,
         ),
       ),
@@ -142,30 +182,51 @@ class NotificationScheduler {
     required String title,
     required String body,
     required DateTime at,
+    String payloadPrefix = 'reminder',
   }) async {
     await _ensureInitialized();
-    if (!_initialized || _permissionDenied || !at.isAfter(DateTime.now())) {
+    final now = DateTime.now();
+    if (!_initialized || _permissionDenied || !at.isAfter(now)) {
       return false;
     }
-    final when = tz.TZDateTime.from(at.toLocal(), tz.local);
-    await _plugin.zonedSchedule(
-      id: _id(scope, key),
-      title: title,
-      body: body,
-      scheduledDate: when,
-      notificationDetails: const NotificationDetails(
-        android: AndroidNotificationDetails(
-          'momcare_reminders',
-          'MomCare reminders',
-          channelDescription: 'Personal care reminders',
-          importance: Importance.defaultImportance,
-          priority: Priority.defaultPriority,
-          playSound: true,
-        ),
+    // Use UTC instant so scheduling stays accurate even without querying the
+    // platform timezone name (tz.local defaults to UTC after initializeTimeZones).
+    final when = tz.TZDateTime.from(at.toUtc(), tz.UTC);
+    final details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        'momcare_reminders_v2',
+        'MomCare reminders',
+        channelDescription: 'Personal care and appointment reminders',
+        importance: Importance.high,
+        priority: Priority.high,
+        visibility: NotificationVisibility.private,
+        subText: 'MomCare AI',
+        styleInformation: BigTextStyleInformation(body),
+        playSound: true,
       ),
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      payload: 'reminder:$key',
     );
+    try {
+      await _plugin.zonedSchedule(
+        id: _id(scope, key),
+        title: title,
+        body: body,
+        scheduledDate: when,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: '$payloadPrefix:$key',
+      );
+    } catch (_) {
+      // Fallback cleanly when exact alarms are restricted on the device.
+      await _plugin.zonedSchedule(
+        id: _id(scope, key),
+        title: title,
+        body: body,
+        scheduledDate: when,
+        notificationDetails: details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: '$payloadPrefix:$key',
+      );
+    }
     (_scheduledKeys[scope] ??= <String>{}).add(key);
     return true;
   }

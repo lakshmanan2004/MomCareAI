@@ -164,6 +164,32 @@ class HealthRecordUpdate(BaseModel):
         return self
 
 
+class HealthRecordAnalyzeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    language: Literal["en", "ta"] = "en"
+    force: bool = False
+
+
+class HealthRecordExtractedValue(BaseModel):
+    label: str = Field(min_length=1, max_length=80)
+    value: str = Field(min_length=1, max_length=80)
+    unit: str = Field(default="", max_length=32)
+    meaning: str = Field(default="", max_length=220)
+    status: Literal["normal", "high", "low", "attention", "info"] = "info"
+
+
+class HealthRecordAIAnalysis(BaseModel):
+    summary: str = Field(min_length=1, max_length=2000)
+    key_values: list[HealthRecordExtractedValue] = Field(default_factory=list)
+    flags_to_discuss: list[str] = Field(default_factory=list)
+    suggested_questions: list[str] = Field(default_factory=list)
+    disclaimer: str = Field(min_length=1, max_length=500)
+    language: Literal["en", "ta"] = "en"
+    analyzed_at: datetime
+    has_urgent_warning: bool = False
+
+
 class HealthRecordResponse(BaseModel):
     record_id: str
     owner_uid: str | None = None
@@ -174,6 +200,7 @@ class HealthRecordResponse(BaseModel):
     doctor_or_hospital: str = ""
     description: str = ""
     attachment: AttachmentMetadata | None = None
+    ai_analysis: HealthRecordAIAnalysis | None = None
     is_deleted: bool = False
     deleted_at: datetime | None = None
     created_at: datetime

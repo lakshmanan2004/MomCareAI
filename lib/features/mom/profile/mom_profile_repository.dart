@@ -568,7 +568,7 @@ class RemoteMomProfileRepository implements MomProfileRepository {
 
     await _syncRemoteDisplayName(
       idToken: session.idToken,
-      displayName: personalInfo.fullName.trim(),
+      personalInfo: personalInfo,
     );
 
     final existing = await _localStore.readProfile(session.uid);
@@ -596,16 +596,27 @@ class RemoteMomProfileRepository implements MomProfileRepository {
 
   Future<void> _syncRemoteDisplayName({
     required String idToken,
-    required String displayName,
+    required MomPersonalInfo personalInfo,
   }) async {
     final client = httpClient;
     if (client == null) return;
+    final phone = personalInfo.phoneNumber.trim();
+    final dob = personalInfo.dateOfBirth;
+    final address = (personalInfo.address ?? '').trim();
+    final patchBody = <String, dynamic>{
+      'display_name': personalInfo.fullName.trim(),
+      if (phone.isNotEmpty) 'phone_number': phone,
+      if (dob != null)
+        'date_of_birth':
+            '${dob.year.toString().padLeft(4, '0')}-${dob.month.toString().padLeft(2, '0')}-${dob.day.toString().padLeft(2, '0')}',
+      if (address.isNotEmpty) 'address_line': address,
+    };
     try {
       await client.requestJson(
         method: 'PATCH',
         uri: _uri('/users/profile'),
         headers: _headers(idToken),
-        body: {'display_name': displayName},
+        body: patchBody,
       );
     } on ApiException catch (e) {
       if (e.statusCode == 404 ||
@@ -615,7 +626,7 @@ class RemoteMomProfileRepository implements MomProfileRepository {
             method: 'POST',
             uri: _uri('/users/profile'),
             headers: _headers(idToken),
-            body: {'display_name': displayName, 'role': 'mom'},
+            body: {...patchBody, 'role': 'mom'},
           );
         } on ApiException catch (createErr) {
           // 409 Conflict means profile already exists; update via PATCH.
@@ -624,7 +635,7 @@ class RemoteMomProfileRepository implements MomProfileRepository {
               method: 'PATCH',
               uri: _uri('/users/profile'),
               headers: _headers(idToken),
-              body: {'display_name': displayName},
+              body: patchBody,
             );
           } else {
             rethrow;
@@ -657,7 +668,7 @@ class RemoteMomProfileRepository implements MomProfileRepository {
 
     await _syncRemoteDisplayName(
       idToken: session.idToken,
-      displayName: info.fullName.trim(),
+      personalInfo: info,
     );
 
     final current = await loadProfile();

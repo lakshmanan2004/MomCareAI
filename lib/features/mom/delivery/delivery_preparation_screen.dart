@@ -4,6 +4,7 @@ import '../profile/mom_profile_view.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../core/widgets/ios_cupertino_date_picker.dart';
 import '../health/health_records_screen.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
@@ -73,11 +74,11 @@ class _DeliveryPreparationScreenState extends State<DeliveryPreparationScreen> {
       return;
     }
     final now = DateTime.now();
-    final picked = await showDatePicker(
+    final picked = await showIosCupertinoDatePicker(
       context: context,
       initialDate: _store.estimatedDueDate ?? now.add(const Duration(days: 60)),
-      firstDate: now.subtract(const Duration(days: 30)),
-      lastDate: now.add(const Duration(days: 300)),
+      minimumDate: now.subtract(const Duration(days: 30)),
+      maximumDate: now.add(const Duration(days: 300)),
     );
     if (picked != null) {
       _store.setEstimatedDueDate(picked);

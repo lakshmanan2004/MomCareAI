@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../core/widgets/ios_cupertino_date_picker.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
+import '../home/widgets/mom_filter_dropdown.dart';
 import 'doctor_questions_screen.dart';
 import 'health_entry_screen.dart';
 import 'health_records_screen.dart';
@@ -31,6 +33,18 @@ String appointmentStatusLabel(AppointmentStatus status, bool isTamil) {
     AppointmentStatus.cancelled =>
       isTamil ? 'ரத்து செய்யப்பட்டது' : 'Cancelled',
   };
+}
+
+bool _isPastUnresolvedAppointment(AppointmentItem item) {
+  return item.status == AppointmentStatus.upcoming &&
+      item.dateTime.isBefore(DateTime.now());
+}
+
+String appointmentDisplayStatusLabel(AppointmentItem item, bool isTamil) {
+  if (_isPastUnresolvedAppointment(item)) {
+    return isTamil ? 'கடந்தது' : 'Past';
+  }
+  return appointmentStatusLabel(item.status, isTamil);
 }
 
 String appointmentReminderLabel(
@@ -231,45 +245,27 @@ class _AppointmentsDashboardScreenState
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                l10n.appointmentsTitle,
-                                style: TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w700,
-                                  color: palette.titleColor,
-                                ),
-                              ),
-                            ),
-                            SegmentedButton<bool>(
-                              segments: [
-                                ButtonSegment<bool>(
-                                  value: false,
-                                  icon: const Icon(
-                                    Icons.list_rounded,
-                                    size: 17,
-                                  ),
-                                  label: Text(l10n.listLabel),
-                                ),
-                                ButtonSegment<bool>(
-                                  value: true,
-                                  icon: const Icon(
-                                    Icons.calendar_month_rounded,
-                                    size: 17,
-                                  ),
-                                  label: Text(l10n.calendarLabel),
-                                ),
-                              ],
-                              selected: {_calendarMode},
-                              onSelectionChanged: (sel) {
-                                setState(() {
-                                  _calendarMode = sel.first;
-                                });
-                              },
-                            ),
-                          ],
+                        Text(
+                          l10n.appointmentsTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700,
+                            color: palette.titleColor,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _IosSlidingViewToggle(
+                          palette: palette,
+                          calendarMode: _calendarMode,
+                          listLabel: l10n.listLabel,
+                          calendarLabel: l10n.calendarLabel,
+                          onChanged: (next) {
+                            if (next != _calendarMode) {
+                              setState(() => _calendarMode = next);
+                            }
+                          },
                         ),
                         const SizedBox(height: 12),
                         MomGlassCard(
@@ -549,30 +545,43 @@ class _AppointmentsDashboardScreenState
                                 ),
                               ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color:
-                                    item.status == AppointmentStatus.cancelled
+                            Builder(
+                              builder: (context) {
+                                final isPast =
+                                    _isPastUnresolvedAppointment(item);
+                                final isCancelled =
+                                    item.status == AppointmentStatus.cancelled;
+                                final bgColor = isCancelled
                                     ? const Color(0xFFD9385A)
-                                          .withValues(alpha: 0.14)
-                                    : palette.badgeFill,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                appointmentStatusLabel(item.status, isTamil),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color:
-                                      item.status == AppointmentStatus.cancelled
-                                      ? const Color(0xFFD9385A)
-                                      : palette.accentColor,
-                                ),
-                              ),
+                                        .withValues(alpha: 0.14)
+                                    : isPast
+                                        ? palette.subtitleColor
+                                            .withValues(alpha: 0.14)
+                                        : palette.badgeFill;
+                                final fgColor = isCancelled
+                                    ? const Color(0xFFD9385A)
+                                    : isPast
+                                        ? palette.subtitleColor
+                                        : palette.accentColor;
+                                return Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: bgColor,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    appointmentDisplayStatusLabel(item, isTamil),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: fgColor,
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
                           ],
                         ),
@@ -845,11 +854,19 @@ class _BookEditAppointmentScreenState extends State<BookEditAppointmentScreen> {
 
   Future<void> _pickDate() async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final isEditing = widget.existingAppointment != null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MomDashboardPalette.fromBrightness(isDark);
+    final picked = await showIosCupertinoDatePicker(
       context: context,
       initialDate: _selectedDate,
-      firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 3),
+      minimumDate: isEditing ? DateTime(now.year - 1) : todayStart,
+      maximumDate: DateTime(now.year + 3),
+      surfaceColor: palette.scaffoldBackground,
+      accentColor: palette.accentColor,
+      textSecondaryColor: palette.subtitleColor,
+      borderColor: palette.trackColor,
     );
     if (picked != null) {
       setState(() {
@@ -860,9 +877,15 @@ class _BookEditAppointmentScreenState extends State<BookEditAppointmentScreen> {
   }
 
   Future<void> _pickTime() async {
-    final picked = await showTimePicker(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MomDashboardPalette.fromBrightness(isDark);
+    final picked = await showIosCupertinoTimePicker(
       context: context,
       initialTime: _selectedTime,
+      surfaceColor: palette.scaffoldBackground,
+      accentColor: palette.accentColor,
+      textSecondaryColor: palette.subtitleColor,
+      borderColor: palette.trackColor,
     );
     if (picked != null) {
       setState(() {
@@ -898,6 +921,12 @@ class _BookEditAppointmentScreenState extends State<BookEditAppointmentScreen> {
       _selectedTime.hour,
       _selectedTime.minute,
     );
+    if (!isEditing && combinedDateTime.isBefore(DateTime.now())) {
+      setState(() {
+        _dateError = 'Please choose a future date and time for new appointments.';
+      });
+      return;
+    }
 
     final item = AppointmentItem(
       id: widget.existingAppointment?.id ?? _newId,
@@ -1162,7 +1191,7 @@ class _BookEditAppointmentScreenState extends State<BookEditAppointmentScreen> {
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          'Reminders appear in the app. Phone alerts are not enabled.',
+                          'Manage reminder timing and notifications in your device settings.',
                           style: TextStyle(
                             fontSize: 12,
                             color: palette.subtitleColor,
@@ -1219,17 +1248,27 @@ class AppointmentDetailsScreen extends StatelessWidget {
         ? todayStart
         : current.dateTime;
 
-    final pickedDate = await showDatePicker(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MomDashboardPalette.fromBrightness(isDark);
+    final pickedDate = await showIosCupertinoDatePicker(
       context: context,
       initialDate: initialDate,
-      firstDate: todayStart,
-      lastDate: DateTime(now.year + 3),
+      minimumDate: todayStart,
+      maximumDate: DateTime(now.year + 3),
+      surfaceColor: palette.scaffoldBackground,
+      accentColor: palette.accentColor,
+      textSecondaryColor: palette.subtitleColor,
+      borderColor: palette.trackColor,
     );
     if (pickedDate == null || !context.mounted) return;
 
-    final pickedTime = await showTimePicker(
+    final pickedTime = await showIosCupertinoTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(current.dateTime),
+      surfaceColor: palette.scaffoldBackground,
+      accentColor: palette.accentColor,
+      textSecondaryColor: palette.subtitleColor,
+      borderColor: palette.trackColor,
     );
     if (pickedTime == null || !context.mounted) return;
 
@@ -1240,6 +1279,14 @@ class AppointmentDetailsScreen extends StatelessWidget {
       pickedTime.hour,
       pickedTime.minute,
     );
+    if (newDateTime.isBefore(DateTime.now())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please choose a future date and time to reschedule.'),
+        ),
+      );
+      return;
+    }
     if (AuthController.instance.isAuthenticated) {
       await _saveChange(
         context,
@@ -1433,11 +1480,16 @@ class AppointmentDetailsScreen extends StatelessWidget {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                'Status: ${appointmentStatusLabel(current.status, l10n.isTamil)}',
+                                'Status: ${appointmentDisplayStatusLabel(current, l10n.isTamil)}',
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
-                                  color: palette.accentColor,
+                                  color: current.status ==
+                                          AppointmentStatus.cancelled
+                                      ? const Color(0xFFD9385A)
+                                      : _isPastUnresolvedAppointment(current)
+                                          ? palette.subtitleColor
+                                          : palette.accentColor,
                                 ),
                               ),
                               const SizedBox(height: 6),
@@ -1476,26 +1528,48 @@ class AppointmentDetailsScreen extends StatelessWidget {
                           spacing: 10,
                           runSpacing: 10,
                           children: [
-                            FilledButton.icon(
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => BookEditAppointmentScreen(
-                                    existingAppointment: current,
+                            if (_isPastUnresolvedAppointment(current))
+                              FilledButton.icon(
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => BookEditAppointmentScreen(
+                                      existingAppointment: current,
+                                    ),
                                   ),
                                 ),
+                                icon: const Icon(Icons.edit_calendar_rounded),
+                                label: Text(
+                                  l10n.isTamil
+                                      ? 'திருத்து / மாற்றியமை'
+                                      : 'Edit / Reschedule',
+                                ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: palette.accentColor,
+                                  foregroundColor: Colors.white,
+                                ),
+                              )
+                            else ...[
+                              FilledButton.icon(
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => BookEditAppointmentScreen(
+                                      existingAppointment: current,
+                                    ),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.edit_outlined),
+                                label: const Text('Edit Appointment'),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: palette.accentColor,
+                                  foregroundColor: Colors.white,
+                                ),
                               ),
-                              icon: const Icon(Icons.edit_outlined),
-                              label: const Text('Edit Appointment'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: palette.accentColor,
-                                foregroundColor: Colors.white,
+                              OutlinedButton.icon(
+                                onPressed: () => _reschedule(context, current),
+                                icon: const Icon(Icons.event_repeat_rounded),
+                                label: const Text('Reschedule'),
                               ),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: () => _reschedule(context, current),
-                              icon: const Icon(Icons.event_repeat_rounded),
-                              label: const Text('Reschedule'),
-                            ),
+                            ],
                             if (AuthController.instance.isAuthenticated &&
                                 current.status == AppointmentStatus.upcoming)
                               TextButton(
@@ -1510,7 +1584,8 @@ class AppointmentDetailsScreen extends StatelessWidget {
                                 ),
                               ),
                             if (AuthController.instance.isAuthenticated &&
-                                current.status != AppointmentStatus.upcoming)
+                                (current.status != AppointmentStatus.upcoming ||
+                                    _isPastUnresolvedAppointment(current)))
                               TextButton(
                                 onPressed: () async {
                                   final ok = await showDialog<bool>(
@@ -1561,7 +1636,8 @@ class AppointmentDetailsScreen extends StatelessWidget {
                                 },
                                 child: Text(l10n.isTamil ? 'நீக்கு' : 'Delete'),
                               ),
-                            if (current.status != AppointmentStatus.cancelled)
+                            if (current.status == AppointmentStatus.upcoming &&
+                                !_isPastUnresolvedAppointment(current))
                               OutlinedButton.icon(
                                 onPressed: () =>
                                     _confirmCancel(context, palette, current),
@@ -1590,6 +1666,51 @@ class AppointmentDetailsScreen extends StatelessWidget {
 }
 
 /// Upgraded Reminders section for the Mom Health Reminders tab.
+/// Standalone Reminders screen opened directly when tapping a reminder notification.
+class PersonalRemindersScreen extends StatelessWidget {
+  const PersonalRemindersScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MomDashboardPalette.fromBrightness(isDark);
+    final l10n = AppLocalizations.of(context);
+    return Scaffold(
+      backgroundColor: palette.scaffoldBackground,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        iconTheme: IconThemeData(color: palette.titleColor),
+        title: Text(
+          l10n.isTamil ? 'நினைவூட்டல்கள்' : 'Reminders',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: palette.titleColor,
+          ),
+        ),
+      ),
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: palette.backgroundGradient,
+          ),
+        ),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            child: RemindersSection(palette: palette, isDark: isDark),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class RemindersSection extends StatelessWidget {
   const RemindersSection({
     super.key,
@@ -1660,37 +1781,27 @@ class RemindersSection extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Reminders appear in the app. Phone alerts are not enabled.',
+                    'Manage reminder timing and notifications in your device settings.',
                     style: TextStyle(
                       fontSize: 12,
                       color: palette.subtitleColor,
                     ),
                   ),
                   const SizedBox(height: 12),
-                  DropdownButtonFormField<AppointmentReminderOption>(
-                    initialValue: store.defaultAppointmentReminder,
-                    dropdownColor: palette.scaffoldBackground,
-                    decoration: InputDecoration(
-                      labelText: 'Default Appointment Reminder',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    items: AppointmentReminderOption.values
+                  MomFilterDropdown<AppointmentReminderOption>(
+                    palette: palette,
+                    label: 'Default Appointment Reminder',
+                    value: store.defaultAppointmentReminder,
+                    options: AppointmentReminderOption.values
                         .map(
-                          (opt) => DropdownMenuItem(
+                          (opt) => MomFilterOption(
                             value: opt,
-                            child: Text(
-                              appointmentReminderLabel(opt, l10n.isTamil),
-                            ),
+                            label: appointmentReminderLabel(opt, l10n.isTamil),
                           ),
                         )
                         .toList(),
-                    onChanged: (val) {
-                      if (val != null) {
-                        store.setDefaultAppointmentReminder(val);
-                      }
-                    },
+                    onChanged: (val) =>
+                        store.setDefaultAppointmentReminder(val),
                   ),
                 ],
               ),
@@ -1816,48 +1927,188 @@ class _StandaloneRemindersCardState extends State<StandaloneRemindersCard> {
     }
   }
 
-  Future<void> _create() async {
-    final title = TextEditingController();
-    final note = TextEditingController();
-    final result = await showDialog<(String, String)?>(
+  Future<(String, String, DateTime)?> _showReminderDialog({
+    required String dialogTitle,
+    String initialTitle = '',
+    String initialNote = '',
+    DateTime? initialRemindAt,
+  }) async {
+    final titleCtrl = TextEditingController(text: initialTitle);
+    final noteCtrl = TextEditingController(text: initialNote);
+    final now = DateTime.now();
+    final minAllowed = initialRemindAt != null && initialRemindAt.isBefore(now)
+        ? initialRemindAt
+        : now;
+    DateTime selectedAt =
+        initialRemindAt ?? now.add(const Duration(minutes: 1));
+    String? titleError;
+    String? timeError;
+    const quickTitles = [
+      'Iron tablet',
+      'Folic acid',
+      'Calcium',
+      'Drink water',
+    ];
+
+    return showDialog<(String, String, DateTime)?>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('New reminder'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: title,
-              decoration: const InputDecoration(labelText: 'Title'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final palette = widget.palette;
+          return AlertDialog(
+            backgroundColor: palette.scaffoldBackground,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
             ),
-            TextField(
-              controller: note,
-              decoration: const InputDecoration(labelText: 'Note (optional)'),
+            title: Text(
+              dialogTitle,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: palette.titleColor,
+              ),
             ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.pop(context, (title.text.trim(), note.text.trim())),
-            child: const Text('Save'),
-          ),
-        ],
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (initialTitle.isEmpty) ...[
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: quickTitles
+                          .map(
+                            (preset) => ActionChip(
+                              label: Text(
+                                preset,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: palette.titleColor,
+                                ),
+                              ),
+                              backgroundColor: palette.badgeFill,
+                              visualDensity: VisualDensity.compact,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              onPressed: () => setDialogState(() {
+                                titleCtrl.text = preset;
+                                titleError = null;
+                              }),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  TextField(
+                    controller: titleCtrl,
+                    onChanged: (_) {
+                      if (titleError != null) {
+                        setDialogState(() => titleError = null);
+                      }
+                    },
+                    decoration: InputDecoration(
+                      labelText: 'Title',
+                      errorText: titleError,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: noteCtrl,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      labelText: 'Note (optional)',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    decoration: BoxDecoration(
+                      color: Theme.of(ctx).brightness == Brightness.dark
+                          ? Colors.white.withValues(alpha: 0.06)
+                          : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: palette.accentColor.withValues(alpha: 0.18),
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: IosInlineDateTimePicker(
+                      scheduledAt: selectedAt,
+                      minimumDate: minAllowed,
+                      maximumDate: now.add(const Duration(days: 365 * 2)),
+                      height: 150,
+                      onChanged: (dt) => setDialogState(() {
+                        selectedAt = dt;
+                        timeError = null;
+                      }),
+                    ),
+                  ),
+                  if (timeError != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      timeError!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFFD9385A),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final t = titleCtrl.text.trim();
+                  if (t.isEmpty) {
+                    setDialogState(() => titleError = 'Enter a reminder title');
+                    return;
+                  }
+                  if (initialRemindAt == null &&
+                      !selectedAt.isAfter(DateTime.now())) {
+                    setDialogState(
+                      () => timeError = 'Please choose a future date and time',
+                    );
+                    return;
+                  }
+                  Navigator.pop(ctx, (t, noteCtrl.text.trim(), selectedAt));
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: palette.accentColor,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Save'),
+              ),
+            ],
+          );
+        },
       ),
     );
-    if (result == null || result.$1.isEmpty || !mounted) return;
-    final remindAt = DateTime.now().add(const Duration(hours: 1));
+  }
+
+  Future<void> _create() async {
+    final result = await _showReminderDialog(dialogTitle: 'New reminder');
+    if (result == null || !mounted) return;
     try {
       final saved = await _repository.create(
         StandaloneReminder(
           id: 'rem_${DateTime.now().microsecondsSinceEpoch}',
           title: result.$1,
           note: result.$2,
-          remindAt: remindAt,
+          remindAt: result.$3,
           completed: false,
         ),
       );
@@ -1889,42 +2140,20 @@ class _StandaloneRemindersCardState extends State<StandaloneRemindersCard> {
   }
 
   Future<void> _edit(StandaloneReminder item) async {
-    final title = TextEditingController(text: item.title);
-    final note = TextEditingController(text: item.note);
-    final result = await showDialog<(String, String)?>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Edit reminder'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: title,
-              decoration: const InputDecoration(labelText: 'Title'),
-            ),
-            TextField(
-              controller: note,
-              decoration: const InputDecoration(labelText: 'Note (optional)'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.pop(context, (title.text.trim(), note.text.trim())),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+    final result = await _showReminderDialog(
+      dialogTitle: 'Edit reminder',
+      initialTitle: item.title,
+      initialNote: item.note,
+      initialRemindAt: item.remindAt,
     );
-    if (result == null || result.$1.isEmpty || !mounted) return;
+    if (result == null || !mounted) return;
     try {
       final updated = await _repository.update(
-        item.copyWith(title: result.$1, note: result.$2),
+        item.copyWith(
+          title: result.$1,
+          note: result.$2,
+          remindAt: result.$3,
+        ),
       );
       if (mounted) {
         setState(
@@ -2038,6 +2267,195 @@ class _StandaloneRemindersCardState extends State<StandaloneRemindersCard> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// iOS-style draggable sliding segmented control for switching between
+/// List and Calendar views.
+class _IosSlidingViewToggle extends StatefulWidget {
+  const _IosSlidingViewToggle({
+    required this.palette,
+    required this.calendarMode,
+    required this.listLabel,
+    required this.calendarLabel,
+    required this.onChanged,
+  });
+
+  final MomDashboardPalette palette;
+  final bool calendarMode;
+  final String listLabel;
+  final String calendarLabel;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  State<_IosSlidingViewToggle> createState() => _IosSlidingViewToggleState();
+}
+
+class _IosSlidingViewToggleState extends State<_IosSlidingViewToggle> {
+  double? _dragFraction; // 0.0 = List, 1.0 = Calendar
+
+  double get _activeFraction => _dragFraction ?? (widget.calendarMode ? 1.0 : 0.0);
+
+  void _updateFromLocalDx(double dx, double trackWidth) {
+    final usable = (trackWidth - 8).clamp(1.0, double.infinity);
+    final half = usable / 2;
+    final fraction = ((dx - 4 - half / 2) / half).clamp(0.0, 1.0);
+    setState(() => _dragFraction = fraction);
+  }
+
+  void _finishDrag(double velocity) {
+    final current = _activeFraction;
+    bool next;
+    if (velocity.abs() > 260) {
+      next = velocity > 0;
+    } else {
+      next = current >= 0.5;
+    }
+    setState(() => _dragFraction = null);
+    widget.onChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = widget.palette;
+    final isDragging = _dragFraction != null;
+    final alignX = (_activeFraction * 2.0) - 1.0; // -1.0..1.0
+
+    final trackColor =
+        palette.accentColor.withValues(alpha: isDark ? 0.16 : 0.10);
+    final thumbColor = isDark
+        ? palette.accentColor.withValues(alpha: 0.30)
+        : Colors.white;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final trackWidth = constraints.maxWidth;
+        return Semantics(
+          label: '${widget.listLabel} / ${widget.calendarLabel}',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: (d) =>
+                _updateFromLocalDx(d.localPosition.dx, trackWidth),
+            onHorizontalDragUpdate: (d) =>
+                _updateFromLocalDx(d.localPosition.dx, trackWidth),
+            onHorizontalDragEnd: (d) =>
+                _finishDrag(d.velocity.pixelsPerSecond.dx),
+            onHorizontalDragCancel: () =>
+                setState(() => _dragFraction = null),
+            child: Container(
+              height: 44,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: trackColor,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: palette.accentColor
+                      .withValues(alpha: isDark ? 0.24 : 0.14),
+                ),
+              ),
+              child: Stack(
+                children: [
+                  AnimatedAlign(
+                    alignment: Alignment(alignX, 0),
+                    duration: isDragging
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    child: FractionallySizedBox(
+                      widthFactor: 0.5,
+                      heightFactor: 1.0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: thumbColor,
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: [
+                            BoxShadow(
+                              color: palette.accentColor
+                                  .withValues(alpha: isDark ? 0.25 : 0.16),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _ToggleSegmentLabel(
+                          icon: Icons.list_rounded,
+                          label: widget.listLabel,
+                          selected: _activeFraction < 0.5,
+                          palette: palette,
+                          onTap: () => widget.onChanged(false),
+                        ),
+                      ),
+                      Expanded(
+                        child: _ToggleSegmentLabel(
+                          icon: Icons.calendar_month_rounded,
+                          label: widget.calendarLabel,
+                          selected: _activeFraction >= 0.5,
+                          palette: palette,
+                          onTap: () => widget.onChanged(true),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ToggleSegmentLabel extends StatelessWidget {
+  const _ToggleSegmentLabel({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final MomDashboardPalette palette;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? palette.accentColor : palette.subtitleColor;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Center(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 17, color: color),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  color: color,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

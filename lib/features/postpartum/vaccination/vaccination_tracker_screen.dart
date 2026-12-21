@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../core/widgets/ios_cupertino_date_picker.dart';
 import '../../mom/health/health_records_screen.dart';
 import '../../mom/home/mom_dashboard_palette.dart';
 import '../../mom/home/mom_glass_card.dart';
@@ -89,11 +90,11 @@ class _VaccinationTrackerScreenState extends State<VaccinationTrackerScreen> {
                   const SizedBox(height: 10),
                   OutlinedButton.icon(
                     onPressed: () async {
-                      final picked = await showDatePicker(
+                      final picked = await showIosCupertinoDatePicker(
                         context: ctx,
                         initialDate: scheduledDate,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime.now().add(const Duration(days: 1825)),
+                        minimumDate: DateTime(2020),
+                        maximumDate: DateTime.now().add(const Duration(days: 1825)),
                       );
                       if (picked != null) {
                         setDialogState(() => scheduledDate = picked);
@@ -105,11 +106,11 @@ class _VaccinationTrackerScreenState extends State<VaccinationTrackerScreen> {
                   const SizedBox(height: 8),
                   OutlinedButton.icon(
                     onPressed: () async {
-                      final picked = await showDatePicker(
+                      final picked = await showIosCupertinoDatePicker(
                         context: ctx,
                         initialDate: actualDate ?? DateTime.now(),
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime.now(),
+                        minimumDate: DateTime(2020),
+                        maximumDate: DateTime.now(),
                       );
                       if (picked != null) {
                         setDialogState(() => actualDate = picked);

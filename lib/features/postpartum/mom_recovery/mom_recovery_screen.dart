@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../core/widgets/ios_cupertino_date_picker.dart';
 import '../../mom/health/health_entry_screen.dart';
 import '../../mom/health/health_records_screen.dart';
 import '../../mom/home/mom_dashboard_palette.dart';
@@ -34,11 +35,11 @@ class _MomRecoveryScreenState extends State<MomRecoveryScreen> {
 
   Future<void> _pickDeliveryDate() async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
+    final picked = await showIosCupertinoDatePicker(
       context: context,
       initialDate: _store.deliveryDate ?? now,
-      firstDate: now.subtract(const Duration(days: 365)),
-      lastDate: now,
+      minimumDate: now.subtract(const Duration(days: 365)),
+      maximumDate: now,
     );
     if (picked != null) {
       _store.setDeliveryDate(picked);

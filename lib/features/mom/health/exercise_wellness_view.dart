@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
@@ -402,7 +404,10 @@ class ExerciseDetailsScreen extends StatefulWidget {
 
 class _ExerciseDetailsScreenState extends State<ExerciseDetailsScreen> {
   bool _sessionActive = false;
+  bool _paused = false;
   late int _durationMinutes;
+  int _elapsedSeconds = 0;
+  Timer? _timer;
   final TextEditingController _notesController = TextEditingController();
 
   @override
@@ -413,28 +418,90 @@ class _ExerciseDetailsScreenState extends State<ExerciseDetailsScreen> {
 
   @override
   void dispose() {
+    _timer?.cancel();
     _notesController.dispose();
     super.dispose();
   }
 
-  void _completeSession() {
+  int get _targetSeconds => _durationMinutes * 60;
+  int get _remainingSeconds => (_targetSeconds - _elapsedSeconds).clamp(0, _targetSeconds);
+
+  String _formatClock(int totalSeconds) {
+    final mins = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+    final secs = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    setState(() {
+      _sessionActive = true;
+      _paused = false;
+    });
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_paused) return;
+      setState(() {
+        _elapsedSeconds++;
+      });
+      if (_elapsedSeconds >= _targetSeconds) {
+        timer.cancel();
+        _saveSession(_durationMinutes);
+      }
+    });
+  }
+
+  void _togglePause() {
+    setState(() => _paused = !_paused);
+  }
+
+  void _stopTimer() {
+    _timer?.cancel();
+    setState(() {
+      _sessionActive = false;
+      _paused = false;
+      _elapsedSeconds = 0;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Session stopped. Seek medical advice if you felt any discomfort.',
+        ),
+      ),
+    );
+  }
+
+  void _completeTimedSession() {
+    _timer?.cancel();
+    final actualMinutes = _elapsedSeconds < 60
+        ? 1
+        : (_elapsedSeconds / 60).round().clamp(1, _durationMinutes);
+    _saveSession(actualMinutes);
+  }
+
+  void _saveSession(int minutes) {
     LocalHealthTrackingStore.instance.addExerciseSession(
       ExerciseSessionEntry(
         id: 'ex_${DateTime.now().microsecondsSinceEpoch}',
         category: widget.guide.category,
         activityName: widget.guide.name,
-        durationMinutes: _durationMinutes,
+        durationMinutes: minutes,
         completedAt: DateTime.now(),
         notes: _notesController.text.trim(),
       ),
     );
     setState(() {
       _sessionActive = false;
+      _paused = false;
+      _elapsedSeconds = 0;
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          '${widget.guide.name} ($_durationMinutes min) added.',
+          '${widget.guide.name} ($minutes min) added.',
         ),
       ),
     );
@@ -591,12 +658,51 @@ class _ExerciseDetailsScreenState extends State<ExerciseDetailsScreen> {
                             max: 60,
                             divisions: 11,
                             activeColor: palette.accentColor,
-                            onChanged: (val) {
-                              setState(() {
-                                _durationMinutes = val.round();
-                              });
-                            },
+                            onChanged: _sessionActive
+                                ? null
+                                : (val) {
+                                    setState(() {
+                                      _durationMinutes = val.round();
+                                    });
+                                  },
                           ),
+                          if (_sessionActive) ...[
+                            const SizedBox(height: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 14,
+                              ),
+                              decoration: BoxDecoration(
+                                color: palette.badgeFill,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    _formatClock(_remainingSeconds),
+                                    style: TextStyle(
+                                      fontSize: 32,
+                                      fontWeight: FontWeight.w800,
+                                      color: palette.accentColor,
+                                      letterSpacing: 1.2,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _paused
+                                        ? 'Paused · Elapsed ${_formatClock(_elapsedSeconds)}'
+                                        : 'Remaining · Elapsed ${_formatClock(_elapsedSeconds)}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: palette.subtitleColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           TextField(
                             controller: _notesController,
                             decoration: InputDecoration(
@@ -609,11 +715,7 @@ class _ExerciseDetailsScreenState extends State<ExerciseDetailsScreen> {
                           const SizedBox(height: 14),
                           if (!_sessionActive)
                             FilledButton.icon(
-                              onPressed: () {
-                                setState(() {
-                                  _sessionActive = true;
-                                });
-                              },
+                              onPressed: _startTimer,
                               icon: const Icon(Icons.play_arrow_rounded),
                               label: const Text('Start Session'),
                               style: FilledButton.styleFrom(
@@ -623,37 +725,45 @@ class _ExerciseDetailsScreenState extends State<ExerciseDetailsScreen> {
                               ),
                             )
                           else
-                            Row(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                Expanded(
-                                  child: FilledButton.icon(
-                                    onPressed: _completeSession,
-                                    icon: const Icon(Icons.check_rounded),
-                                    label: const Text('Complete Session'),
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: palette.accentColor,
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 14,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                OutlinedButton(
-                                  onPressed: () {
-                                    setState(() {
-                                      _sessionActive = false;
-                                    });
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Session stopped. Seek medical advice if you felt any discomfort.',
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: FilledButton.icon(
+                                        onPressed: _completeTimedSession,
+                                        icon: const Icon(Icons.check_rounded),
+                                        label: const Text('Finish & Save'),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: palette.accentColor,
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 14,
+                                          ),
                                         ),
                                       ),
-                                    );
-                                  },
-                                  child: const Text('Stop'),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    OutlinedButton.icon(
+                                      onPressed: _togglePause,
+                                      icon: Icon(
+                                        _paused
+                                            ? Icons.play_arrow_rounded
+                                            : Icons.pause_rounded,
+                                        size: 18,
+                                      ),
+                                      label: Text(_paused ? 'Resume' : 'Pause'),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                TextButton(
+                                  onPressed: _stopTimer,
+                                  child: const Text(
+                                    'Stop & Discard',
+                                    style: TextStyle(color: Color(0xFFD9385A)),
+                                  ),
                                 ),
                               ],
                             ),

@@ -156,6 +156,14 @@ class _FakeHealthRecordRepository implements HealthRecordRepository {
 
   @override
   Future<MedicalRecordItem> removeAttachment(String recordId) async => records.first;
+
+  @override
+  Future<MedicalRecordItem> analyzeRecord(
+    String recordId, {
+    String language = 'en',
+    bool force = false,
+  }) async =>
+      records.firstWhere((r) => r.id == recordId, orElse: () => records.first);
 }
 
 class _FakeVitalsRepository implements VitalsRepository {

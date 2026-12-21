@@ -68,12 +68,25 @@ class AppointmentRepository {
 
   Future<void> _scheduleLocal(String uid, AppointmentItem appointment) async {
     try {
+      final local = appointment.dateTime.toLocal();
+      final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+      final minute = local.minute.toString().padLeft(2, '0');
+      final period = local.hour >= 12 ? 'PM' : 'AM';
+      final doctor = appointment.doctorName.trim();
+      final hospital = appointment.hospitalName.trim();
+      final title = doctor.isNotEmpty
+          ? '📅 Visit with $doctor'
+          : '📅 Upcoming Appointment';
+      final body = hospital.isNotEmpty
+          ? '$hospital · Today at $hour:$minute $period · Tap to view details'
+          : 'Scheduled for ${local.day}/${local.month} at $hour:$minute $period · Tap to view details';
       await NotificationScheduler.instance.schedule(
         scope: uid,
         key: appointment.id,
-        title: 'MomCare appointment reminder',
-        body: 'You have an upcoming appointment.',
+        title: title,
+        body: body,
         at: appointment.reminderAt!,
+        payloadPrefix: 'appointment',
       );
     } catch (_) {}
   }

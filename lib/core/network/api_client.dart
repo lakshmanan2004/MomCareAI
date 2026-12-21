@@ -33,7 +33,7 @@ abstract class HttpJsonClient {
 
 class DartIoHttpJsonClient implements HttpJsonClient {
   DartIoHttpJsonClient({
-    this.timeout = const Duration(seconds: 20),
+    this.timeout = const Duration(seconds: 45),
     HttpClient? httpClient,
   }) : _httpClient = httpClient ?? HttpClient();
 
@@ -83,7 +83,7 @@ class DartIoHttpJsonClient implements HttpJsonClient {
       rethrow;
     } on TimeoutException {
       throw const ApiException(
-        message: 'Request timed out. Please check your internet connection.',
+        message: 'Request timed out. The server took too long to respond.',
         code: 'NETWORK_TIMEOUT',
       );
     } on SocketException {

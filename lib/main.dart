@@ -1,5 +1,7 @@
 import 'core/data/care_sync.dart';
 
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalCupertinoLocalizations, GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
 
 import 'app/localization/app_locale_controller.dart';
@@ -11,6 +13,7 @@ import 'features/splash/splash_screen.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   AppLocaleController.loadSavedLocale();
+  AppThemeController.loadSavedTheme();
   runApp(const MomCareApp());
 }
 
@@ -34,6 +37,8 @@ class MomCareApp extends StatelessWidget {
               localizationsDelegates: [
                 AppLocalizations.delegate,
                 ...GlobalMaterialLocalizations.delegates,
+                GlobalCupertinoLocalizations.delegate,
+                GlobalWidgetsLocalizations.delegate,
               ],
               themeMode: mode,
               scrollBehavior: const MaterialScrollBehavior().copyWith(

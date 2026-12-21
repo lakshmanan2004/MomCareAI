@@ -7,6 +7,8 @@ import '../../../app/localization/app_localizations.dart';
 import '../../../app/localization/language_selection_screen.dart';
 import '../../../app/theme/theme_controller.dart';
 import '../../../core/network/authenticated_api_client.dart';
+import '../../../core/widgets/ios_cupertino_date_picker.dart';
+import '../../../core/widgets/ios_segmented_control.dart';
 import '../../authentication/auth_controller.dart';
 import '../../authentication/auth_models.dart';
 import '../../portal_selection/portal_selection_screen.dart';
@@ -201,17 +203,189 @@ class _MomProfileViewState extends State<MomProfileView> {
   }
 
   Future<void> _updatePreferences(MomAppPreferences updated) async {
+    final previous = _data;
+    if (previous != null) {
+      setState(() {
+        _data = previous.copyWith(preferences: updated);
+      });
+    }
     AppLocaleController.setTamil(updated.language == MomAppLanguage.tamil);
     AuthController.instance.setLanguage(
       updated.language == MomAppLanguage.tamil
           ? AuthLanguage.tamil
           : AuthLanguage.english,
     );
-    final saved = await _repository.updatePreferences(updated);
-    if (!mounted) return;
-    setState(() {
-      _data = saved;
-    });
+    try {
+      final saved = await _repository.updatePreferences(updated);
+      if (!mounted) return;
+      setState(() {
+        _data = saved;
+      });
+    } catch (_) {
+      // Keep the user's immediate UI selection visible even if sync fails.
+    }
+  }
+
+  Future<void> _openViewProfileSheet(
+    MomDashboardPalette palette,
+    MomProfileData data,
+  ) async {
+    final info = data.personalInfo;
+    final preg = data.pregnancyInfo;
+    final isTamil = AppLocalizations.of(context).isTamil;
+    String fmtDate(DateTime? d) => d == null
+        ? (isTamil ? 'அமைக்கப்படவில்லை' : 'Not set')
+        : '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+    final rows = <(String, String)>[
+      (isTamil ? 'பெயர்' : 'Full Name', info.fullName.isEmpty ? '-' : info.fullName),
+      (isTamil ? 'மின்னஞ்சல்' : 'Email', info.email.isEmpty ? '-' : info.email),
+      (
+        isTamil ? 'தொலைபேசி' : 'Phone',
+        info.phoneNumber.isEmpty ? (isTamil ? 'அமைக்கப்படவில்லை' : 'Not set') : info.phoneNumber,
+      ),
+      (isTamil ? 'பிறந்த தேதி' : 'Date of Birth', fmtDate(info.dateOfBirth)),
+      if ((info.city ?? '').trim().isNotEmpty ||
+          (info.state ?? '').trim().isNotEmpty ||
+          (info.country ?? '').trim().isNotEmpty)
+        (
+          isTamil ? 'இருப்பிடம்' : 'Location',
+          [info.city, info.state, info.country]
+              .where((e) => (e ?? '').trim().isNotEmpty)
+              .join(', '),
+        ),
+      if (preg.lmpDate != null)
+        (isTamil ? 'கடைசி மாதவிடாய் (LMP)' : 'LMP Date', fmtDate(preg.lmpDate)),
+      if (preg.dueDate != null)
+        (isTamil ? 'பிரசவ தேதி (EDD)' : 'Estimated Due Date', fmtDate(preg.dueDate)),
+      if (preg.currentWeek() != null)
+        (
+          isTamil ? 'கர்ப்ப வாரம்' : 'Current Week',
+          isTamil ? 'வாரம் ${preg.currentWeek()}' : 'Week ${preg.currentWeek()}',
+        ),
+      if (preg.pregnancyType.trim().isNotEmpty)
+        (isTamil ? 'கர்ப்ப வகை' : 'Pregnancy Type', preg.pregnancyType),
+    ];
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => SafeArea(
+        child: Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.78,
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          decoration: BoxDecoration(
+            color: palette.scaffoldBackground,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: palette.subtitleColor.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Icon(Icons.badge_outlined, color: palette.accentColor),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        isTamil ? 'சுயவிவரத்தைக் காண்க' : 'View Profile',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: palette.titleColor,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: Icon(Icons.close_rounded, color: palette.subtitleColor),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                MomGlassCard(
+                  palette: palette,
+                  borderRadius: 20,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < rows.length; i++) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                rows[i].$1,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: palette.subtitleColor,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  rows[i].$2,
+                                  textAlign: TextAlign.end,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: palette.titleColor,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (i != rows.length - 1)
+                          Divider(
+                            height: 1,
+                            thickness: 0.6,
+                            color: palette.trackColor,
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _openEditProfileSheet(palette, data);
+                  },
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: Text(AppLocalizations.of(context).editProfileLabel),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: palette.accentColor,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _openEditProfileSheet(
@@ -1277,32 +1451,22 @@ class _MomProfileViewState extends State<MomProfileView> {
                   ),
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  color: palette.trackColor,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _SegmentedChip(
-                      palette: palette,
-                      label: 'EN',
-                      isSelected: prefs.language == MomAppLanguage.english,
-                      onTap: () => _updatePreferences(
-                        prefs.copyWith(language: MomAppLanguage.english),
-                      ),
+              SizedBox(
+                width: 136,
+                child: IosSegmentedControl(
+                  options: const ['EN', 'தமிழ்'],
+                  selectedIndex:
+                      prefs.language == MomAppLanguage.tamil ? 1 : 0,
+                  accentColor: palette.accentColor,
+                  subtitleColor: palette.subtitleColor,
+                  trackColor: palette.trackColor,
+                  onChanged: (idx) => _updatePreferences(
+                    prefs.copyWith(
+                      language: idx == 1
+                          ? MomAppLanguage.tamil
+                          : MomAppLanguage.english,
                     ),
-                    _SegmentedChip(
-                      palette: palette,
-                      label: 'தமிழ்',
-                      isSelected: prefs.language == MomAppLanguage.tamil,
-                      onTap: () => _updatePreferences(
-                        prefs.copyWith(language: MomAppLanguage.tamil),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ],
@@ -1327,37 +1491,29 @@ class _MomProfileViewState extends State<MomProfileView> {
                       ),
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: palette.trackColor,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _SegmentedChip(
-                          palette: palette,
-                          label: AppLocalizations.of(context).themeSystem,
-                          isSelected: mode == ThemeMode.system,
-                          onTap: () =>
-                              AppThemeController.setThemeMode(ThemeMode.system),
-                        ),
-                        _SegmentedChip(
-                          palette: palette,
-                          label: AppLocalizations.of(context).themeLight,
-                          isSelected: mode == ThemeMode.light,
-                          onTap: () =>
-                              AppThemeController.setThemeMode(ThemeMode.light),
-                        ),
-                        _SegmentedChip(
-                          palette: palette,
-                          label: AppLocalizations.of(context).themeDark,
-                          isSelected: mode == ThemeMode.dark,
-                          onTap: () =>
-                              AppThemeController.setThemeMode(ThemeMode.dark),
-                        ),
+                  SizedBox(
+                    width: 192,
+                    child: IosSegmentedControl(
+                      options: [
+                        AppLocalizations.of(context).themeSystem,
+                        AppLocalizations.of(context).themeLight,
+                        AppLocalizations.of(context).themeDark,
                       ],
+                      selectedIndex: switch (mode) {
+                        ThemeMode.system => 0,
+                        ThemeMode.light => 1,
+                        ThemeMode.dark => 2,
+                      },
+                      accentColor: palette.accentColor,
+                      subtitleColor: palette.subtitleColor,
+                      trackColor: palette.trackColor,
+                      onChanged: (idx) => AppThemeController.setThemeMode(
+                        switch (idx) {
+                          1 => ThemeMode.light,
+                          2 => ThemeMode.dark,
+                          _ => ThemeMode.system,
+                        },
+                      ),
                     ),
                   ),
                 ],
@@ -1543,6 +1699,15 @@ class _MomProfileViewState extends State<MomProfileView> {
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
       child: Column(
         children: [
+          _ActionListRow(
+            palette: palette,
+            icon: Icons.badge_outlined,
+            label: AppLocalizations.of(context).isTamil
+                ? 'சுயவிவரத்தைக் காண்க'
+                : 'View Profile',
+            onTap: () => _openViewProfileSheet(palette, data),
+          ),
+          Divider(height: 1, thickness: 0.7, color: palette.trackColor),
           _ActionListRow(
             palette: palette,
             icon: Icons.person_outline_rounded,
@@ -1792,52 +1957,6 @@ class _SwitchSettingRow extends StatelessWidget {
   }
 }
 
-class _SegmentedChip extends StatelessWidget {
-  const _SegmentedChip({
-    required this.palette,
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final MomDashboardPalette palette;
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected ? palette.accentColor : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: palette.accentColor.withValues(alpha: 0.34),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ]
-              : null,
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            color: isSelected ? Colors.white : palette.titleColor,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _ActionListRow extends StatelessWidget {
   const _ActionListRow({
     required this.palette,
@@ -2041,67 +2160,17 @@ class _EditPregnancyInfoSheetState extends State<_EditPregnancyInfoSheet> {
     required DateTime minimumDate,
     required DateTime maximumDate,
   }) async {
-    var tempDate = initialDate;
-    if (tempDate.isBefore(minimumDate)) tempDate = minimumDate;
-    if (tempDate.isAfter(maximumDate)) tempDate = maximumDate;
-
     final palette = widget.palette;
-
-    return showModalBottomSheet<DateTime>(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return showIosCupertinoDatePicker(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: MomGlassCard(
-            palette: palette,
-            borderRadius: 28,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.of(sheetContext).pop(),
-                      child: Text(
-                        'Cancel',
-                        style: TextStyle(
-                          color: palette.subtitleColor,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.of(sheetContext).pop(tempDate),
-                      child: Text(
-                        'Done',
-                        style: TextStyle(
-                          color: palette.accentColor,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(
-                  height: 200,
-                  child: _IosWheelDatePicker(
-                    palette: palette,
-                    initialDate: tempDate,
-                    minimumDate: minimumDate,
-                    maximumDate: maximumDate,
-                    onDateChanged: (date) {
-                      tempDate = date;
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      initialDate: initialDate,
+      minimumDate: minimumDate,
+      maximumDate: maximumDate,
+      surfaceColor: isDark ? const Color(0xFF1F1620) : Colors.white,
+      accentColor: palette.accentColor,
+      textSecondaryColor: palette.subtitleColor,
+      borderColor: palette.trackColor,
     );
   }
 

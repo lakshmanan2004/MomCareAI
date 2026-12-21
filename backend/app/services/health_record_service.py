@@ -507,3 +507,108 @@ class HealthRecordService:
                 raise HealthRecordService._map_storage_error(exc) from exc
 
         return deleted
+
+    @staticmethod
+    def analyze_record(
+        record_id: str,
+        current_user: dict,
+        language: str = "en",
+        force: bool = False,
+    ) -> dict:
+        from app.services.ai_service import AIService
+
+        uid = HealthRecordService._validate_mom_context(current_user)
+        cleaned_id = HealthRecordService._validate_record_id(record_id)
+        record = HealthRecordService.get_record(cleaned_id, current_user)
+        normalized_lang = "ta" if language == "ta" else "en"
+
+        existing_analysis = record.get("ai_analysis")
+        if (
+            not force
+            and isinstance(existing_analysis, dict)
+            and existing_analysis.get("summary")
+            and existing_analysis.get("language", "en") == normalized_lang
+        ):
+            return {
+                "cached": True,
+                "analysis": existing_analysis,
+                "record": record,
+            }
+
+        attachment = record.get("attachment")
+        file_bytes: bytes | None = None
+        mime_type: str | None = None
+        if isinstance(attachment, dict) and attachment.get("storage_path"):
+            storage_path = attachment["storage_path"]
+            if not HealthRecordService._has_owned_attachment_prefix(
+                uid, cleaned_id, storage_path
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Attachment is not authorized for this health record.",
+                )
+            try:
+                file_bytes = StorageService.download_attachment(storage_path)
+            except (
+                StorageNotFoundError,
+                StorageConfigurationError,
+                StorageTimeoutError,
+                StorageUpstreamError,
+            ) as exc:
+                raise HealthRecordService._map_storage_error(exc) from exc
+
+            file_type = attachment.get("file_type", "PDF")
+            default_mime, _ = _FORMAT_SPECS.get(file_type, ("application/pdf", "pdf"))
+            mime_type = attachment.get("content_type") or default_mime
+            if mime_type == "image/jpg":
+                mime_type = "image/jpeg"
+            if mime_type not in {
+                "application/pdf",
+                "image/jpeg",
+                "image/png",
+                "image/webp",
+            }:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Only PDF, JPEG, PNG, and WEBP attachments can be analyzed.",
+                )
+            if len(file_bytes) > MAX_ATTACHMENT_BYTES:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail="Attachment exceeds the maximum size for AI analysis.",
+                )
+        elif not str(record.get("description") or "").strip():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Attach a report file or add description notes before analyzing.",
+            )
+
+        _, pregnancy_context = AIService.get_verified_pregnancy_context(uid, "mom")
+        analysis = AIService.analyze_health_record_document(
+            record_title=str(record.get("title") or ""),
+            category=str(record.get("category") or "other_documents"),
+            record_date=str(record.get("record_date") or ""),
+            doctor_or_hospital=str(record.get("doctor_or_hospital") or ""),
+            description=str(record.get("description") or ""),
+            file_bytes=file_bytes,
+            mime_type=mime_type,
+            language=normalized_lang,
+            pregnancy_context=pregnancy_context,
+        )
+
+        updated = HealthRecordRepository.save_ai_analysis(
+            record_id=cleaned_id,
+            owner_uid=uid,
+            analysis=analysis,
+        )
+        if updated is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Health record not found.",
+            )
+
+        return {
+            "cached": False,
+            "analysis": analysis,
+            "record": updated,
+        }

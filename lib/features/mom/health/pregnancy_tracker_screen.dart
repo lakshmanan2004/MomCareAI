@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../core/widgets/ios_cupertino_date_picker.dart';
 import '../../../core/data/backend_models.dart';
 import '../../../core/data/family_context_store.dart';
 import '../../../core/data/pregnancy_calculations.dart';
@@ -144,11 +145,11 @@ class _PregnancyTrackerScreenState extends State<PregnancyTrackerScreen> {
   Future<void> _editDueDate(PregnancyProfileModel profile) async {
     final initial = profile.expectedDueDate ??
         PregnancyCalculations.shift(profile.lastMenstrualPeriod!, 280);
-    final picked = await showDatePicker(
+    final picked = await showIosCupertinoDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: PregnancyCalculations.shift(initial, -280),
-      lastDate: PregnancyCalculations.shift(DateTime.now(), 280),
+      minimumDate: PregnancyCalculations.shift(initial, -280),
+      maximumDate: PregnancyCalculations.shift(DateTime.now(), 280),
     );
     if (picked == null || !mounted) return;
     try {
@@ -785,11 +786,11 @@ class _VitalEntryDialogState extends State<_VitalEntryDialog> {
             const SizedBox(height: 12),
             InkWell(
               onTap: () async {
-                final picked = await showDatePicker(
+                final picked = await showIosCupertinoDatePicker(
                   context: context,
                   initialDate: _selectedDate,
-                  firstDate: DateTime(2020),
-                  lastDate: DateTime.now(),
+                  minimumDate: DateTime(2020),
+                  maximumDate: DateTime.now(),
                 );
                 if (picked != null) setState(() => _selectedDate = picked);
               },

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/language_controller.dart';
 import '../../../app/theme/theme_controller.dart';
+import '../../../core/widgets/ios_segmented_control.dart';
 import '../home/dad_dashboard_palette.dart';
 import '../home/widgets/dad_glass_card.dart';
 import 'dad_family_sharing_screen.dart';
@@ -561,39 +562,16 @@ class _SegmentedPillRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: palette.trackColor,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: List.generate(options.length, (idx) {
-            final isSelected = idx == selectedIndex;
-            return GestureDetector(
-              onTap: () => onSelect(idx),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: isSelected ? palette.accentColor : Colors.transparent,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  options[idx],
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: isSelected ? Colors.white : palette.titleColor,
-                  ),
-                ),
-              ),
-            );
-          }),
-        ),
+    final width = options.length >= 3 ? 186.0 : 136.0;
+    return SizedBox(
+      width: width,
+      child: IosSegmentedControl(
+        options: options,
+        selectedIndex: selectedIndex,
+        accentColor: palette.accentColor,
+        subtitleColor: palette.subtitleColor,
+        trackColor: palette.trackColor,
+        onChanged: onSelect,
       ),
     );
   }

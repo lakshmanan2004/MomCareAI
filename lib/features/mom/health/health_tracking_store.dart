@@ -298,6 +298,44 @@ class RecordAttachment {
   bool get isRemote => storagePath != null && storagePath!.isNotEmpty;
 }
 
+class HealthRecordExtractedValue {
+  const HealthRecordExtractedValue({
+    required this.label,
+    required this.value,
+    this.unit = '',
+    this.meaning = '',
+    this.status = 'info',
+  });
+
+  final String label;
+  final String value;
+  final String unit;
+  final String meaning;
+  final String status;
+}
+
+class HealthRecordAIAnalysis {
+  const HealthRecordAIAnalysis({
+    required this.summary,
+    this.keyValues = const [],
+    this.flagsToDiscuss = const [],
+    this.suggestedQuestions = const [],
+    required this.disclaimer,
+    this.language = 'en',
+    required this.analyzedAt,
+    this.hasUrgentWarning = false,
+  });
+
+  final String summary;
+  final List<HealthRecordExtractedValue> keyValues;
+  final List<String> flagsToDiscuss;
+  final List<String> suggestedQuestions;
+  final String disclaimer;
+  final String language;
+  final DateTime analyzedAt;
+  final bool hasUrgentWarning;
+}
+
 class MedicalRecordItem {
   const MedicalRecordItem({
     required this.id,
@@ -307,6 +345,7 @@ class MedicalRecordItem {
     this.doctorOrHospital = '',
     this.description = '',
     this.attachment,
+    this.aiAnalysis,
   });
 
   final String id;
@@ -316,6 +355,7 @@ class MedicalRecordItem {
   final String doctorOrHospital;
   final String description;
   final RecordAttachment? attachment;
+  final HealthRecordAIAnalysis? aiAnalysis;
 
   MedicalRecordItem copyWith({
     String? title,
@@ -325,6 +365,8 @@ class MedicalRecordItem {
     String? description,
     RecordAttachment? attachment,
     bool clearAttachment = false,
+    HealthRecordAIAnalysis? aiAnalysis,
+    bool clearAiAnalysis = false,
   }) {
     return MedicalRecordItem(
       id: id,
@@ -334,6 +376,7 @@ class MedicalRecordItem {
       doctorOrHospital: doctorOrHospital ?? this.doctorOrHospital,
       description: description ?? this.description,
       attachment: clearAttachment ? null : (attachment ?? this.attachment),
+      aiAnalysis: clearAiAnalysis ? null : (aiAnalysis ?? this.aiAnalysis),
     );
   }
 }

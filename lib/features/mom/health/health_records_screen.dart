@@ -8,10 +8,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/app_localizations.dart';
 import '../../../core/network/ai_chat_api_client.dart';
+import '../../../core/widgets/ios_cupertino_date_picker.dart';
+import '../../../core/widgets/mom_ai_response_view.dart';
 import '../../authentication/auth_controller.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
 import '../home/widgets/mom_filter_dropdown.dart';
+import 'backend_health_models.dart';
 import 'health_tracking_store.dart';
 import 'health_repositories.dart';
 
@@ -723,11 +726,17 @@ class _AddEditHealthRecordScreenState extends State<AddEditHealthRecordScreen> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final palette = MomDashboardPalette.fromBrightness(isDark);
+    final picked = await showIosCupertinoDatePicker(
       context: context,
       initialDate: _recordDate,
-      firstDate: DateTime(2015),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      minimumDate: DateTime(2015),
+      maximumDate: DateTime.now().add(const Duration(days: 365)),
+      surfaceColor: palette.scaffoldBackground,
+      accentColor: palette.accentColor,
+      textSecondaryColor: palette.subtitleColor,
+      borderColor: palette.trackColor,
     );
     if (picked != null) {
       setState(() {
@@ -1380,6 +1389,14 @@ class HealthRecordDetailsScreen extends StatelessWidget {
                             ),
                           ),
                         ],
+                        const SizedBox(height: 14),
+                        _HealthRecordAIAnalysisCard(
+                          record: current,
+                          palette: palette,
+                          repository: _effectiveRepository,
+                          useBackend: repository != null ||
+                              Platform.environment['FLUTTER_TEST'] != 'true',
+                        ),
                         const SizedBox(height: 18),
                         Row(
                           children: [
@@ -1550,36 +1567,42 @@ class _AiExplainRecordCardState extends State<_AiExplainRecordCard> {
             ),
           ],
           if (_explanation != null && _explanation!.isNotEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             if (_usedAttachment)
               Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  isTamil
-                      ? 'இணைக்கப்பட்ட கோப்பு பகுப்பாய்வு செய்யப்பட்டது'
-                      : 'Analyzed attached file',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: palette.accentColor,
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.accentColor.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      isTamil
+                          ? 'இணைக்கப்பட்ட கோப்பு பகுப்பாய்வு செய்யப்பட்டது'
+                          : 'Analyzed attached file',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.accentColor,
+                      ),
+                    ),
                   ),
                 ),
               ),
-            Text(
-              _explanation!,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.45,
-                color: palette.titleColor,
-              ),
+            MomAiResponseView(
+              content: _explanation!,
+              disclaimer: _disclaimer,
+              textColor: palette.titleColor,
+              subtitleColor: palette.subtitleColor,
+              accentColor: palette.accentColor,
+              baseFontSize: 13.5,
             ),
-            if (_disclaimer != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _disclaimer!,
-                style: TextStyle(fontSize: 11.5, color: palette.subtitleColor),
-              ),
-            ],
           ],
         ],
       ),
@@ -1796,6 +1819,1043 @@ class _AttachmentPreviewBoxState extends State<_AttachmentPreviewBox> {
           ),
         ],
       ],
+    );
+  }
+}
+
+class _HealthRecordAIAnalysisCard extends StatefulWidget {
+  const _HealthRecordAIAnalysisCard({
+    required this.record,
+    required this.palette,
+    required this.repository,
+    required this.useBackend,
+  });
+
+  final MedicalRecordItem record;
+  final MomDashboardPalette palette;
+  final HealthRecordRepository repository;
+  final bool useBackend;
+
+  @override
+  State<_HealthRecordAIAnalysisCard> createState() =>
+      _HealthRecordAIAnalysisCardState();
+}
+
+class _HealthRecordAIAnalysisCardState
+    extends State<_HealthRecordAIAnalysisCard> {
+  bool _loading = false;
+  String? _selectedLanguage;
+  final Set<String> _savedQuestions = <String>{};
+  final Set<String> _syncingVitals = <String>{};
+  final Set<String> _syncedVitals = <String>{};
+
+  VitalKind? _matchVitalKind(String label) {
+    final normalized = label.toLowerCase().trim();
+    if (normalized.contains('blood pressure') || normalized == 'bp') {
+      return VitalKind.bloodPressure;
+    }
+    if (normalized.contains('weight')) {
+      return VitalKind.weight;
+    }
+    if (normalized.contains('blood sugar') ||
+        normalized.contains('glucose') ||
+        normalized == 'fbs' ||
+        normalized == 'rbs') {
+      return VitalKind.bloodSugar;
+    }
+    if ((normalized.contains('heart rate') && !normalized.contains('fetal')) ||
+        normalized == 'pulse' ||
+        normalized == 'hr') {
+      return VitalKind.heartRate;
+    }
+    if (normalized.contains('temperature') || normalized == 'temp') {
+      return VitalKind.temperature;
+    }
+    return null;
+  }
+
+  String _normalizeVitalValue(VitalKind kind, String rawValue) {
+    final cleaned = rawValue.trim();
+    if (kind == VitalKind.bloodPressure) {
+      final m = RegExp(r'(\d{2,3})\s*/\s*(\d{2,3})').firstMatch(cleaned);
+      if (m == null) return '';
+      return '${m.group(1)}/${m.group(2)}';
+    }
+    final m = RegExp(r'\d+(?:\.\d+)?').firstMatch(cleaned);
+    return m?.group(0) ?? '';
+  }
+
+  String _defaultVitalUnit(VitalKind kind, String rawUnit) {
+    final unit = rawUnit.trim();
+    if (unit.isNotEmpty) return unit;
+    return switch (kind) {
+      VitalKind.weight => 'kg',
+      VitalKind.bloodPressure => 'mmHg',
+      VitalKind.bloodSugar => 'mg/dL',
+      VitalKind.heartRate => 'bpm',
+      VitalKind.temperature => '°C',
+      VitalKind.other => '',
+    };
+  }
+
+  bool _isOlderThanLatestLog(VitalKind kind) {
+    final reportDate = DateTime(
+      widget.record.recordDate.year,
+      widget.record.recordDate.month,
+      widget.record.recordDate.day,
+    );
+    VitalReadingEntry? latest;
+    for (final entry in LocalHealthTrackingStore.instance.vitalReadings) {
+      if (entry.kind != kind) continue;
+      if (latest == null || entry.recordedAt.isAfter(latest.recordedAt)) {
+        latest = entry;
+      }
+    }
+    if (latest == null) return false;
+    final latestDate = DateTime(
+      latest.recordedAt.year,
+      latest.recordedAt.month,
+      latest.recordedAt.day,
+    );
+    return reportDate.isBefore(latestDate);
+  }
+
+  bool _isAlreadyLoggedFromReport(VitalKind kind, String value) {
+    final tag = '[rec:${widget.record.id}]';
+    return LocalHealthTrackingStore.instance.vitalReadings.any(
+      (entry) =>
+          entry.kind == kind &&
+          entry.value.trim() == value.trim() &&
+          entry.notes.contains(tag),
+    );
+  }
+
+  Future<void> _syncVitalToTracker(
+    HealthRecordExtractedValue kv,
+    VitalKind kind,
+    String normalizedValue,
+    bool isTamil,
+  ) async {
+    final key = '${kind.name}_$normalizedValue';
+    if (_syncingVitals.contains(key)) return;
+    setState(() => _syncingVitals.add(key));
+    final unit = _defaultVitalUnit(kind, kv.unit);
+    final payload = VitalPayload(
+      kind: kind,
+      value: normalizedValue,
+      unit: unit,
+      recordedAt: widget.record.recordDate,
+      notes: 'From report: ${widget.record.title} [rec:${widget.record.id}]',
+    );
+    try {
+      VitalReadingEntry saved;
+      if (widget.useBackend) {
+        saved = await BackendVitalsRepository().createVital(payload);
+      } else {
+        saved = VitalReadingEntry(
+          id: 'vital_${DateTime.now().microsecondsSinceEpoch}',
+          kind: kind,
+          value: normalizedValue,
+          unit: unit,
+          recordedAt: widget.record.recordDate,
+          notes: payload.notes,
+        );
+      }
+      LocalHealthTrackingStore.instance.addVitalReading(saved);
+      if (!mounted) return;
+      setState(() => _syncedVitals.add(key));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isTamil
+                ? '${kv.label} Health Tracker இல் சேர்க்கப்பட்டது.'
+                : 'Added ${kv.label} to Health Tracker.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to sync vital: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _syncingVitals.remove(key));
+    }
+  }
+
+  String _activeLanguage(BuildContext context) {
+    return _selectedLanguage ??
+        widget.record.aiAnalysis?.language ??
+        (AppLocalizations.of(context).isTamil ? 'ta' : 'en');
+  }
+
+  Future<void> _runAnalysis({bool force = false, String? language}) async {
+    final targetLang = language ?? _activeLanguage(context);
+    setState(() {
+      _selectedLanguage = targetLang;
+      _loading = true;
+    });
+    try {
+      if (!widget.useBackend) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('AI report analysis requires an active backend connection.'),
+          ),
+        );
+        return;
+      }
+      final updated = await widget.repository.analyzeRecord(
+        widget.record.id,
+        language: targetLang,
+        force: force,
+      );
+      LocalHealthTrackingStore.instance.updateMedicalRecord(updated);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to analyze report: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _openAskAiAboutTerm(HealthRecordExtractedValue kv, String language) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _ExplainTermSheet(
+        palette: widget.palette,
+        term: kv.label,
+        valueText: kv.unit.isEmpty ? kv.value : '${kv.value} ${kv.unit}',
+        language: language,
+      ),
+    );
+  }
+
+  void _saveDoctorQuestion(String question, bool isTamil) {
+    final trimmed = question.trim();
+    if (trimmed.isEmpty || _savedQuestions.contains(trimmed)) return;
+    LocalHealthTrackingStore.instance.addDoctorQuestion(trimmed);
+    setState(() => _savedQuestions.add(trimmed));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isTamil
+              ? 'மருத்துவர் கேள்விகள் பட்டியலில் சேமிக்கப்பட்டது.'
+              : 'Saved to Doctor Questions.',
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionBlock({
+    required String title,
+    required Widget child,
+    required MomDashboardPalette palette,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.04)
+            : Colors.white.withValues(alpha: 0.58),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: palette.accentColor.withValues(alpha: isDark ? 0.18 : 0.12),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 12.8,
+              fontWeight: FontWeight.w700,
+              color: palette.titleColor,
+            ),
+          ),
+          const SizedBox(height: 8),
+          child,
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final activeLang = _activeLanguage(context);
+    final isTamil = activeLang == 'ta';
+    final analysis = widget.record.aiAnalysis;
+    final canAnalyze = widget.record.attachment != null ||
+        widget.record.description.trim().isNotEmpty;
+
+    return MomGlassCard(
+      palette: palette,
+      borderRadius: 22,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: palette.badgeFill,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 18,
+                  color: palette.accentColor,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isTamil ? 'AI அறிக்கை சுருக்கம்' : 'AI Report Summary',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: palette.titleColor,
+                      ),
+                    ),
+                    Text(
+                      isTamil
+                          ? 'எளிய விளக்கம் · மருத்துவர் கேள்விகள்'
+                          : 'Plain-language summary & doctor questions',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: palette.subtitleColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (analysis != null && !_loading)
+                IconButton(
+                  tooltip: isTamil ? 'மீண்டும் பகுப்பாய்வு' : 'Re-analyze',
+                  onPressed: () => _runAnalysis(force: true, language: activeLang),
+                  icon: Icon(
+                    Icons.refresh_rounded,
+                    size: 20,
+                    color: palette.accentColor,
+                  ),
+                ),
+            ],
+          ),
+          if (canAnalyze) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Text(
+                  isTamil ? 'மொழி:' : 'Language:',
+                  style: TextStyle(
+                    fontSize: 11.8,
+                    fontWeight: FontWeight.w600,
+                    color: palette.subtitleColor,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _LangChip(
+                  label: 'English',
+                  selected: activeLang == 'en',
+                  palette: palette,
+                  onTap: _loading
+                      ? null
+                      : () {
+                          if (activeLang != 'en' && analysis != null) {
+                            _runAnalysis(language: 'en');
+                          } else {
+                            setState(() => _selectedLanguage = 'en');
+                          }
+                        },
+                ),
+                const SizedBox(width: 6),
+                _LangChip(
+                  label: 'தமிழ்',
+                  selected: activeLang == 'ta',
+                  palette: palette,
+                  onTap: _loading
+                      ? null
+                      : () {
+                          if (activeLang != 'ta' && analysis != null) {
+                            _runAnalysis(language: 'ta');
+                          } else {
+                            setState(() => _selectedLanguage = 'ta');
+                          }
+                        },
+                ),
+              ],
+            ),
+          ],
+          if (_loading) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: palette.accentColor,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    isTamil
+                        ? 'அறிக்கையைப் படித்து சுருக்கம் தயாரிக்கிறது...'
+                        : 'Reading report and preparing summary...',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: palette.subtitleColor,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ] else if (analysis == null) ...[
+            const SizedBox(height: 12),
+            Text(
+              canAnalyze
+                  ? (isTamil
+                      ? 'முக்கிய அளவுகள், மருத்துவரிடம் கேட்க வேண்டிய குறிப்புகள் மற்றும் கேள்விகளை AI உதவியுடன் பெறுங்கள்.'
+                      : 'Extract key values, items to discuss, and suggested questions for your next doctor visit.')
+                  : (isTamil
+                      ? 'பகுப்பாய்வு செய்ய அறிக்கை கோப்பு அல்லது குறிப்புகளைச் சேர்க்கவும்.'
+                      : 'Attach a report file or add description notes to enable AI analysis.'),
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                color: palette.subtitleColor,
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: canAnalyze ? () => _runAnalysis() : null,
+              icon: const Icon(Icons.auto_awesome_rounded, size: 17),
+              label: Text(
+                isTamil ? 'AI மூலம் பகுப்பாய்வு செய்' : 'Analyze with AI',
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: palette.accentColor,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ] else ...[
+            if (analysis.hasUrgentWarning) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD9385A).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: const Color(0xFFD9385A).withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.warning_amber_rounded,
+                      size: 18,
+                      color: Color(0xFFD9385A),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        isTamil
+                            ? 'முக்கிய கவனம் தேவை: உடனடியாக உங்கள் மருத்துவரைத் தொடர்பு கொள்ளவும்.'
+                            : 'Important attention noted — please contact your doctor promptly.',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFD9385A),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            _buildSectionBlock(
+              palette: palette,
+              title: isTamil
+                  ? 'உங்கள் அறிக்கையைப் புரிந்துகொள்ளுதல்'
+                  : 'Understanding your report',
+              child: MomAiMarkdownBody(
+                data: analysis.summary,
+                textColor: palette.titleColor,
+                subtitleColor: palette.subtitleColor,
+                accentColor: palette.accentColor,
+                baseFontSize: 13.5,
+              ),
+            ),
+            if (analysis.keyValues.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _buildSectionBlock(
+                palette: palette,
+                title: isTamil
+                    ? 'முக்கிய அளவுகள் மற்றும் அவற்றின் பொருள்'
+                    : 'Key measurements and their meanings',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: List.generate(analysis.keyValues.length, (i) {
+                    final kv = analysis.keyValues[i];
+                    final valueText =
+                        kv.unit.isEmpty ? kv.value : '${kv.value} ${kv.unit}';
+                    final isDark =
+                        Theme.of(context).brightness == Brightness.dark;
+                    return Container(
+                      margin: EdgeInsets.only(
+                        bottom: i == analysis.keyValues.length - 1 ? 0 : 8,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: palette.accentColor
+                            .withValues(alpha: isDark ? 0.12 : 0.06),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: palette.accentColor
+                              .withValues(alpha: isDark ? 0.24 : 0.16),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text.rich(
+                                  TextSpan(
+                                    style: TextStyle(
+                                      fontSize: 12.6,
+                                      color: palette.titleColor,
+                                      height: 1.3,
+                                    ),
+                                    children: [
+                                      TextSpan(
+                                        text: '${kv.label}: ',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      TextSpan(
+                                        text: valueText,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: palette.accentColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              TextButton.icon(
+                                onPressed: () =>
+                                    _openAskAiAboutTerm(kv, activeLang),
+                                icon: Icon(
+                                  Icons.help_outline_rounded,
+                                  size: 14,
+                                  color: palette.accentColor,
+                                ),
+                                label: Text(
+                                  isTamil ? 'விளக்கு' : 'Ask AI',
+                                  style: TextStyle(
+                                    fontSize: 11.2,
+                                    fontWeight: FontWeight.w700,
+                                    color: palette.accentColor,
+                                  ),
+                                ),
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (kv.meaning.trim().isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              kv.meaning.trim(),
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.38,
+                                color: palette.subtitleColor,
+                              ),
+                            ),
+                          ],
+                          Builder(
+                            builder: (context) {
+                              final matchedKind = _matchVitalKind(kv.label);
+                              if (matchedKind == null) {
+                                return const SizedBox.shrink();
+                              }
+                              final normalizedValue =
+                                  _normalizeVitalValue(matchedKind, kv.value);
+                              if (normalizedValue.isEmpty) {
+                                return const SizedBox.shrink();
+                              }
+                              final syncKey =
+                                  '${matchedKind.name}_$normalizedValue';
+                              final alreadySynced =
+                                  _syncedVitals.contains(syncKey) ||
+                                      _isAlreadyLoggedFromReport(
+                                        matchedKind,
+                                        normalizedValue,
+                                      );
+                              final isOlder =
+                                  _isOlderThanLatestLog(matchedKind);
+                              final isSyncing =
+                                  _syncingVitals.contains(syncKey);
+
+                              if (alreadySynced) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.check_circle_rounded,
+                                        size: 14,
+                                        color: palette.accentColor,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        isTamil
+                                            ? 'Health Tracker இல் சேர்க்கப்பட்டது'
+                                            : 'Synced to Health Tracker',
+                                        style: TextStyle(
+                                          fontSize: 11.4,
+                                          fontWeight: FontWeight.w600,
+                                          color: palette.accentColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }
+                              if (isOlder) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    isTamil
+                                        ? 'இதைவிட புதிய பதிவு Tracker இல் ஏற்கனவே உள்ளது.'
+                                        : 'Newer reading already logged in Tracker.',
+                                    style: TextStyle(
+                                      fontSize: 11.2,
+                                      fontStyle: FontStyle.italic,
+                                      color: palette.subtitleColor,
+                                    ),
+                                  ),
+                                );
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: OutlinedButton.icon(
+                                    onPressed: isSyncing
+                                        ? null
+                                        : () => _syncVitalToTracker(
+                                              kv,
+                                              matchedKind,
+                                              normalizedValue,
+                                              isTamil,
+                                            ),
+                                    icon: isSyncing
+                                        ? const SizedBox(
+                                            width: 12,
+                                            height: 12,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                        : Icon(
+                                            Icons.sync_rounded,
+                                            size: 14,
+                                            color: palette.accentColor,
+                                          ),
+                                    label: Text(
+                                      isTamil
+                                          ? 'Tracker இல் சேர்'
+                                          : 'Add to Health Tracker',
+                                      style: TextStyle(
+                                        fontSize: 11.4,
+                                        fontWeight: FontWeight.w700,
+                                        color: palette.accentColor,
+                                      ),
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 5,
+                                      ),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      side: BorderSide(
+                                        color: palette.accentColor
+                                            .withValues(alpha: 0.35),
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ),
+              ),
+            ],
+            if (analysis.flagsToDiscuss.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _buildSectionBlock(
+                palette: palette,
+                title: isTamil
+                    ? 'முக்கிய முடிவுகள் மற்றும் விவாதிக்க வேண்டியவை'
+                    : 'Screening results or important findings',
+                child: MomAiMarkdownBody(
+                  data: analysis.flagsToDiscuss
+                      .map((flag) => '- $flag')
+                      .join('\n'),
+                  textColor: palette.titleColor,
+                  subtitleColor: palette.subtitleColor,
+                  accentColor: palette.accentColor,
+                  baseFontSize: 13,
+                ),
+              ),
+            ],
+            if (analysis.suggestedQuestions.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _buildSectionBlock(
+                palette: palette,
+                title: isTamil
+                    ? 'மருத்துவரிடம் கேட்க வேண்டிய கேள்விகள்'
+                    : 'Questions to ask your doctor',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: List.generate(analysis.suggestedQuestions.length, (i) {
+                    final question = analysis.suggestedQuestions[i];
+                    final isSaved = _savedQuestions.contains(question.trim());
+                    return Padding(
+                      padding: EdgeInsets.only(
+                        bottom:
+                            i == analysis.suggestedQuestions.length - 1 ? 0 : 8,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 22),
+                            child: Text(
+                              '${i + 1}.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: palette.accentColor,
+                                height: 1.42,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: MomAiMarkdownBody(
+                              data: question,
+                              textColor: palette.titleColor,
+                              subtitleColor: palette.subtitleColor,
+                              accentColor: palette.accentColor,
+                              baseFontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          TextButton(
+                            onPressed: isSaved
+                                ? null
+                                : () => _saveDoctorQuestion(question, isTamil),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: Text(
+                              isSaved
+                                  ? (isTamil ? 'சேமிக்கப்பட்டது' : 'Saved')
+                                  : (isTamil ? 'சேமி' : 'Save'),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: isSaved
+                                    ? palette.subtitleColor
+                                    : palette.accentColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                ),
+              ),
+            ],
+            if (analysis.disclaimer.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              MomAiDisclaimerBox(
+                text: analysis.disclaimer,
+                textColor: palette.subtitleColor,
+                accentColor: palette.accentColor,
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _LangChip extends StatelessWidget {
+  const _LangChip({
+    required this.label,
+    required this.selected,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final MomDashboardPalette palette;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: selected
+              ? palette.accentColor
+              : palette.accentColor.withValues(alpha: isDark ? 0.12 : 0.07),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.4,
+            fontWeight: FontWeight.w700,
+            color: selected ? Colors.white : palette.titleColor,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ExplainTermSheet extends StatefulWidget {
+  const _ExplainTermSheet({
+    required this.palette,
+    required this.term,
+    required this.valueText,
+    required this.language,
+  });
+
+  final MomDashboardPalette palette;
+  final String term;
+  final String valueText;
+  final String language;
+
+  @override
+  State<_ExplainTermSheet> createState() => _ExplainTermSheetState();
+}
+
+class _ExplainTermSheetState extends State<_ExplainTermSheet> {
+  bool _loading = true;
+  String? _reply;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchExplanation();
+  }
+
+  Future<void> _fetchExplanation() async {
+    final isTamil = widget.language == 'ta';
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final prompt = isTamil
+        ? 'கர்ப்ப கால மருத்துவ அறிக்கையில் "${widget.term}" (மதிப்பு: ${widget.valueText}) என்றால் என்ன என்பதை சாதாரண பெற்றோருக்குப் புரியும் வகையில் எளிமையாக விளக்கவும். நோயறிதல் அல்லது மருந்து பரிந்துரை வேண்டாம்.'
+        : 'In simple language for an expectant parent, explain what "${widget.term}" (recorded value: ${widget.valueText}) means on a pregnancy medical report, why doctors check it, and 1-2 short questions to ask the doctor. Do not diagnose or prescribe.';
+    try {
+      final res = await AiChatApiClient().sendMessage(
+        message: prompt,
+        language: isTamil ? 'ta' : 'en',
+      );
+      if (!mounted) return;
+      final assistantMsg = res['assistant_message'];
+      final content = assistantMsg is Map<String, dynamic>
+          ? (assistantMsg['content'] as String? ?? '')
+          : '';
+      setState(() => _reply = content.trim());
+    } on AiChatApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e.message);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = isTamil
+            ? 'இப்போது விளக்கத்தைப் பெற முடியவில்லை.'
+            : 'Unable to load explanation right now.';
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = widget.palette;
+    final isTamil = widget.language == 'ta';
+    return SafeArea(
+      child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.72,
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        decoration: BoxDecoration(
+          color: palette.scaffoldBackground,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: palette.subtitleColor.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Icon(Icons.auto_awesome_rounded, color: palette.accentColor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${widget.term} (${widget.valueText})',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: palette.titleColor,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.close_rounded, color: palette.subtitleColor),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              if (_loading)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: palette.accentColor,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        isTamil
+                            ? 'எளிய விளக்கம் தயாராகிறது...'
+                            : 'Preparing simple explanation...',
+                        style: TextStyle(color: palette.subtitleColor),
+                      ),
+                    ],
+                  ),
+                )
+              else if (_error != null) ...[
+                Text(
+                  _error!,
+                  style: const TextStyle(color: Color(0xFFD9385A)),
+                ),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _fetchExplanation,
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: Text(isTamil ? 'மீண்டும் முயற்சி' : 'Retry'),
+                  ),
+                ),
+              ] else if (_reply != null && _reply!.isNotEmpty)
+                MomAiResponseView(
+                  content: _reply!,
+                  disclaimer: isTamil
+                      ? 'கல்வி விளக்கம் மட்டுமே — நோயறிதல் அல்ல. உங்கள் மருத்துவருடன் சரிபார்க்கவும்.'
+                      : 'Educational explanation only — not a diagnosis. Always review with your doctor.',
+                  textColor: palette.titleColor,
+                  subtitleColor: palette.subtitleColor,
+                  accentColor: palette.accentColor,
+                  baseFontSize: 13.5,
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import '../../../core/network/authenticated_api_client.dart';
+import '../../../core/widgets/ios_cupertino_date_picker.dart';
 import '../../authentication/auth_controller.dart';
 
 import 'package:image_picker/image_picker.dart';
@@ -486,11 +487,11 @@ class _AddEditMemoryScreenState extends State<AddEditMemoryScreen> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
+    final picked = await showIosCupertinoDatePicker(
       context: context,
       initialDate: _selectedDate,
-      firstDate: DateTime(2015),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      minimumDate: DateTime(2015),
+      maximumDate: DateTime.now().add(const Duration(days: 365)),
     );
     if (picked != null) {
       setState(() => _selectedDate = picked);

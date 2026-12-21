@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,6 +13,7 @@ import '../../../app/localization/app_localizations.dart';
 import '../../../app/theme/theme_controller.dart';
 import '../../../core/data/family_context_store.dart';
 import '../../../core/data/pregnancy_calculations.dart';
+import '../../../core/widgets/ios_cupertino_date_picker.dart';
 import '../../authentication/auth_controller.dart';
 import '../../authentication/pregnancy_setup_screen.dart';
 import '../../postpartum/postpartum_dashboard_screen.dart';
@@ -60,8 +62,11 @@ class _MomHomeScreenState extends State<MomHomeScreen>
     with WidgetsBindingObserver {
   List<LiquidGlassNavItem> _localizedNavItems(AppLocalizations l10n) => [
     LiquidGlassNavItem(label: l10n.navHome, icon: Icons.home_rounded),
-    LiquidGlassNavItem(label: l10n.navBaby, icon: Icons.crib_rounded),
-    LiquidGlassNavItem(label: l10n.navHealth, icon: Icons.favorite_rounded),
+    LiquidGlassNavItem(label: l10n.navBaby, icon: Icons.favorite_rounded),
+    LiquidGlassNavItem(
+      label: l10n.navHealth,
+      icon: CupertinoIcons.waveform_path_ecg,
+    ),
     LiquidGlassNavItem(label: l10n.navAi, icon: Icons.auto_awesome_rounded),
     LiquidGlassNavItem(label: l10n.navProfile, icon: Icons.person_rounded),
   ];
@@ -689,19 +694,6 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                 ),
               if (_useBackendStore && _familyStore.recentVitals.isNotEmpty)
                 _latestReading(palette, _familyStore.recentVitals.first),
-              if (_useBackendStore && _familyStore.reminders.isNotEmpty)
-                Material(
-                  type: MaterialType.transparency,
-                  child: ListTile(
-                    leading: const Icon(Icons.notifications_active_outlined),
-                    title: const Text('Personal reminders'),
-                    subtitle: Text('${_familyStore.reminders.length} upcoming'),
-                    onTap: () {
-                      _healthTabNotifier.value = MomHealthTab.reminders;
-                      _selectDestination(2);
-                    },
-                  ),
-                ),
               if (_useBackendStore &&
                   (_status == MomDashboardLoadStatus.ready ||
                       _status == MomDashboardLoadStatus.empty) &&
@@ -1095,6 +1087,8 @@ class _MomHomeScreenState extends State<MomHomeScreen>
     double screenWidth,
   ) {
     final crossAxisCount = screenWidth >= 520 ? 3 : 2;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.6);
+    final cardHeight = 136.0 + (textScale - 1.0) * 60.0;
 
     return GridView.builder(
       padding: EdgeInsets.zero,
@@ -1105,32 +1099,31 @@ class _MomHomeScreenState extends State<MomHomeScreen>
         crossAxisCount: crossAxisCount,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        // Keep enough vertical room for wrapped titles/descriptions on
-        // devices with larger system font sizes. The previous wide ratio
-        // clipped the second subtitle line on real phones.
-        childAspectRatio: crossAxisCount == 3 ? 0.92 : 0.88,
+        // Tight, balanced height at default text scale while growing smoothly
+        // for larger system fonts so wrapped subtitles never clip.
+        mainAxisExtent: cardHeight,
       ),
       itemBuilder: (context, index) {
         final feature = features[index];
         return MomGlassCard(
           palette: palette,
           borderRadius: 22,
-          padding: const EdgeInsets.all(15),
+          padding: const EdgeInsets.all(14),
           expand: true,
           onTap: () => _openFeature(feature),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(13),
                   color: palette.badgeFill,
                 ),
-                child: Icon(feature.icon, size: 22, color: palette.accentColor),
+                child: Icon(feature.icon, size: 21, color: palette.accentColor),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 11),
               Text(
                 AppLocalizations.of(context)
                     .quickFeatureTitle(feature.id, feature.title),
@@ -1781,12 +1774,11 @@ class _MomHomeScreenState extends State<MomHomeScreen>
       var delivered = store.userProfile?.actualDeliveryDate;
       if (delivered == null) {
         final today = DateTime.now();
-        final picked = await showDatePicker(
+        final picked = await showIosCupertinoDatePicker(
           context: context,
-          helpText: tamil ? 'குழந்தை பிறந்த தேதி' : 'When was your baby born?',
-          firstDate:
+          minimumDate:
               store.pregnancyProfile?.lastMenstrualPeriod ?? DateTime(1900),
-          lastDate: today,
+          maximumDate: today,
           initialDate: today,
         );
         if (!mounted || picked == null || account != store.userProfile?.uid) {
