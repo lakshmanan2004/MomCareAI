@@ -50,6 +50,8 @@ class FamilyContextStore extends ChangeNotifier {
   Map<String, dynamic> get notificationPreferences => _preferences;
   AppointmentItem? _sharedVisit;
   AppointmentItem? get sharedVisit => _sharedVisit;
+  List<AppointmentItem> _sharedVisits = const [];
+  List<AppointmentItem> get sharedVisits => _sharedVisits;
   List<Map<String, dynamic>> _recentVitals = const [];
   List<Map<String, dynamic>> get recentVitals => _recentVitals;
 
@@ -96,11 +98,24 @@ class FamilyContextStore extends ChangeNotifier {
         healthGeneration,
         data['appointments'] as List,
       );
-    } else if (_sharingPermissions?.appointments == true &&
-        data['next_appointment'] != null) {
-      _sharedVisit = AppointmentItem.fromJson(
-        data['next_appointment'] as Map<String, dynamic>,
-      );
+    } else if (_sharingPermissions?.appointments == true) {
+      final now = DateTime.now();
+      final rawList = (data['appointments'] as List? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map(AppointmentItem.fromJson)
+          .where(
+            (a) =>
+                a.status == AppointmentStatus.upcoming &&
+                !a.dateTime.isBefore(now),
+          )
+          .toList()
+        ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
+      _sharedVisits = rawList;
+      _sharedVisit = data['next_appointment'] != null
+          ? AppointmentItem.fromJson(
+              data['next_appointment'] as Map<String, dynamic>,
+            )
+          : (rawList.isNotEmpty ? rawList.first : null);
     }
   }
 
@@ -175,6 +190,7 @@ class FamilyContextStore extends ChangeNotifier {
 
   Future<void> _performLoad(int requestGeneration) async {
     _sharedVisit = null;
+    _sharedVisits = const [];
     _tasks = const [];
     _notifications = const [];
     _reminders = const [];
@@ -362,6 +378,7 @@ class FamilyContextStore extends ChangeNotifier {
   void reset() {
     _accountGeneration++;
     _sharedVisit = null;
+    _sharedVisits = const [];
     _tasks = const [];
     _notifications = const [];
     _reminders = const [];

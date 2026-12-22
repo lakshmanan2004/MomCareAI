@@ -190,7 +190,9 @@ class DadProfileState {
       city: user.city ?? '',
       photoPath: user.profilePhotoUrl,
       connectionStatus: connStatus,
-      partnerName: 'Partner',
+      partnerName: (family?.partnerName?.trim().isNotEmpty ?? false)
+          ? family!.partnerName!.trim()
+          : 'Partner',
       invitationCode: family?.familyId ?? '',
       invitationLink: '',
       pregnancyWeek: week,

@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:momcareai/app/localization/app_locale_controller.dart';
@@ -32,6 +33,7 @@ Widget _wrapTestApp(
 
 void main() {
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     LocalFamilySharingStore.instance.clearAllForTest();
     LocalNotificationsStore.instance.resetMockDataForTest();
     AppLocaleController.setLocale(AppLocaleController.english);
@@ -99,8 +101,10 @@ void main() {
 
       expect(find.text('4 Unread'), findsOneWidget);
 
-      // Filter by Appointments
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Appointments'));
+      // Filter by Appointments (via MomFilterDropdown)
+      await tester.tap(find.text('All').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Appointments').last);
       await tester.pumpAndSettle();
       expect(find.text('Checkup Preview Reminder'), findsOneWidget);
       expect(find.text('New Pregnancy Week Milestone'), findsNothing);
@@ -111,7 +115,9 @@ void main() {
       expect(find.text('3 Unread'), findsOneWidget);
 
       // Back to All and Mark All as Read
-      await tester.tap(find.widgetWithText(ChoiceChip, 'All'));
+      await tester.tap(find.text('Appointments').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mark All as Read'));
       await tester.pumpAndSettle();

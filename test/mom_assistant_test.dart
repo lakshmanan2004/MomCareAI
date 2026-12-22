@@ -6,6 +6,7 @@ import 'package:momcareai/features/mom/ai_assistant/mom_assistant_view.dart';
 import 'package:momcareai/features/mom/ai_assistant/mom_chat_history_panel.dart';
 import 'package:momcareai/features/mom/ai_assistant/mom_conversation_repository.dart';
 import 'package:momcareai/features/mom/home/mom_home_screen.dart';
+import 'package:momcareai/features/mom/home/widgets/liquid_glass_bottom_nav.dart';
 
 class _FakeMomAssistantService implements MomAssistantService {
   int callCount = 0;
@@ -132,7 +133,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('AI'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LiquidGlassBottomNavBar),
+        matching: find.byIcon(Icons.auto_awesome_rounded),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(MomAssistantView), findsOneWidget);
   });

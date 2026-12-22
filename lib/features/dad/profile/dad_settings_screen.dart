@@ -1,11 +1,17 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/localization/language_controller.dart';
 import '../../../app/theme/portal_background_controller.dart';
 import '../../../app/theme/theme_controller.dart';
+import '../../../core/data/family_context_store.dart';
+import '../../../core/network/authenticated_api_client.dart';
 import '../../../core/widgets/ios_segmented_control.dart';
+import '../../authentication/auth_controller.dart';
 import '../home/dad_dashboard_palette.dart';
 import '../home/widgets/dad_glass_card.dart';
+import '../home/widgets/dad_themed_background.dart';
 import 'dad_family_sharing_screen.dart';
 import 'dad_profile_models.dart';
 
@@ -33,12 +39,51 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
   void initState() {
     super.initState();
     _state = widget.initialState;
+    if (AuthController.instance.isAuthenticated) {
+      final serverPrefs = FamilyContextStore.shared.notificationPreferences;
+      if (serverPrefs.isNotEmpty) {
+        _state = _state.copyWith(
+          notifications: _state.notifications.copyWith(
+            pregnancyUpdates:
+                serverPrefs['family'] as bool? ??
+                _state.notifications.pregnancyUpdates,
+            appointmentReminders:
+                serverPrefs['appointments'] as bool? ??
+                _state.notifications.appointmentReminders,
+          ),
+        );
+      }
+    }
   }
 
   void _updateNotifications(DadNotificationPreferences prefs) {
+    final prev = _state;
     final next = _state.copyWith(notifications: prefs);
     setState(() => _state = next);
     widget.onStateChanged?.call(next);
+    if (AuthController.instance.isAuthenticated) {
+      unawaited(
+        AuthenticatedApiClient()
+            .patchJson(
+              '/notifications/preferences',
+              body: {
+                'family': prefs.pregnancyUpdates,
+                'appointments': prefs.appointmentReminders,
+              },
+            )
+            .then((_) => FamilyContextStore.shared.loadAll(forceRefresh: true))
+            .catchError((_) {
+              if (!mounted) return;
+              setState(() => _state = prev);
+              widget.onStateChanged?.call(prev);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Could not save notification preferences.'),
+                ),
+              );
+            }),
+      );
+    }
   }
 
   void _showInfoDialog(
@@ -156,7 +201,9 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
         elevation: 0,
         iconTheme: IconThemeData(color: palette.titleColor),
         title: Text(
-          'Settings',
+          AppLanguageController.language.value == AppLanguage.tamil
+              ? 'அமைப்புகள்'
+              : 'Settings',
           style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w700,
@@ -164,16 +211,9 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
           ),
         ),
       ),
-      body: SizedBox.expand(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: palette.backgroundGradient,
-            ),
-          ),
-          child: SafeArea(
+      body: DadThemedBackground(
+        palette: palette,
+        child: SafeArea(
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
@@ -184,7 +224,13 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       // Appearance & Language.
-                      _sectionTitle(palette, 'Appearance & Language'),
+                      _sectionTitle(
+                        palette,
+                        AppLanguageController.language.value ==
+                                AppLanguage.tamil
+                            ? 'தோற்றம் & மொழி'
+                            : 'Appearance & Language',
+                      ),
                       const SizedBox(height: 10),
                       DadGlassCard(
                         palette: palette,
@@ -333,7 +379,13 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                       ),
                       const SizedBox(height: 20),
                       // Notifications.
-                      _sectionTitle(palette, 'Notifications'),
+                      _sectionTitle(
+                        palette,
+                        AppLanguageController.language.value ==
+                                AppLanguage.tamil
+                            ? 'அறிவிப்புகள்'
+                            : 'Notifications',
+                      ),
                       const SizedBox(height: 10),
                       DadGlassCard(
                         palette: palette,
@@ -391,7 +443,13 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                       ),
                       const SizedBox(height: 20),
                       // Privacy & Security.
-                      _sectionTitle(palette, 'Privacy & Security'),
+                      _sectionTitle(
+                        palette,
+                        AppLanguageController.language.value ==
+                                AppLanguage.tamil
+                            ? 'தனியுரிமை & பாதுகாப்பு'
+                            : 'Privacy & Security',
+                      ),
                       const SizedBox(height: 10),
                       DadGlassCard(
                         palette: palette,
@@ -471,7 +529,13 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                       ),
                       const SizedBox(height: 20),
                       // About.
-                      _sectionTitle(palette, 'About'),
+                      _sectionTitle(
+                        palette,
+                        AppLanguageController.language.value ==
+                                AppLanguage.tamil
+                            ? 'பற்றி'
+                            : 'About',
+                      ),
                       const SizedBox(height: 10),
                       DadGlassCard(
                         palette: palette,
@@ -527,7 +591,13 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                       ),
                       const SizedBox(height: 20),
                       // Account.
-                      _sectionTitle(palette, 'Account'),
+                      _sectionTitle(
+                        palette,
+                        AppLanguageController.language.value ==
+                                AppLanguage.tamil
+                            ? 'கணக்கு'
+                            : 'Account',
+                      ),
                       const SizedBox(height: 10),
                       DadGlassCard(
                         palette: palette,
@@ -558,14 +628,53 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
                             _DadSettingsRow(
                               palette: palette,
                               icon: Icons.delete_outline_rounded,
-                              label: 'Delete account',
+                              label: AppLanguageController.language.value ==
+                                      AppLanguage.tamil
+                                  ? 'கணக்கை நீக்கு'
+                                  : 'Delete account',
                               isDestructive: true,
                               onTap: () => _showConfirmationDialog(
                                 palette: palette,
-                                title: 'Delete account?',
-                                message: 'This is a UI confirmation preview. No actual account deletion occurs in this phase.',
-                                confirmLabel: 'Delete',
+                                title: AppLanguageController.language.value ==
+                                        AppLanguage.tamil
+                                    ? 'கணக்கை நீக்கவா?'
+                                    : 'Delete account?',
+                                message: AppLanguageController.language.value ==
+                                        AppLanguage.tamil
+                                    ? 'உங்கள் கணக்கு நிரந்தரமாக நீக்கப்படும். இதை மாற்ற முடியாது.'
+                                    : 'This permanently deletes your account and cannot be undone. You may need to sign in again first.',
+                                confirmLabel: AppLanguageController.language
+                                            .value ==
+                                        AppLanguage.tamil
+                                    ? 'நீக்கு'
+                                    : 'Delete',
                                 isDestructive: true,
+                                onConfirmed:
+                                    AuthController.instance.isAuthenticated
+                                    ? () async {
+                                        final messenger =
+                                            ScaffoldMessenger.of(context);
+                                        try {
+                                          await AuthenticatedApiClient()
+                                              .deleteJson('/users/account');
+                                          await widget.onSignOut?.call();
+                                        } on BackendApiException catch (e) {
+                                          if (!mounted) return;
+                                          messenger.showSnackBar(
+                                            SnackBar(content: Text(e.message)),
+                                          );
+                                        } catch (_) {
+                                          if (!mounted) return;
+                                          messenger.showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                'Could not delete account right now.',
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      }
+                                    : null,
                               ),
                             ),
                           ],
@@ -578,7 +687,6 @@ class _DadSettingsScreenState extends State<DadSettingsScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 

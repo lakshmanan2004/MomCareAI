@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:momcareai/app/localization/app_locale_controller.dart';
@@ -9,11 +10,13 @@ import 'package:momcareai/features/mom/health/appointments_screen.dart';
 import 'package:momcareai/features/mom/health/mom_health_view.dart';
 import 'package:momcareai/features/mom/health/nutrition_diet_view.dart';
 import 'package:momcareai/features/mom/home/mom_home_screen.dart';
+import 'package:momcareai/features/mom/home/widgets/liquid_glass_bottom_nav.dart';
 import 'package:momcareai/features/mom/profile/mom_profile_view.dart';
 import 'package:momcareai/features/portal_selection/portal_selection_screen.dart';
 
 void main() {
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     AppThemeController.setThemeMode(ThemeMode.light);
     AppLocaleController.reset();
   });
@@ -34,26 +37,37 @@ void main() {
     await tester.pumpAndSettle();
 
     // 1. Home tab
-    expect(find.text('Good Morning Mom!'), findsOneWidget);
+    expect(find.textContaining('Mom!'), findsOneWidget);
+
+    final nav = find.byType(LiquidGlassBottomNavBar);
 
     // 2. Baby tab
-    await tester.tap(find.text('Baby'));
+    await tester.tap(
+      find.descendant(of: nav, matching: find.byIcon(Icons.crib_rounded)),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(BabyDevelopmentView), findsOneWidget);
 
     // 3. Health tab
-    await tester.tap(find.text('Health'));
+    await tester.tap(
+      find.descendant(of: nav, matching: find.byIcon(Icons.favorite_rounded)),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(MomHealthView), findsOneWidget);
 
     // 4. AI tab
-    await tester.tap(find.text('AI'));
+    await tester.tap(
+      find.descendant(of: nav, matching: find.byIcon(Icons.auto_awesome_rounded)),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(MomAssistantView), findsOneWidget);
 
     // 5. Profile tab
-    await tester.tap(find.text('Profile'));
-    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: nav, matching: find.byIcon(Icons.person_rounded)),
+    );
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump(const Duration(milliseconds: 450));
     expect(find.byType(MomProfileView), findsOneWidget);
   });
 
@@ -74,7 +88,12 @@ void main() {
     expect(find.byType(BabyDevelopmentView), findsOneWidget);
 
     // Return Home -> Nutrition & Diet -> NutritionDashboardScreen
-    await tester.tap(find.text('Home'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LiquidGlassBottomNavBar),
+        matching: find.byIcon(Icons.home_rounded),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Nutrition & Diet'));
     await tester.tap(find.text('Nutrition & Diet'));

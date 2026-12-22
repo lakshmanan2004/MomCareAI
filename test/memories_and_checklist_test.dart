@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -30,6 +31,7 @@ Widget _wrapTestApp(
 
 void main() {
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     LocalMemoriesChecklistStore.instance.resetForTest();
     AppLocaleController.setLocale(AppLocaleController.english);
   });

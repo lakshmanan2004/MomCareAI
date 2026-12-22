@@ -70,6 +70,35 @@ class DadDashboardData {
 class DadDashboardDataSource {
   DadDashboardDataSource._();
 
+  static List<DadQuickAction> quickActionsFor(bool isTamil) => isTamil
+      ? const <DadQuickAction>[
+          DadQuickAction(
+            id: 'baby',
+            title: 'குழந்தை வளர்ச்சி',
+            subtitle: 'வாராந்திர மைல்கற்கள்',
+            icon: Icons.crib_rounded,
+          ),
+          DadQuickAction(
+            id: 'mom_care',
+            title: 'அம்மா நலம்',
+            subtitle: 'பகிரப்பட்ட நலன்',
+            icon: Icons.favorite_rounded,
+          ),
+          DadQuickAction(
+            id: 'ai_assistant',
+            title: 'AI உதவியாளர்',
+            subtitle: 'Dad AI-யிடம் கேளுங்கள்',
+            icon: Icons.auto_awesome_rounded,
+          ),
+          DadQuickAction(
+            id: 'family_sharing',
+            title: 'குடும்பப் பகிர்வு',
+            subtitle: 'அனுமதிகள்',
+            icon: Icons.people_alt_rounded,
+          ),
+        ]
+      : quickActions;
+
   static const quickActions = <DadQuickAction>[
       DadQuickAction(
         id: 'baby',

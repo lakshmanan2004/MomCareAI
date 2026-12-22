@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:momcareai/app/localization/app_locale_controller.dart';
 import 'package:momcareai/app/theme/theme_controller.dart';
 import 'package:momcareai/features/mom/home/mom_home_screen.dart';
+import 'package:momcareai/features/mom/home/widgets/liquid_glass_bottom_nav.dart';
 import 'package:momcareai/features/mom/profile/mom_profile_models.dart';
 import 'package:momcareai/features/mom/profile/mom_profile_repository.dart';
 import 'package:momcareai/features/mom/profile/mom_profile_view.dart';
@@ -10,6 +12,7 @@ import 'package:momcareai/features/portal_selection/portal_selection_screen.dart
 
 void main() {
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     AppThemeController.setThemeMode(ThemeMode.light);
     AppLocaleController.reset();
   });
@@ -172,8 +175,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Profile'));
-    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LiquidGlassBottomNavBar),
+        matching: find.byIcon(Icons.person_rounded),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump(const Duration(milliseconds: 450));
     expect(find.byType(MomProfileView), findsOneWidget);
   });
 }

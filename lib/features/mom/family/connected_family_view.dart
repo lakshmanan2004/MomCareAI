@@ -7,7 +7,9 @@ import '../../../core/data/family_context_store.dart';
 import '../../../core/network/authenticated_api_client.dart';
 import '../../authentication/auth_controller.dart';
 import '../../dad/home/dad_dashboard_palette.dart';
+import '../../dad/home/widgets/dad_themed_background.dart';
 import '../home/mom_dashboard_palette.dart';
+import '../home/widgets/mom_themed_background.dart';
 import 'invite_partner_screen.dart';
 
 /// Both parents see the same server permissions. Only Mom can change them.
@@ -68,7 +70,11 @@ class _ConnectedFamilyViewState extends State<ConnectedFamilyView> {
     }
   }
 
-  Future<void> _confirm(String prompt, Future<void> Function() action) async {
+  Future<void> _confirm(
+    String prompt,
+    Future<void> Function() action, {
+    required Color accentColor,
+  }) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -80,6 +86,7 @@ class _ConnectedFamilyViewState extends State<ConnectedFamilyView> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: accentColor),
             child: Text(label('Confirm', 'உறுதி செய்')),
           ),
         ],
@@ -112,14 +119,17 @@ class _ConnectedFamilyViewState extends State<ConnectedFamilyView> {
     EdgeInsetsGeometry padding = const EdgeInsets.all(18),
   }) {
     final topColor = isDark
-        ? Colors.white.withValues(alpha: 0.12)
-        : Colors.white.withValues(alpha: 0.74);
-    final bottomColor = isDark
-        ? Colors.white.withValues(alpha: 0.08)
+        ? Colors.white.withValues(alpha: 0.16)
         : Colors.white.withValues(alpha: 0.42);
+    final midColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.white.withValues(alpha: 0.24);
+    final bottomColor = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.white.withValues(alpha: 0.32);
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.22)
-        : Colors.white.withValues(alpha: 0.92);
+        ? Colors.white.withValues(alpha: 0.26)
+        : Colors.white.withValues(alpha: 0.78);
 
     return Container(
       decoration: BoxDecoration(
@@ -137,7 +147,7 @@ class _ConnectedFamilyViewState extends State<ConnectedFamilyView> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(24),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
           child: Container(
             padding: padding,
             decoration: BoxDecoration(
@@ -145,9 +155,9 @@ class _ConnectedFamilyViewState extends State<ConnectedFamilyView> {
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [topColor, bottomColor],
+                colors: [topColor, midColor, bottomColor],
               ),
-              border: Border.all(color: borderColor, width: 1.2),
+              border: Border.all(color: borderColor, width: 1.15),
             ),
             child: child,
           ),
@@ -164,8 +174,6 @@ class _ConnectedFamilyViewState extends State<ConnectedFamilyView> {
 
     final scaffoldBg =
         widget.dad ? dadP.scaffoldBackground : momP.scaffoldBackground;
-    final bgGradient =
-        widget.dad ? dadP.backgroundGradient : momP.backgroundGradient;
     final titleColor = widget.dad ? dadP.titleColor : momP.titleColor;
     final subtitleColor = widget.dad ? dadP.subtitleColor : momP.subtitleColor;
     final accentColor = widget.dad ? dadP.accentColor : momP.accentColor;
@@ -210,16 +218,9 @@ class _ConnectedFamilyViewState extends State<ConnectedFamilyView> {
           ),
         ],
       ),
-      body: Container(
-        constraints: const BoxConstraints.expand(),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: bgGradient,
-          ),
-        ),
-        child: SafeArea(
+      body: Builder(
+        builder: (context) {
+          final inner = SafeArea(
           child: busy
               ? Center(child: CircularProgressIndicator(color: accentColor))
               : ListView(
@@ -386,6 +387,7 @@ class _ConnectedFamilyViewState extends State<ConnectedFamilyView> {
                                                 body: {entry.key: value},
                                               );
                                             },
+                                            accentColor: accentColor,
                                           ),
                                   );
                                 },
@@ -403,38 +405,54 @@ class _ConnectedFamilyViewState extends State<ConnectedFamilyView> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      OutlinedButton.icon(
-                        onPressed: () => _confirm(
-                          label(
-                            'Disconnect and stop sharing with Dad?',
-                            'இணைப்பையும் பகிர்வையும் நிறுத்தவா?',
-                          ),
-                          () async {
-                            await api.postJson(
-                              '/families/${family!.familyId}/unlink',
-                            );
-                          },
-                        ),
-                        icon: const Icon(
-                          Icons.link_off_rounded,
-                          size: 18,
-                          color: Color(0xFFD9385A),
-                        ),
-                        label: Text(
-                          label('Disconnect family', 'இணைப்பை நீக்கு'),
-                          style: const TextStyle(
-                            color: Color(0xFFD9385A),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          side: BorderSide(
-                            color: const Color(0xFFD9385A)
-                                .withValues(alpha: 0.45),
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                          child: OutlinedButton.icon(
+                            onPressed: () => _confirm(
+                              widget.dad
+                                  ? label(
+                                      'Disconnect from Mom?',
+                                      'அம்மாவுடன் உள்ள இணைப்பை நீக்கவா?',
+                                    )
+                                  : label(
+                                      'Disconnect and stop sharing with Dad?',
+                                      'இணைப்பையும் பகிர்வையும் நிறுத்தவா?',
+                                    ),
+                              () async {
+                                await api.postJson(
+                                  '/families/${family!.familyId}/unlink',
+                                );
+                              },
+                              accentColor: const Color(0xFFD9385A),
+                            ),
+                            icon: const Icon(
+                              Icons.link_off_rounded,
+                              size: 18,
+                              color: Color(0xFFD9385A),
+                            ),
+                            label: Text(
+                              label('Disconnect family', 'இணைப்பை நீக்கு'),
+                              style: const TextStyle(
+                                color: Color(0xFFD9385A),
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: isDark
+                                  ? const Color(0xFFD9385A)
+                                      .withValues(alpha: 0.16)
+                                  : Colors.white.withValues(alpha: 0.62),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              side: BorderSide(
+                                color: const Color(0xFFD9385A)
+                                    .withValues(alpha: 0.55),
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -480,6 +498,106 @@ class _ConnectedFamilyViewState extends State<ConnectedFamilyView> {
                                   height: 1.45,
                                   color: subtitleColor,
                                 ),
+                              ),
+                              const SizedBox(height: 18),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: () {
+                                        final messenger =
+                                            ScaffoldMessenger.of(context);
+                                        final sentMsg = label(
+                                          'Invitation email resent.',
+                                          'அழைப்பு மின்னஞ்சல் மீண்டும் அனுப்பப்பட்டது.',
+                                        );
+                                        final failMsg = label(
+                                          'Could not resend email right now.',
+                                          'இப்போது மின்னஞ்சல் அனுப்ப முடியவில்லை.',
+                                        );
+                                        _refresh(() async {
+                                          final res = await api.postJson(
+                                            '/families/invitations/resend',
+                                          );
+                                          if (!mounted) return;
+                                          messenger.showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                res['email_sent'] == true
+                                                    ? sentMsg
+                                                    : failMsg,
+                                              ),
+                                            ),
+                                          );
+                                        });
+                                      },
+                                      icon: Icon(
+                                        Icons.send_rounded,
+                                        size: 16,
+                                        color: accentColor,
+                                      ),
+                                      label: Text(
+                                        label('Resend', 'மீண்டும் அனுப்பு'),
+                                        style: TextStyle(
+                                          color: accentColor,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        side: BorderSide(
+                                          color: accentColor.withValues(
+                                            alpha: 0.45,
+                                          ),
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      onPressed: () => _confirm(
+                                        label(
+                                          'Cancel this pending invitation?',
+                                          'இந்த அழைப்பை ரத்து செய்யவா?',
+                                        ),
+                                        () async {
+                                          await api.deleteJson(
+                                            '/families/invitations/current',
+                                          );
+                                        },
+                                        accentColor: const Color(0xFFD9385A),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.close_rounded,
+                                        size: 16,
+                                        color: Color(0xFFD9385A),
+                                      ),
+                                      label: Text(
+                                        label('Cancel', 'ரத்து'),
+                                        style: const TextStyle(
+                                          color: Color(0xFFD9385A),
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        side: BorderSide(
+                                          color: const Color(0xFFD9385A)
+                                              .withValues(alpha: 0.45),
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -651,6 +769,7 @@ class _ConnectedFamilyViewState extends State<ConnectedFamilyView> {
                                     '/families/invitations/accept?invitation_id=${Uri.encodeQueryComponent(id as String)}',
                                   );
                                 },
+                                accentColor: accentColor,
                               ),
                               icon: const Icon(Icons.check_rounded, size: 18),
                               label: Text(label('Accept', 'ஏற்கவும்')),
@@ -676,8 +795,13 @@ class _ConnectedFamilyViewState extends State<ConnectedFamilyView> {
                                     '/families/invitations/reject?invitation_id=${Uri.encodeQueryComponent(id as String)}',
                                   );
                                 },
+                                accentColor: accentColor,
                               ),
                               style: OutlinedButton.styleFrom(
+                                foregroundColor: titleColor,
+                                side: BorderSide(
+                                  color: subtitleColor.withValues(alpha: 0.40),
+                                ),
                                 padding:
                                     const EdgeInsets.symmetric(vertical: 13),
                                 shape: RoundedRectangleBorder(
@@ -736,7 +860,11 @@ class _ConnectedFamilyViewState extends State<ConnectedFamilyView> {
                       ),
                   ],
                 ),
-        ),
+          );
+          return widget.dad
+              ? DadThemedBackground(palette: dadP, child: inner)
+              : MomThemedBackground(palette: momP, child: inner);
+        },
       ),
     );
   }

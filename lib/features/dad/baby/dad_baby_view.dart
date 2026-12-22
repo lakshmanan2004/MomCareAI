@@ -488,6 +488,7 @@ class _DadBabyViewState extends State<DadBabyView> {
                   ],
                 ),
               ),
+              if (!widget.isAuthenticated || widget.memories.isNotEmpty) ...[
               const SizedBox(height: 16),
               // Baby Memories Preview Card.
               Text(
@@ -593,6 +594,7 @@ class _DadBabyViewState extends State<DadBabyView> {
                         }),
                       ),
               ),
+              ],
               const SizedBox(height: 18),
               // Delivery Preparation Preview (Hospital Bag & Documents).
               _buildDeliveryPrepSection(palette),

@@ -451,7 +451,7 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = DadDashboardPalette.fromBrightness(isDark);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final navClearance = bottomInset > 0 ? 12.0 : 94.0;
+    final navClearance = bottomInset > 0 ? 12.0 : 114.0;
 
     return ValueListenableBuilder<AppLanguage>(
       valueListenable: AppLanguageController.language,
@@ -818,8 +818,10 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
     required bool canRegenerate,
   }) {
     final bubbleColor = msg.isUser
-        ? palette.accentColor.withValues(alpha: isDark ? 0.30 : 0.18)
-        : palette.glassFill;
+        ? palette.accentColor.withValues(alpha: isDark ? 0.32 : 0.20)
+        : (isDark
+              ? const Color(0xFF132236).withValues(alpha: 0.84)
+              : Colors.white.withValues(alpha: 0.86));
 
     return Align(
       alignment: msg.isUser ? Alignment.centerRight : Alignment.centerLeft,

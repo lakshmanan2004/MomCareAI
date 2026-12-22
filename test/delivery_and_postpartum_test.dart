@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:momcareai/app/localization/app_locale_controller.dart';
 import 'package:momcareai/app/localization/app_localizations.dart';
 import 'package:momcareai/features/mom/delivery/delivery_preparation_screen.dart';
@@ -32,6 +33,7 @@ Widget _wrapTestApp(
 
 void main() {
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     LocalDeliveryPreparationStore.instance.resetForTest();
     LocalPostpartumStore.instance.resetForTest();
     AppLocaleController.setLocale(AppLocaleController.english);

@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -31,6 +32,7 @@ Widget _wrapTestApp(
 
 void main() {
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     LocalHealthTrackingStore.instance.clearAllForTest();
     AppLocaleController.setLocale(AppLocaleController.english);
   });
@@ -95,17 +97,21 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Total Records: 2'), findsOneWidget);
 
-      // Category filter
-      final bloodChip = find.widgetWithText(ChoiceChip, 'Blood Test Reports');
-      await tester.ensureVisible(bloodChip);
-      await tester.tap(bloodChip);
+      // Category filter (via MomFilterDropdown)
+      final dropdown = find.text('All').first;
+      await tester.ensureVisible(dropdown);
+      await tester.tap(dropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Blood Test Reports').last);
       await tester.pumpAndSettle();
       expect(find.text('CBC Blood Panel'), findsOneWidget);
       expect(find.text('Anomaly Scan'), findsNothing);
 
-      final allChip = find.widgetWithText(ChoiceChip, 'All');
-      await tester.ensureVisible(allChip);
-      await tester.tap(allChip);
+      final bloodDropdown = find.text('Blood Test Reports').first;
+      await tester.ensureVisible(bloodDropdown);
+      await tester.tap(bloodDropdown);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All').last);
       await tester.pumpAndSettle();
 
       // Search
@@ -121,6 +127,7 @@ void main() {
       expect(find.text('cbc_report.pdf'), findsOneWidget);
 
       // Edit record
+      await tester.ensureVisible(find.text('Edit Record'));
       await tester.tap(find.text('Edit Record'));
       await tester.pumpAndSettle();
       await tester.enterText(

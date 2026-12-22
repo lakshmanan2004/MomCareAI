@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/localization/app_localizations.dart';
 import '../../../core/data/family_context_store.dart';
+import '../../../core/widgets/ios_segmented_control.dart';
 import '../home/dad_dashboard_palette.dart';
 import '../home/widgets/dad_glass_card.dart';
 import 'dad_shared_health_records_view.dart';
+import 'dad_shared_wellness_view.dart';
 import 'dad_mom_health_data.dart';
 
 /// Detailed Mom's Health view for the Dad Portal's Mom's Health tab (Phase 2).
@@ -25,6 +28,7 @@ class DadMomHealthView extends StatefulWidget {
 
 class _DadMomHealthViewState extends State<DadMomHealthView> {
   final Set<String> _completedSuggestions = {};
+  int _selectedSection = 0;
 
   void _toggleSuggestion(String id) {
     setState(() {
@@ -41,9 +45,30 @@ class _DadMomHealthViewState extends State<DadMomHealthView> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = DadDashboardPalette.fromBrightness(isDark);
     if (widget.isAuthenticated) {
-      return DadSharedHealthRecordsView(
-        familyContextStore:
-            widget.familyContextStore ?? FamilyContextStore.shared,
+      final store = widget.familyContextStore ?? FamilyContextStore.shared;
+      final isTamil = AppLocalizations.of(context).isTamil;
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
+            child: IosSegmentedControl(
+              options: isTamil
+                  ? const ['நலத் தகவல்கள்', 'மருத்துவப் பதிவுகள்']
+                  : const ['Wellness', 'Health Records'],
+              selectedIndex: _selectedSection,
+              onChanged: (idx) => setState(() => _selectedSection = idx),
+              accentColor: palette.accentColor,
+              subtitleColor: palette.subtitleColor,
+              trackColor: palette.trackColor,
+              height: 38,
+            ),
+          ),
+          Expanded(
+            child: _selectedSection == 0
+                ? DadSharedWellnessView(familyContextStore: store)
+                : DadSharedHealthRecordsView(familyContextStore: store),
+          ),
+        ],
       );
     }
     const data = DadMomHealthDataSource.sample;

@@ -33,10 +33,12 @@ void main() {
     expect(find.text('Recent Activity'), findsOneWidget);
 
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Baby'), findsOneWidget);
-    expect(find.text('Mom Care'), findsNWidgets(2));
-    expect(find.text('AI Assistant'), findsNWidgets(2));
-    expect(find.text('Profile'), findsOneWidget);
+    final nav = find.byType(LiquidGlassBottomNavBar);
+    expect(find.descendant(of: nav, matching: find.byIcon(Icons.home_rounded)), findsOneWidget);
+    expect(find.descendant(of: nav, matching: find.byIcon(Icons.crib_rounded)), findsOneWidget);
+    expect(find.descendant(of: nav, matching: find.byIcon(Icons.favorite_rounded)), findsOneWidget);
+    expect(find.descendant(of: nav, matching: find.byIcon(Icons.auto_awesome_rounded)), findsOneWidget);
+    expect(find.descendant(of: nav, matching: find.byIcon(Icons.person_rounded)), findsOneWidget);
   });
 
   testWidgets('All 5 Dad Portal tabs navigate cleanly in Light & Dark modes',
@@ -50,7 +52,12 @@ void main() {
     await tester.pumpAndSettle();
 
     // Tap Baby tab.
-    await tester.tap(find.text('Baby'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LiquidGlassBottomNavBar),
+        matching: find.byIcon(Icons.crib_rounded),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(DadBabyView), findsOneWidget);
 
@@ -58,7 +65,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(LiquidGlassBottomNavBar),
-        matching: find.text('Mom Care'),
+        matching: find.byIcon(Icons.favorite_rounded),
       ),
     );
     await tester.pumpAndSettle();
@@ -68,7 +75,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(LiquidGlassBottomNavBar),
-        matching: find.text('AI Assistant'),
+        matching: find.byIcon(Icons.auto_awesome_rounded),
       ),
     );
     await tester.pumpAndSettle();
@@ -86,7 +93,12 @@ void main() {
     );
 
     // Tap Profile tab.
-    await tester.tap(find.text('Profile'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LiquidGlassBottomNavBar),
+        matching: find.byIcon(Icons.person_rounded),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(DadProfileView), findsOneWidget);
   });

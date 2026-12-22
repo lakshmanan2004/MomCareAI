@@ -765,6 +765,15 @@ class RemoteMomProfileRepository implements MomProfileRepository {
           .toList(),
     );
     await _localStore.saveProfile(session.uid, updated);
+    if ((contactId == 'primary_ec' || updated.emergencyContacts.isEmpty) &&
+        httpClient != null) {
+      await httpClient!.requestJson(
+        method: 'PATCH',
+        uri: _uri('/users/profile'),
+        headers: _headers(session.idToken),
+        body: {'contact_name': '', 'contact_phone': ''},
+      );
+    }
     return updated;
   }
 

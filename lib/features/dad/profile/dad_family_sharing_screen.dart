@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../home/dad_dashboard_palette.dart';
 import '../home/widgets/dad_glass_card.dart';
+import '../home/widgets/dad_themed_background.dart';
 import 'dad_profile_models.dart';
 
 /// Dedicated Family Sharing & Permissions screen for the Dad Portal (Phase 4).
@@ -127,16 +128,9 @@ class _DadFamilySharingScreenState extends State<DadFamilySharingScreen> {
           ),
         ),
       ),
-      body: SizedBox.expand(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: palette.backgroundGradient,
-            ),
-          ),
-          child: SafeArea(
+      body: DadThemedBackground(
+        palette: palette,
+        child: SafeArea(
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
@@ -297,7 +291,6 @@ class _DadFamilySharingScreenState extends State<DadFamilySharingScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 

@@ -221,9 +221,11 @@ void main() {
     expect(reloaded.emergencyContacts.first.name, 'Dr. Meera');
 
     // Delete emergency contact
-    final afterDelete = await recreatedRepo.deleteEmergencyContact('primary_ec');
+    final afterDelete = await recreatedRepo.deleteEmergencyContact(
+      reloaded.emergencyContacts.first.id,
+    );
     expect(afterDelete.emergencyContacts, isEmpty);
-    expect(server.usersByUid['mom-1']?['contact_name'], '');
+    expect(server.usersByUid['mom-1']?['contact_name'] ?? '', '');
   });
 
   test('surfaces authentication failure cleanly', () async {

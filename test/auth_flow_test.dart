@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:momcareai/app/localization/app_locale_controller.dart';
 import 'package:momcareai/core/security/token_storage.dart';
 import 'package:momcareai/features/authentication/auth_controller.dart';
@@ -268,6 +269,7 @@ void main() {
   late AuthController controller;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     AppLocaleController.reset();
     firebaseGateway = MockFirebaseAuthGateway();
     backendApi = MockBackendAuthApi();

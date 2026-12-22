@@ -50,16 +50,21 @@ async def get_family(
             detail="You are not a member of this family.",
         )
 
-    if is_active_mom and family.get("dad_uid"):
-        dad_profile = UserRepository.get_user(family["dad_uid"])
-        if isinstance(dad_profile, dict):
+    partner_uid = (
+        family.get("dad_uid")
+        if is_active_mom
+        else (family.get("mom_uid") if is_active_dad else None)
+    )
+    if partner_uid:
+        partner_profile = UserRepository.get_user(partner_uid)
+        if isinstance(partner_profile, dict):
             return {
                 **family,
                 "partner_summary": {
-                    "display_name": dad_profile.get("display_name") or "",
-                    "email": dad_profile.get("email") or "",
-                    "phone_number": dad_profile.get("phone_number")
-                    or dad_profile.get("contact_phone")
+                    "display_name": partner_profile.get("display_name") or "",
+                    "email": partner_profile.get("email") or "",
+                    "phone_number": partner_profile.get("phone_number")
+                    or partner_profile.get("contact_phone")
                     or "",
                 },
             }
@@ -127,6 +132,20 @@ async def reject_family_invitation(
     return FamilyService.reject_invitation(
         dad_uid=current_user["uid"], dad_email=dad_email, invitation_id=invitation_id
     )
+
+
+@router.delete("/invitations/current")
+async def cancel_family_invitation(
+    current_user: dict = Depends(require_role("mom")),
+):
+    return FamilyService.cancel_invitation(mom_uid=current_user["uid"])
+
+
+@router.post("/invitations/resend")
+async def resend_family_invitation(
+    current_user: dict = Depends(require_role("mom")),
+):
+    return FamilyService.resend_invitation(mom_uid=current_user["uid"])
 
 
 @router.post("/{family_id}/unlink")

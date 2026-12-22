@@ -200,7 +200,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(LiquidGlassBottomNavBar),
-        matching: find.text('AI Assistant'),
+        matching: find.byIcon(Icons.auto_awesome_rounded),
       ),
     );
     await tester.pumpAndSettle();

@@ -72,6 +72,7 @@ class _MomHomeScreenState extends State<MomHomeScreen>
   final ValueNotifier<MomHealthTab> _healthTabNotifier =
       ValueNotifier<MomHealthTab>(MomHealthTab.tracker);
   int _selectedTabIndex = 0;
+  int _aiSessionKey = 0;
   double _pageProgress = 0.0;
   bool _isProgrammaticPageChange = false;
   MomDashboardLoadStatus _status = MomDashboardLoadStatus.loading;
@@ -238,6 +239,9 @@ class _MomHomeScreenState extends State<MomHomeScreen>
       unawaited(_familyStore.loadAll(forceRefresh: true));
     }
     setState(() {
+      if (index == 3 && _selectedTabIndex != 3) {
+        _aiSessionKey++;
+      }
       _selectedTabIndex = index;
       _isProgrammaticPageChange = true;
     });
@@ -527,6 +531,9 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                               onPageChanged: (index) {
                                 if (!_isProgrammaticPageChange) {
                                   setState(() {
+                                    if (index == 3 && _selectedTabIndex != 3) {
+                                      _aiSessionKey++;
+                                    }
                                     _selectedTabIndex = index;
                                   });
                                 }
@@ -552,11 +559,10 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                                     tabNotifier: _healthTabNotifier,
                                   ),
                                 ),
-                                _KeepAliveTabPage(
-                                  child: MomAssistantView(
-                                    pregnancyContext:
-                                        _buildMomPregnancyContext(),
-                                  ),
+                                MomAssistantView(
+                                  key: ValueKey('mom_ai_$_aiSessionKey'),
+                                  pregnancyContext:
+                                      _buildMomPregnancyContext(),
                                 ),
                                 const _KeepAliveTabPage(
                                   child: MomProfileView(),

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:momcareai/app/localization/app_locale_controller.dart';
 import 'package:momcareai/app/localization/app_localizations.dart';
 import 'package:momcareai/features/mom/family/family_linking_screen.dart';
@@ -9,6 +10,7 @@ import 'package:momcareai/features/mom/profile/mom_profile_view.dart';
 
 void main() {
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     AppLocaleController.reset();
   });
 
@@ -78,7 +80,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Invitation prepared (local preview only — no email sent).'),
+      find.text(
+        'Invitation saved! Ask Dad to sign in with this verified email to accept (valid for 7 days).',
+      ),
       findsOneWidget,
     );
 

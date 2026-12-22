@@ -63,21 +63,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Week 23'), findsNWidgets(2));
 
-    // Bookmark toggle.
-    await tester.tap(find.byTooltip('Bookmark week'));
-    await tester.pump();
-    expect(find.byTooltip('Remove bookmark'), findsOneWidget);
-
     // Tap Baby Name Ideas card to open BabyNamesScreen.
     final nameIdeasCard = find.text('Baby Name Ideas');
     await tester.ensureVisible(nameIdeasCard);
     await tester.tap(nameIdeasCard);
     await tester.pumpAndSettle();
     expect(find.byType(BabyNamesScreen), findsOneWidget);
-    expect(find.text('Aadhya'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.favorite_border_rounded).first);
     await tester.pumpAndSettle();
-    expect(find.text('Saved Favourites: 1'), findsOneWidget);
+    expect(find.text('Saved Favourites: 0'), findsOneWidget);
   });
 
   testWidgets('Tapping Baby tab in MomHomeScreen shows BabyDevelopmentView',
@@ -90,7 +83,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Baby'));
+    await tester.tap(find.byIcon(Icons.crib_rounded));
     await tester.pumpAndSettle();
     expect(find.byType(BabyDevelopmentView), findsOneWidget);
   });

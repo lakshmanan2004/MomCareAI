@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:momcareai/app/localization/language_controller.dart';
 import 'package:momcareai/features/dad/ai_chat/dad_ai_assistant_view.dart';
 import 'package:momcareai/features/dad/ai_chat/dad_assistant_models.dart';
@@ -17,6 +18,7 @@ class _FailingDadAssistantService implements DadAssistantService {
 
 void main() {
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     AppLanguageController.setLanguage(AppLanguage.english);
   });
 

@@ -130,6 +130,19 @@ class FamilyRepository:
         return None
 
     @staticmethod
+    def cancel_pending_invitation(mom_uid: str):
+        invitation = FamilyRepository.get_pending_invitation_by_mom(mom_uid)
+        if not invitation:
+            return None
+        db = get_firestore_client()
+        ref = db.collection("family_invitations").document(
+            invitation["invitation_id"]
+        )
+        now = datetime.now(timezone.utc)
+        ref.update({"status": "cancelled", "updated_at": now})
+        return {**invitation, "status": "cancelled", "updated_at": now}
+
+    @staticmethod
     def reject_pending_invitation(email: str, dad_uid: str, invitation_id=None):
         invitation = FamilyRepository.get_pending_invitation_by_email(email)
         if invitation and (not invitation_id or invitation_id == invitation["invitation_id"]):

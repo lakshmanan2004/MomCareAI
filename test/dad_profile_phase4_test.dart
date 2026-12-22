@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:momcareai/app/localization/language_controller.dart';
 import 'package:momcareai/app/theme/theme_controller.dart';
 import 'package:momcareai/features/dad/profile/dad_family_sharing_screen.dart';
@@ -20,6 +21,7 @@ class _FakeDadPhotoPicker implements DadPhotoPicker {
 
 void main() {
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     AppThemeController.setThemeMode(ThemeMode.light);
     AppLanguageController.setLanguage(AppLanguage.english);
   });
@@ -171,12 +173,12 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
 
-      // Account delete confirmation UI.
+      // Account delete confirmation UI (dialog reads updated Tamil locale).
       final deleteRow = find.text('Delete account');
       await tester.ensureVisible(deleteRow);
       await tester.tap(deleteRow);
       await tester.pumpAndSettle();
-      expect(find.text('Delete account?'), findsOneWidget);
+      expect(find.text('கணக்கை நீக்கவா?'), findsOneWidget);
     },
   );
 

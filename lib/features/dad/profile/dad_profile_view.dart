@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/localization/app_localizations.dart';
 import '../../../core/data/backend_models.dart';
 import '../../../core/data/family_context_store.dart';
 import '../../../core/network/authenticated_api_client.dart';
@@ -247,10 +248,10 @@ class _DadProfileViewState extends State<DadProfileView> {
     final completionPercent = (_state.completionProgress * 100).round();
 
     if (_useBackendStore && _familyStore.isLoading && !_familyStore.hasLoaded) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(32),
-          child: CircularProgressIndicator(),
+          padding: const EdgeInsets.all(32),
+          child: CircularProgressIndicator(color: palette.accentColor),
         ),
       );
     }
@@ -531,7 +532,9 @@ class _DadProfileViewState extends State<DadProfileView> {
                           Text(
                             switch (_state.connectionStatus) {
                               DadConnectionStatus.connected =>
-                                'Connected with ${_state.partnerName} (Demo)',
+                                AppLocalizations.of(context).isTamil
+                                    ? '${_state.partnerName} உடன் இணைக்கப்பட்டுள்ளது'
+                                    : 'Connected with ${_state.partnerName}',
                               DadConnectionStatus.pending =>
                                 'Invitation pending acceptance',
                               DadConnectionStatus.empty =>
@@ -635,14 +638,71 @@ class _DadProfileViewState extends State<DadProfileView> {
                     _ProfileShortcutRow(
                       palette: palette,
                       icon: Icons.swap_horiz_rounded,
-                      label: 'Switch Portal',
-                      onTap: () {
-                        Navigator.of(context).pushAndRemoveUntil(
-                          MaterialPageRoute<void>(
-                            builder: (context) => const PortalSelectionScreen(),
+                      label: AppLocalizations.of(context).isTamil
+                          ? 'போர்ட்டலை மாற்று'
+                          : 'Switch Portal',
+                      onTap: () async {
+                        if (!_useBackendStore) {
+                          Navigator.of(context).pushAndRemoveUntil(
+                            MaterialPageRoute<void>(
+                              builder: (context) =>
+                                  const PortalSelectionScreen(),
+                            ),
+                            (route) => false,
+                          );
+                          return;
+                        }
+                        final isTamil = AppLocalizations.of(context).isTamil;
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            backgroundColor: palette.scaffoldBackground,
+                            title: Text(
+                              isTamil
+                                  ? 'போர்ட்டலை மாற்றவா?'
+                                  : 'Switch Portal?',
+                              style: TextStyle(
+                                color: palette.titleColor,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            content: Text(
+                              isTamil
+                                  ? 'வேறொரு போர்ட்டலுக்கு மாற உங்கள் தற்போதைய கணக்கிலிருந்து வெளியேற வேண்டும்.'
+                                  : 'To switch portals, you will be signed out of your current Dad account.',
+                              style: TextStyle(
+                                color: palette.subtitleColor,
+                                height: 1.4,
+                              ),
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.of(ctx).pop(false),
+                                child: Text(
+                                  isTamil ? 'ரத்து' : 'Cancel',
+                                  style: TextStyle(
+                                    color: palette.subtitleColor,
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => Navigator.of(ctx).pop(true),
+                                child: Text(
+                                  isTamil
+                                      ? 'வெளியேறி மாற்று'
+                                      : 'Sign out & Switch',
+                                  style: TextStyle(
+                                    color: palette.accentColor,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          (route) => false,
                         );
+                        if (confirmed == true) {
+                          await _signOut();
+                        }
                       },
                     ),
                   ],

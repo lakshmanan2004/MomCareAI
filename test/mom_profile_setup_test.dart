@@ -1,3 +1,5 @@
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalCupertinoLocalizations, GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:momcareai/core/network/api_client.dart';
@@ -228,6 +230,10 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: const [
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
         home: InitialProfileSetupScreen(
           role: AuthPortalRole.mom,
           controller: authController,
@@ -257,6 +263,10 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: const [
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
         home: InitialProfileSetupScreen(
           role: AuthPortalRole.mom,
           controller: authController,
@@ -269,7 +279,7 @@ void main() {
     // Pick Date of Birth.
     await tester.tap(find.text('Select your date of birth'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
 
     // Enter valid phone number.

@@ -204,6 +204,36 @@ class FamilyService:
         return {"success": True, "invitation": rejected}
 
     @staticmethod
+    def cancel_invitation(mom_uid: str):
+        cancelled = FamilyRepository.cancel_pending_invitation(mom_uid)
+        if not cancelled:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No pending invitation found.",
+            )
+        return {"success": True, "invitation": cancelled}
+
+    @staticmethod
+    def resend_invitation(mom_uid: str):
+        invite = FamilyRepository.get_pending_invitation_by_mom(mom_uid)
+        if not invite or not invite.get("partner_email"):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No pending invitation found.",
+            )
+        mom_profile = UserRepository.get_user(mom_uid) or {}
+        inviter_name = (mom_profile.get("display_name") or "Mom").strip()
+        email_sent = FamilyService._send_invitation_email(
+            recipient_email=invite["partner_email"],
+            inviter_name=inviter_name,
+        )
+        return {
+            "success": True,
+            "email_sent": email_sent,
+            "partner_email": invite["partner_email"],
+        }
+
+    @staticmethod
     def unlink(family_id: str, uid: str):
         if not FamilyRepository.unlink(family_id, uid):
             raise HTTPException(403, "This family link is unavailable.")

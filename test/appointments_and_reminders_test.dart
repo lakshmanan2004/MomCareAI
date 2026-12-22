@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:momcareai/app/localization/app_locale_controller.dart';
@@ -28,6 +29,7 @@ Widget _wrapTestApp(
 
 void main() {
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     LocalHealthTrackingStore.instance.clearAllForTest();
     AppLocaleController.setLocale(AppLocaleController.english);
   });

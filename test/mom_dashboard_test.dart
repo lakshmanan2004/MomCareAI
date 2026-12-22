@@ -37,7 +37,7 @@ void main() {
 
     expect(find.byType(MomPortalHeader), findsOneWidget);
     expect(find.text('MomCare AI'), findsOneWidget);
-    expect(find.text('Good Morning Mom!'), findsOneWidget);
+    expect(find.textContaining('Mom!'), findsOneWidget);
     expect(find.text('One beautiful day at a time.'), findsOneWidget);
     expect(find.text('Week 24'), findsOneWidget);
     expect(find.text('Sample Preview'), findsNWidgets(2));
@@ -61,11 +61,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(LiquidGlassBottomNavBar), findsOneWidget);
+    final nav = find.byType(LiquidGlassBottomNavBar);
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Baby'), findsOneWidget);
-    expect(find.text('Health'), findsOneWidget);
-    expect(find.text('AI'), findsOneWidget);
-    expect(find.text('Profile'), findsOneWidget);
+    expect(find.descendant(of: nav, matching: find.byIcon(Icons.home_rounded)), findsOneWidget);
+    expect(find.descendant(of: nav, matching: find.byIcon(Icons.crib_rounded)), findsOneWidget);
+    expect(find.descendant(of: nav, matching: find.byIcon(Icons.favorite_rounded)), findsOneWidget);
+    expect(find.descendant(of: nav, matching: find.byIcon(Icons.auto_awesome_rounded)), findsOneWidget);
+    expect(find.descendant(of: nav, matching: find.byIcon(Icons.person_rounded)), findsOneWidget);
 
     // Toggle Light -> Dark mode via header button.
     expect(AppThemeController.themeMode.value, ThemeMode.light);
@@ -88,13 +90,20 @@ void main() {
     expect(find.text('2/3'), findsOneWidget);
 
     // Tap AI destination in LiquidGlassBottomNavBar.
-    await tester.tap(find.text('AI'));
+    await tester.tap(
+      find.descendant(
+        of: nav,
+        matching: find.byIcon(Icons.auto_awesome_rounded),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(MomPortalHeader), findsOneWidget);
     expect(find.text('MomCare AI Assistant'), findsOneWidget);
 
     // Tap Home destination and verify water intake state was preserved.
-    await tester.tap(find.text('Home'));
+    await tester.tap(
+      find.descendant(of: nav, matching: find.byIcon(Icons.home_rounded)),
+    );
     await tester.pumpAndSettle();
     expect(find.text('6 / 8 glasses'), findsOneWidget);
 
@@ -105,7 +114,9 @@ void main() {
     expect(find.text('Good morning!'), findsNothing);
 
     // Return to Home via tap and open a Quick Access feature card.
-    await tester.tap(find.text('Home'));
+    await tester.tap(
+      find.descendant(of: nav, matching: find.byIcon(Icons.home_rounded)),
+    );
     await tester.pumpAndSettle();
     final appointmentsCard = find.text('Appointments');
     await tester.ensureVisible(appointmentsCard);

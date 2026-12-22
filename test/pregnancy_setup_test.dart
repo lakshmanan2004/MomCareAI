@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalCupertinoLocalizations, GlobalWidgetsLocalizations;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:momcareai/core/security/token_storage.dart';
@@ -51,6 +53,10 @@ void main() {
       (WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: const [
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
         home: PregnancySetupScreen(controller: authController),
       ),
     );
@@ -80,6 +86,10 @@ void main() {
       (WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: const [
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
         home: PregnancySetupScreen(controller: authController),
       ),
     );
@@ -107,6 +117,10 @@ void main() {
       (WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: const [
+          GlobalCupertinoLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
         home: PregnancySetupScreen(controller: authController),
       ),
     );
@@ -115,7 +129,7 @@ void main() {
     // Select LMP and pick date from date picker.
     await tester.tap(find.text('Last Menstrual Period (LMP)'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Month '), findsAtLeastNWidgets(1));
@@ -127,7 +141,7 @@ void main() {
     await tester.ensureVisible(find.text('Estimated Due Date (EDD)'));
     await tester.tap(find.text('Estimated Due Date (EDD)'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('OK'));
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
 
     // Select pregnancy type.

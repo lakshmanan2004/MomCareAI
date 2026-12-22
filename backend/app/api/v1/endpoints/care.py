@@ -5,6 +5,8 @@ from google.cloud import firestore
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.security import require_role
+from app.repositories.family_repository import FamilyRepository
+from app.repositories.sharing_repository import SharingRepository
 from app.schemas.care import BabyNames, Delivery, Memories, Postpartum, Wellness
 from app.services import memory_media
 from app.services.storage_service import StorageService
@@ -56,6 +58,125 @@ def next_revision(owner, module, previous, change, data):
     if change.revision != current:
         raise HTTPException(409, "Changes were made on another device.")
     return current + 1
+
+
+@router.get("/shared")
+def read_shared_wellness(
+    response: Response,
+    user: dict = Depends(require_role("dad")),
+):
+    """Read-only endpoint exposing only the wellness categories Mom enabled."""
+    response.headers["Cache-Control"] = "no-store"
+    family_id = user.get("family_id")
+    if not family_id:
+        return {
+            "success": True,
+            "has_family": False,
+            "permissions": {
+                "mood_updates": False,
+                "kick_count": False,
+                "nutrition_updates": False,
+            },
+            "mood_entries": None,
+            "kick_sessions": None,
+            "nutrition": None,
+        }
+
+    family = FamilyRepository.get_family(family_id)
+    if (
+        not isinstance(family, dict)
+        or family.get("dad_uid") != user["uid"]
+        or family.get("dad_account_status", "active") != "active"
+        or family.get("mom_account_status", "active") != "active"
+        or not family.get("mom_uid")
+    ):
+        raise HTTPException(403, "You are not an active member of this family.")
+
+    perms = SharingRepository.get_permissions(family_id) or {}
+    allow_mood = bool(perms.get("mood_updates"))
+    allow_kick = bool(perms.get("kick_count"))
+    allow_nutrition = bool(perms.get("nutrition_updates"))
+
+    if not (allow_mood or allow_kick or allow_nutrition):
+        return {
+            "success": True,
+            "has_family": True,
+            "permissions": {
+                "mood_updates": False,
+                "kick_count": False,
+                "nutrition_updates": False,
+            },
+            "mood_entries": None,
+            "kick_sessions": None,
+            "nutrition": None,
+        }
+
+    snap = (
+        get_firestore_client()
+        .collection("users")
+        .document(family["mom_uid"])
+        .collection("care")
+        .document("wellness")
+        .get()
+    )
+    wellness = (snap.to_dict() or {}).get("data") or {}
+
+    mood_entries = None
+    if allow_mood:
+        raw_moods = [
+            item for item in (wellness.get("moodEntries") or [])
+            if isinstance(item, dict)
+        ]
+        raw_moods.sort(key=lambda x: str(x.get("recordedAt") or ""), reverse=True)
+        mood_entries = raw_moods[:10]
+
+    kick_sessions = None
+    if allow_kick:
+        raw_kicks = [
+            item for item in (wellness.get("kickSessions") or [])
+            if isinstance(item, dict)
+        ]
+        raw_kicks.sort(key=lambda x: str(x.get("endedAt") or ""), reverse=True)
+        kick_sessions = [
+            {
+                "id": item.get("id", ""),
+                "startedAt": item.get("startedAt"),
+                "endedAt": item.get("endedAt"),
+                "kickCount": len(item.get("kickTimestamps") or []),
+            }
+            for item in raw_kicks[:10]
+        ]
+
+    nutrition = None
+    if allow_nutrition:
+        raw_meals = [
+            item for item in (wellness.get("mealEntries") or [])
+            if isinstance(item, dict)
+        ]
+        raw_meals.sort(key=lambda x: str(x.get("mealTime") or ""), reverse=True)
+        raw_water = [
+            item for item in (wellness.get("waterEntries") or [])
+            if isinstance(item, dict)
+        ]
+        raw_water.sort(key=lambda x: str(x.get("recordedAt") or ""), reverse=True)
+        nutrition = {
+            "meal_entries": raw_meals[:10],
+            "water_entries": raw_water[:10],
+            "water_target": wellness.get("waterTarget", 8),
+        }
+
+    return {
+        "success": True,
+        "has_family": True,
+        "permissions": {
+            "mood_updates": allow_mood,
+            "kick_count": allow_kick,
+            "nutrition_updates": allow_nutrition,
+        },
+        "mood_entries": mood_entries,
+        "kick_sessions": kick_sessions,
+        "nutrition": nutrition,
+    }
 
 
 @router.get("")

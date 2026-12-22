@@ -71,6 +71,7 @@ class _DadHomeScreenState extends State<DadHomeScreen>
   late final PageController _pageController;
   late DadProfileState _profileState;
   int _selectedTabIndex = 0;
+  int _aiSessionKey = 0;
   double _pageProgress = 0.0;
   bool _isProgrammaticPageChange = false;
 
@@ -152,6 +153,7 @@ class _DadHomeScreenState extends State<DadHomeScreen>
   Future<void> _selectDestination(int index) async {
     if (index == _selectedTabIndex) return;
     setState(() {
+      if (index == 3) _aiSessionKey++;
       _selectedTabIndex = index;
       _isProgrammaticPageChange = true;
     });
@@ -327,6 +329,9 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                             onPageChanged: (index) {
                               if (!_isProgrammaticPageChange) {
                                 setState(() {
+                                  if (index == 3 && _selectedTabIndex != 3) {
+                                    _aiSessionKey++;
+                                  }
                                   _selectedTabIndex = index;
                                 });
                               }
@@ -357,24 +362,23 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                                   familyContextStore: _familyStore,
                                 ),
                               ),
-                              _KeepAliveDadTab(
-                                child: DadAiAssistantView(
-                                  service:
-                                      widget.aiService ??
-                                      const BackendDadAssistantService(),
-                                  pregnancyWeek: _useBackendStore
-                                      ? (_profileState.pregnancyWeek > 0
-                                            ? _profileState.pregnancyWeek
-                                            : null)
-                                      : 24,
-                                  expectedDeliveryDate: _useBackendStore
-                                      ? _profileState.expectedDueDateLabel
-                                      : null,
-                                  dadDisplayName:
-                                      _profileState.displayName.isEmpty
-                                      ? 'Dad'
-                                      : _profileState.displayName,
-                                ),
+                              DadAiAssistantView(
+                                key: ValueKey('dad_ai_$_aiSessionKey'),
+                                service:
+                                    widget.aiService ??
+                                    const BackendDadAssistantService(),
+                                pregnancyWeek: _useBackendStore
+                                    ? (_profileState.pregnancyWeek > 0
+                                          ? _profileState.pregnancyWeek
+                                          : null)
+                                    : 24,
+                                expectedDeliveryDate: _useBackendStore
+                                    ? _profileState.expectedDueDateLabel
+                                    : null,
+                                dadDisplayName:
+                                    _profileState.displayName.isEmpty
+                                    ? 'Dad'
+                                    : _profileState.displayName,
                               ),
                               _KeepAliveDadTab(
                                 child: DadProfileView(
@@ -1141,29 +1145,6 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                 },
               ),
               const SizedBox(height: 16),
-              if (AuthController.instance.isAuthenticated &&
-                  _familyStore.family?.dadUid != null)
-                Material(
-                  type: MaterialType.transparency,
-                  child: ListTile(
-                    title: Text(
-                      'Family tasks · ${_familyStore.tasks.where((t) => t['completed'] != true).length}',
-                    ),
-                    leading: const Icon(Icons.checklist),
-                    onTap: _openFamilyTasks,
-                  ),
-                ),
-              if (_familyStore.sharedVisit case final visit?)
-                Material(
-                  type: MaterialType.transparency,
-                  child: ListTile(
-                    leading: const Icon(Icons.event),
-                    title: Text('${visit.doctorName} · ${visit.hospitalName}'),
-                    subtitle: Text(
-                      '${MaterialLocalizations.of(context).formatMediumDate(visit.dateTime)} · ${TimeOfDay.fromDateTime(visit.dateTime).format(context)}',
-                    ),
-                  ),
-                ),
               if (stats != null)
                 _buildLiveDadPregnancyCard(palette, stats)
               else
@@ -1185,11 +1166,18 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        !hasFamily
-                            ? 'Partner Not Linked Yet'
-                            : (!isShared
-                                  ? 'Pregnancy Profile Not Shared'
-                                  : 'Pregnancy Details Not Added Yet'),
+                        AppLanguageController.language.value ==
+                                AppLanguage.tamil
+                            ? (!hasFamily
+                                  ? 'துணை இன்னும் இணைக்கப்படவில்லை'
+                                  : (!isShared
+                                        ? 'கர்ப்பக் கால சுயவிவரம் பகிரப்படவில்லை'
+                                        : 'கர்ப்பக் கால விவரங்கள் இன்னும் சேர்க்கப்படவில்லை'))
+                            : (!hasFamily
+                                  ? 'Partner Not Linked Yet'
+                                  : (!isShared
+                                        ? 'Pregnancy Profile Not Shared'
+                                        : 'Pregnancy Details Not Added Yet')),
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
@@ -1198,11 +1186,18 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        !hasFamily
-                            ? 'Accept a family invitation from Mom to view shared pregnancy updates.'
-                            : (!isShared
-                                  ? 'Mom has currently disabled pregnancy profile sharing.'
-                                  : 'Once Mom completes pregnancy setup, shared updates will appear here.'),
+                        AppLanguageController.language.value ==
+                                AppLanguage.tamil
+                            ? (!hasFamily
+                                  ? 'பகிரப்பட்ட கர்ப்பக் கால தகவல்களைப் பார்க்க அம்மா அனுப்பிய குடும்ப அழைப்பை ஏற்கவும்.'
+                                  : (!isShared
+                                        ? 'அம்மா தற்போது கர்ப்பக் கால சுயவிவரப் பகிர்வை நிறுத்தி வைத்துள்ளார்.'
+                                        : 'அம்மா கர்ப்பக் கால அமைப்பை முடித்ததும் பகிரப்பட்ட தகவல்கள் இங்கே தோன்றும்.'))
+                            : (!hasFamily
+                                  ? 'Accept a family invitation from Mom to view shared pregnancy updates.'
+                                  : (!isShared
+                                        ? 'Mom has currently disabled pregnancy profile sharing.'
+                                        : 'Once Mom completes pregnancy setup, shared updates will appear here.')),
                         style: TextStyle(
                           fontSize: 13.5,
                           height: 1.4,
@@ -1214,7 +1209,10 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                         TextButton(
                           onPressed: () => _selectDestination(4),
                           child: Text(
-                            'Go to Profile',
+                            AppLanguageController.language.value ==
+                                    AppLanguage.tamil
+                                ? 'சுயவிவரத்திற்குச் செல்லவும்'
+                                : 'Go to Profile',
                             style: TextStyle(
                               color: palette.accentColor,
                               fontWeight: FontWeight.w600,
@@ -1227,9 +1225,134 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                 ),
               const SizedBox(height: 16),
               _DadPartnerBriefCard(palette: palette),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
+              if (AuthController.instance.isAuthenticated &&
+                  _familyStore.family?.dadUid != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: DadGlassCard(
+                    palette: palette,
+                    borderRadius: 22,
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.checklist,
+                          color: palette.accentColor,
+                        ),
+                        title: Text(
+                          AppLanguageController.language.value ==
+                                  AppLanguage.tamil
+                              ? 'குடும்பப் பணிகள்'
+                              : 'Family tasks',
+                          style: TextStyle(
+                            color: palette.titleColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: _familyStore.tasks.isEmpty
+                            ? null
+                            : Text(
+                                '${_familyStore.tasks.where((t) => t['completed'] == true).length}/${_familyStore.tasks.length}',
+                                style: TextStyle(
+                                  color: palette.subtitleColor,
+                                ),
+                              ),
+                        trailing: Icon(
+                          Icons.chevron_right_rounded,
+                          color: palette.subtitleColor,
+                        ),
+                        onTap: _openFamilyTasks,
+                      ),
+                    ),
+                  ),
+                ),
+              if (_familyStore.sharedVisits.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: DadGlassCard(
+                    palette: palette,
+                    borderRadius: 22,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.event_rounded,
+                              size: 18,
+                              color: palette.accentColor,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              AppLanguageController.language.value ==
+                                      AppLanguage.tamil
+                                  ? 'வரவிருக்கும் சந்திப்புகள்'
+                                  : 'Upcoming Appointments',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: palette.titleColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        for (var i = 0;
+                            i < _familyStore.sharedVisits.length;
+                            i++) ...[
+                          Builder(
+                            builder: (ctx) {
+                              final visit = _familyStore.sharedVisits[i];
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      visit.hospitalName.isEmpty
+                                          ? visit.doctorName
+                                          : '${visit.doctorName} · ${visit.hospitalName}',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: palette.titleColor,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${MaterialLocalizations.of(ctx).formatMediumDate(visit.dateTime)} · ${TimeOfDay.fromDateTime(visit.dateTime).format(ctx)}',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: palette.subtitleColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                          if (i != _familyStore.sharedVisits.length - 1)
+                            Divider(
+                              height: 12,
+                              thickness: 0.7,
+                              color: palette.trackColor,
+                            ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 8),
               Text(
-                'Quick Actions',
+                AppLanguageController.language.value == AppLanguage.tamil
+                    ? 'விரைவுச் செயல்கள்'
+                    : 'Quick Actions',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
@@ -1238,13 +1361,16 @@ class _DadHomeScreenState extends State<DadHomeScreen>
               ),
               const SizedBox(height: 12),
               GridView.count(
+                padding: EdgeInsets.zero,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 crossAxisCount: screenWidth < 330 ? 1 : 2,
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
                 childAspectRatio: screenWidth < 330 ? 2.6 : 1.35,
-                children: DadDashboardDataSource.quickActions.map((action) {
+                children: DadDashboardDataSource.quickActionsFor(
+                  AppLanguageController.language.value == AppLanguage.tamil,
+                ).map((action) {
                   return DadGlassCard(
                     palette: palette,
                     padding: const EdgeInsets.all(14),
@@ -1485,14 +1611,35 @@ class _DadPartnerBriefCardState extends State<_DadPartnerBriefCard> {
               ),
               FilledButton.tonalIcon(
                 onPressed: _loading ? null : _generate,
+                style: FilledButton.styleFrom(
+                  backgroundColor: palette.accentColor.withValues(alpha: 0.16),
+                  foregroundColor: palette.accentColor,
+                  disabledBackgroundColor:
+                      palette.accentColor.withValues(alpha: 0.10),
+                  disabledForegroundColor:
+                      palette.accentColor.withValues(alpha: 0.60),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    side: BorderSide(
+                      color: palette.accentColor.withValues(alpha: 0.30),
+                    ),
+                  ),
+                ),
                 icon: _loading
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 14,
                         height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: palette.accentColor,
+                        ),
                       )
                     : const Icon(Icons.auto_awesome_rounded, size: 16),
-                label: Text(isTamil ? 'பார்' : 'Brief'),
+                label: Text(
+                  isTamil ? 'பார்' : 'Brief',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
             ],
           ),
