@@ -667,7 +667,7 @@ class _MomHomeScreenState extends State<MomHomeScreen>
 
   Widget _glowCircle(double size, Color color) {
     return ImageFiltered(
-      imageFilter: ImageFilter.blur(sigmaX: 64, sigmaY: 64),
+      imageFilter: ImageFilter.blur(sigmaX: 32, sigmaY: 32),
       child: Container(
         width: size,
         height: size,

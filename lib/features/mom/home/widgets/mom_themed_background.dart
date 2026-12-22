@@ -28,24 +28,32 @@ class MomThemedBackground extends StatelessWidget {
         return Stack(
           fit: StackFit.expand,
           children: [
-            if (useArtwork)
-              Image.asset(
-                'assets/images/mom_theme_bg.jpg',
-                fit: BoxFit.cover,
-                alignment: Alignment.center,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: useArtwork
-                      ? palette.backgroundGradient
-                          .map((c) => c.withValues(alpha: overlayAlpha))
-                          .toList()
-                      : palette.backgroundGradient,
-                ),
+            RepaintBoundary(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (useArtwork)
+                    Image.asset(
+                      'assets/images/mom_theme_bg.jpg',
+                      fit: BoxFit.cover,
+                      alignment: Alignment.center,
+                      cacheWidth: 1080,
+                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                    ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: useArtwork
+                            ? palette.backgroundGradient
+                                .map((c) => c.withValues(alpha: overlayAlpha))
+                                .toList()
+                            : palette.backgroundGradient,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             child,

@@ -74,29 +74,31 @@ class _DadGlassCardState extends State<DadGlassCard> {
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(widget.borderRadius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-          child: interactive
-              ? Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(widget.borderRadius),
-                    onTap: widget.onTap,
-                    onHighlightChanged: (pressed) {
-                      setState(() {
-                        _isPressed = pressed;
-                      });
-                    },
-                    splashColor:
-                        widget.palette.accentColor.withValues(alpha: 0.12),
-                    highlightColor:
-                        widget.palette.accentColor.withValues(alpha: 0.06),
-                    child: glassContainer,
-                  ),
-                )
-              : glassContainer,
+      child: RepaintBoundary(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(widget.borderRadius),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: interactive
+                ? Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(widget.borderRadius),
+                      onTap: widget.onTap,
+                      onHighlightChanged: (pressed) {
+                        setState(() {
+                          _isPressed = pressed;
+                        });
+                      },
+                      splashColor:
+                          widget.palette.accentColor.withValues(alpha: 0.12),
+                      highlightColor:
+                          widget.palette.accentColor.withValues(alpha: 0.06),
+                      child: glassContainer,
+                    ),
+                  )
+                : glassContainer,
+          ),
         ),
       ),
     );

@@ -79,29 +79,31 @@ class _MomGlassCardState extends State<MomGlassCard> {
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(widget.borderRadius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: interactive
-              ? Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(widget.borderRadius),
-                    onTap: widget.onTap,
-                    onHighlightChanged: (pressed) {
-                      setState(() {
-                        _isPressed = pressed;
-                      });
-                    },
-                    splashColor:
-                        widget.palette.accentColor.withValues(alpha: 0.12),
-                    highlightColor:
-                        widget.palette.accentColor.withValues(alpha: 0.06),
-                    child: glassContent,
-                  ),
-                )
-              : glassContent,
+      child: RepaintBoundary(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(widget.borderRadius),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: interactive
+                ? Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(widget.borderRadius),
+                      onTap: widget.onTap,
+                      onHighlightChanged: (pressed) {
+                        setState(() {
+                          _isPressed = pressed;
+                        });
+                      },
+                      splashColor:
+                          widget.palette.accentColor.withValues(alpha: 0.12),
+                      highlightColor:
+                          widget.palette.accentColor.withValues(alpha: 0.06),
+                      child: glassContent,
+                    ),
+                  )
+                : glassContent,
+          ),
         ),
       ),
     );
