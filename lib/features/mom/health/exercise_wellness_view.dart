@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../home/widgets/mom_themed_background.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -130,14 +131,8 @@ class ExerciseWellnessScreen extends StatelessWidget {
           ),
         ),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -531,14 +526,8 @@ class _ExerciseDetailsScreenState extends State<ExerciseDetailsScreen> {
           ),
         ),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -825,14 +814,8 @@ class _WellnessHistoryScreenState extends State<WellnessHistoryScreen> {
           ),
         ),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: AnimatedBuilder(
             animation: store,

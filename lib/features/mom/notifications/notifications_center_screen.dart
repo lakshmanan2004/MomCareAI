@@ -1,4 +1,5 @@
 import '../../authentication/auth_controller.dart';
+import '../home/widgets/mom_themed_background.dart';
 import 'family_activity_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -112,14 +113,8 @@ class _NotificationsCenterScreenState extends State<NotificationsCenterScreen> {
           ),
         ],
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: AnimatedBuilder(
             animation: _store,
@@ -413,14 +408,8 @@ class NotificationSettingsScreen extends StatelessWidget {
           ),
         ),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: AnimatedBuilder(
             animation: store,

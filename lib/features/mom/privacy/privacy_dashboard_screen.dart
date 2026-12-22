@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../home/widgets/mom_themed_background.dart';
 
 import '../../../core/network/authenticated_api_client.dart';
 import '../../authentication/auth_controller.dart';
@@ -236,14 +237,8 @@ class _PrivacyDashboardScreenState extends State<PrivacyDashboardScreen> {
           ),
         ),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: AnimatedBuilder(
             animation: store,
@@ -626,14 +621,8 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
           ),
         ),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -989,14 +978,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
           ),
         ),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -1150,14 +1133,8 @@ class PrivacyInfoScreen extends StatelessWidget {
           ),
         ),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../../mom/home/widgets/mom_themed_background.dart';
 
 import '../../../app/localization/app_localizations.dart';
 import '../../../core/widgets/ios_cupertino_date_picker.dart';
@@ -171,14 +172,8 @@ class _MomRecoveryScreenState extends State<MomRecoveryScreen> {
           ),
         ),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: AnimatedBuilder(
             animation: _store,

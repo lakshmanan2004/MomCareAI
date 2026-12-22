@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import '../home/widgets/mom_themed_background.dart';
 
 import '../../../core/network/authenticated_api_client.dart';
 import '../../../core/widgets/ios_cupertino_date_picker.dart';
@@ -133,14 +134,8 @@ class _PregnancyMemoriesScreenState extends State<PregnancyMemoriesScreen> {
           ),
         ],
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: AnimatedBuilder(
             animation: _store,
@@ -635,14 +630,8 @@ class _AddEditMemoryScreenState extends State<AddEditMemoryScreen> {
           ),
         ),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
@@ -907,14 +896,8 @@ class MemoryDetailsScreen extends StatelessWidget {
           ),
         ),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: AnimatedBuilder(
             animation: store,

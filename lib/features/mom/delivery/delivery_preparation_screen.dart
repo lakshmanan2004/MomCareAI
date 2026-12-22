@@ -1,4 +1,5 @@
 import '../../../core/data/family_context_store.dart';
+import '../home/widgets/mom_themed_background.dart';
 import '../profile/mom_profile_view.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -339,14 +340,8 @@ class _DeliveryPreparationScreenState extends State<DeliveryPreparationScreen> {
           ),
         ],
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: AnimatedBuilder(
             animation: _store,

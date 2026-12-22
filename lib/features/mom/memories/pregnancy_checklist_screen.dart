@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../home/widgets/mom_themed_background.dart';
 
 import '../../../app/localization/app_localizations.dart';
 import '../health/doctor_questions_screen.dart';
@@ -257,14 +258,8 @@ class _PregnancyChecklistScreenState extends State<PregnancyChecklistScreen> {
           ),
         ],
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: AnimatedBuilder(
             animation: Listenable.merge([_store, _healthStore]),

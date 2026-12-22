@@ -210,7 +210,8 @@ class _ConnectedFamilyViewState extends State<ConnectedFamilyView> {
           ),
         ],
       ),
-      body: DecoratedBox(
+      body: Container(
+        constraints: const BoxConstraints.expand(),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,

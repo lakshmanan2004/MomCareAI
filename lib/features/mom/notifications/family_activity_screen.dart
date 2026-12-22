@@ -315,7 +315,8 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
           ),
         ],
       ),
-      body: DecoratedBox(
+      body: Container(
+        constraints: const BoxConstraints.expand(),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,

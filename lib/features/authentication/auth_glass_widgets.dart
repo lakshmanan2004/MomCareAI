@@ -117,7 +117,8 @@ class AuthGlassScaffold extends StatelessWidget {
         final strings = AuthStrings.fromLanguage(controller.language);
         return Scaffold(
           backgroundColor: palette.backgroundGradient.first,
-          body: DecoratedBox(
+          body: Container(
+        constraints: const BoxConstraints.expand(),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,

@@ -1,4 +1,5 @@
 import 'dart:io';
+import '../home/widgets/mom_themed_background.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -429,14 +430,8 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
           ),
         ),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: AnimatedBuilder(
             animation: _store,

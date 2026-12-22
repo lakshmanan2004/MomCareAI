@@ -71,7 +71,8 @@ class _UnknownRouteScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: palette.scaffoldBackground,
-      body: DecoratedBox(
+      body: Container(
+        constraints: const BoxConstraints.expand(),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,

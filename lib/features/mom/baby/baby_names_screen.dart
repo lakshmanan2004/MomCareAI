@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../home/widgets/mom_themed_background.dart';
 
 import '../../../core/security/account_session_cleanup.dart';
 import '../../../app/localization/app_localizations.dart';
@@ -310,14 +311,8 @@ class _BabyNamesScreenState extends State<BabyNamesScreen> {
           ),
         ],
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: AnimatedBuilder(
             animation: _store,

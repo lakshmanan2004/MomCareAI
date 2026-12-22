@@ -306,8 +306,8 @@ class _PortalSelectionScreenState extends State<PortalSelectionScreen>
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: isCompact ? 48 : 54,
-          height: isCompact ? 48 : 54,
+          width: isCompact ? 56 : 64,
+          height: isCompact ? 56 : 64,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             color: palette.badgeFill,
@@ -320,10 +320,10 @@ class _PortalSelectionScreenState extends State<PortalSelectionScreen>
               ),
             ],
           ),
-          child: const Icon(
-            Icons.favorite_rounded,
-            size: 24,
-            color: Color(0xFFD95D8A),
+          clipBehavior: Clip.antiAlias,
+          child: Image.asset(
+            'assets/images/momcare_logo.png',
+            fit: BoxFit.cover,
           ),
         ),
         SizedBox(height: isCompact ? 14 : 20),

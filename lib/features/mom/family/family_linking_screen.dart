@@ -1,4 +1,5 @@
 import '../../authentication/auth_controller.dart';
+import '../home/widgets/mom_themed_background.dart';
 import '../../mom/family/connected_family_view.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -126,14 +127,8 @@ class _FamilyLinkingScreenState extends State<FamilyLinkingScreen> {
           onPressed: () => Navigator.of(context).pop(_invitation),
         ),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),

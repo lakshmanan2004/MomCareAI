@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../mom_dashboard_palette.dart';
@@ -48,11 +50,6 @@ class _MomFilterDropdownState<T> extends State<MomFilterDropdown<T>> {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = widget.palette;
-    final borderColor =
-        palette.accentColor.withValues(alpha: isDark ? 0.30 : 0.24);
-    final menuBg = isDark
-        ? palette.scaffoldBackground
-        : Color.lerp(Colors.white, palette.scaffoldBackground, 0.35)!;
 
     final offset = box.localToGlobal(Offset.zero, ancestor: overlay);
     final fieldRect = offset & box.size;
@@ -60,69 +57,136 @@ class _MomFilterDropdownState<T> extends State<MomFilterDropdown<T>> {
     final gap = 6.0;
 
     setState(() => _isOpen = true);
-    final selected = await showMenu<T>(
+    final selected = await showGeneralDialog<T>(
       context: context,
-      color: menuBg,
-      surfaceTintColor: Colors.transparent,
-      elevation: isDark ? 8 : 6,
-      shadowColor: palette.accentColor.withValues(alpha: isDark ? 0.32 : 0.16),
-      clipBehavior: Clip.antiAlias,
-      menuPadding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: borderColor),
-      ),
-      constraints: BoxConstraints(
-        minWidth: fieldWidth,
-        maxWidth: fieldWidth,
-      ),
-      position: RelativeRect.fromLTRB(
-        fieldRect.left,
-        fieldRect.bottom + gap,
-        overlaySize.width - fieldRect.right,
-        0,
-      ),
-      items: widget.options.map((opt) {
-        final isSelected = opt.value == widget.value;
-        return PopupMenuItem<T>(
-          value: opt.value,
-          height: 44,
-          padding: EdgeInsets.zero,
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? palette.accentColor.withValues(alpha: isDark ? 0.22 : 0.11)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    opt.label,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                      color: isSelected
-                          ? palette.accentColor
-                          : palette.titleColor,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 170),
+      pageBuilder: (dialogContext, _, _) {
+        final top = fieldRect.bottom + gap;
+        final availableHeight = (overlaySize.height - top - 16).clamp(120.0, 360.0);
+        final topTint = isDark
+            ? Colors.white.withValues(alpha: 0.14)
+            : Colors.white.withValues(alpha: 0.56);
+        final bottomTint = isDark
+            ? Colors.white.withValues(alpha: 0.06)
+            : Colors.white.withValues(alpha: 0.34);
+        final rimColor = isDark
+            ? Colors.white.withValues(alpha: 0.28)
+            : Colors.white.withValues(alpha: 0.85);
+
+        return Stack(
+          children: [
+            Positioned(
+              left: fieldRect.left,
+              top: top,
+              width: fieldWidth,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: availableHeight),
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: [
+                      BoxShadow(
+                        color: isDark
+                            ? Colors.black.withValues(alpha: 0.42)
+                            : palette.accentColor.withValues(alpha: 0.14),
+                        blurRadius: 28,
+                        offset: const Offset(0, 12),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(22),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(22),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [topTint, bottomTint],
+                          ),
+                          border: Border.all(color: rimColor, width: 1.2),
+                        ),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: ListView(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.all(6),
+                            children: widget.options.map((opt) {
+                              final isSelected = opt.value == widget.value;
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () =>
+                                    Navigator.of(dialogContext).pop(opt.value),
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 11,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? palette.accentColor.withValues(
+                                            alpha: isDark ? 0.24 : 0.12,
+                                          )
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          opt.label,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: isSelected
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                            color: isSelected
+                                                ? palette.accentColor
+                                                : palette.titleColor,
+                                          ),
+                                        ),
+                                      ),
+                                      if (isSelected)
+                                        Icon(
+                                          Icons.check_rounded,
+                                          size: 18,
+                                          color: palette.accentColor,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-                if (isSelected)
-                  Icon(
-                    Icons.check_rounded,
-                    size: 18,
-                    color: palette.accentColor,
-                  ),
-              ],
+              ),
             ),
+          ],
+        );
+      },
+      transitionBuilder: (_, animation, _, child) {
+        final curved =
+            CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+            alignment: Alignment.topCenter,
+            child: child,
           ),
         );
-      }).toList(),
+      },
     );
     if (!mounted) return;
     setState(() => _isOpen = false);
@@ -155,72 +219,71 @@ class _MomFilterDropdownState<T> extends State<MomFilterDropdown<T>> {
         final fieldWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : 260.0;
-        return Material(
-          color: Colors.transparent,
-          child: InkWell(
-            key: _fieldKey,
-            borderRadius: BorderRadius.circular(16),
-            onTap: () => _openMenu(fieldWidth),
-            child: InputDecorator(
-              isFocused: _isOpen,
-              decoration: InputDecoration(
-                labelText: widget.label,
-                labelStyle: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: palette.subtitleColor,
-                ),
-                floatingLabelStyle: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: _isOpen ? palette.accentColor : palette.subtitleColor,
-                ),
-                filled: true,
-                fillColor: fillColor,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 11,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(color: borderColor),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(color: borderColor),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  borderSide: BorderSide(color: palette.accentColor, width: 1.5),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.label.trim().isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 6),
+                child: Text(
+                  widget.label,
+                  style: TextStyle(
+                    fontSize: 12.2,
+                    fontWeight: FontWeight.w600,
+                    color: _isOpen ? palette.accentColor : palette.subtitleColor,
+                  ),
                 ),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      currentLabel,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: palette.titleColor,
+            ],
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                key: _fieldKey,
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => _openMenu(fieldWidth),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: fillColor,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: _isOpen ? palette.accentColor : borderColor,
+                      width: _isOpen ? 1.5 : 1.1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          currentLabel,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: palette.titleColor,
+                          ),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      AnimatedRotation(
+                        turns: _isOpen ? 0.5 : 0.0,
+                        duration: const Duration(milliseconds: 180),
+                        child: Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: palette.accentColor,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  AnimatedRotation(
-                    turns: _isOpen ? 0.5 : 0.0,
-                    duration: const Duration(milliseconds: 180),
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      color: palette.accentColor,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
+          ],
         );
       },
     );

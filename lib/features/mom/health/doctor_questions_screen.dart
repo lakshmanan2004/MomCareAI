@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../home/widgets/mom_themed_background.dart';
 
 import '../../../app/localization/app_localizations.dart';
 import '../../../core/network/ai_chat_api_client.dart';
@@ -186,14 +187,8 @@ class _DoctorQuestionsScreenState extends State<DoctorQuestionsScreen> {
           ),
         ),
       ),
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: palette.backgroundGradient,
-          ),
-        ),
+      body: MomThemedBackground(
+        palette: palette,
         child: SafeArea(
           child: AnimatedBuilder(
             animation: _store,
