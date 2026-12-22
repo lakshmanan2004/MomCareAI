@@ -933,8 +933,12 @@ class AIService:
             '  "key_values": [{"label": "Hemoglobin", "value": "10.6", "unit": "g/dL", "meaning": "Protein in blood that carries oxygen; important for energy in pregnancy.", "status": "info"}],\n'
             '  "flags_to_discuss": ["Short bullet to ask the doctor about"],\n'
             '  "suggested_questions": ["Short practical question to ask at next visit"],\n'
+            '  "follow_up_dates": [{"date": "YYYY-MM-DD", "label": "Next follow-up visit"}],\n'
+            '  "mentioned_medications": ["Exact medication name printed in report"],\n'
             '  "has_urgent_warning": false\n'
             "}\n"
+            "Only include follow_up_dates if an explicit calendar date (YYYY-MM-DD) appears in the document; otherwise return [].\n"
+            "Only include mentioned_medications (names only, no dosage advice) if explicitly printed in the document; otherwise return [].\n"
             "Allowed status values: normal, high, low, attention, info."
         )
 
@@ -1022,12 +1026,34 @@ class AIService:
             else "Educational summary only — not a medical diagnosis or prescription. Please discuss all findings with your doctor."
         )
 
+        follow_up_dates: list[dict] = []
+        raw_dates = raw.get("follow_up_dates")
+        if isinstance(raw_dates, list):
+            for entry in raw_dates[:5]:
+                if not isinstance(entry, dict):
+                    continue
+                raw_date = str(entry.get("date") or "").strip()
+                label = str(entry.get("label") or "").strip()[:120]
+                if not raw_date or not label:
+                    continue
+                try:
+                    parsed_date = datetime.strptime(raw_date, "%Y-%m-%d").date()
+                except ValueError:
+                    continue
+                follow_up_dates.append(
+                    {"date": parsed_date.isoformat(), "label": label}
+                )
+
         return {
             "summary": summary,
             "key_values": key_values,
             "flags_to_discuss": _clean_list(raw.get("flags_to_discuss"), 8, 220),
             "suggested_questions": _clean_list(
                 raw.get("suggested_questions"), 6, 220
+            ),
+            "follow_up_dates": follow_up_dates,
+            "mentioned_medications": _clean_list(
+                raw.get("mentioned_medications"), 8, 100
             ),
             "disclaimer": disclaimer,
             "language": "ta" if is_tamil else "en",

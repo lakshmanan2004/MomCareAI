@@ -245,6 +245,7 @@ class _DadProfileViewState extends State<DadProfileView> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = DadDashboardPalette.fromBrightness(isDark);
+    final isTamil = AppLocalizations.of(context).isTamil;
     final completionPercent = (_state.completionProgress * 100).round();
 
     if (_useBackendStore && _familyStore.isLoading && !_familyStore.hasLoaded) {
@@ -300,7 +301,7 @@ class _DadProfileViewState extends State<DadProfileView> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Dad Profile',
+                      isTamil ? 'அப்பா சுயவிவரம்' : 'Dad Profile',
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
@@ -310,7 +311,7 @@ class _DadProfileViewState extends State<DadProfileView> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Settings',
+                    tooltip: isTamil ? 'அமைப்புகள்' : 'Settings',
                     onPressed: _openSettings,
                     icon: Icon(
                       Icons.settings_outlined,
@@ -420,7 +421,7 @@ class _DadProfileViewState extends State<DadProfileView> {
                       ),
                       onPressed: () => _openEditProfileSheet(palette),
                       icon: const Icon(Icons.edit_rounded, size: 16),
-                      label: const Text('Edit Profile'),
+                      label: Text(isTamil ? 'சுயவிவரத்தைத் திருத்து' : 'Edit Profile'),
                     ),
                     const SizedBox(height: 16),
                     // Profile Completion Indicator.
@@ -428,7 +429,7 @@ class _DadProfileViewState extends State<DadProfileView> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Profile Completion',
+                          isTamil ? 'சுயவிவர நிறைவு' : 'Profile Completion',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -470,7 +471,7 @@ class _DadProfileViewState extends State<DadProfileView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Personal Information',
+                      isTamil ? 'தனிப்பட்ட தகவல்' : 'Personal Information',
                       style: TextStyle(
                         fontSize: 15.5,
                         fontWeight: FontWeight.w700,
@@ -481,14 +482,14 @@ class _DadProfileViewState extends State<DadProfileView> {
                     _InfoRow(
                       palette: palette,
                       icon: Icons.phone_outlined,
-                      label: 'Phone',
+                      label: isTamil ? 'தொலைபேசி' : 'Phone',
                       value: _state.phone,
                     ),
                     const SizedBox(height: 8),
                     _InfoRow(
                       palette: palette,
                       icon: Icons.location_on_outlined,
-                      label: 'City',
+                      label: isTamil ? 'நகரம்' : 'City',
                       value: _state.city,
                     ),
                   ],
@@ -522,7 +523,7 @@ class _DadProfileViewState extends State<DadProfileView> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Family Connection',
+                            isTamil ? 'குடும்ப இணைப்பு' : 'Family Connection',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -532,13 +533,17 @@ class _DadProfileViewState extends State<DadProfileView> {
                           Text(
                             switch (_state.connectionStatus) {
                               DadConnectionStatus.connected =>
-                                AppLocalizations.of(context).isTamil
+                                isTamil
                                     ? '${_state.partnerName} உடன் இணைக்கப்பட்டுள்ளது'
                                     : 'Connected with ${_state.partnerName}',
                               DadConnectionStatus.pending =>
-                                'Invitation pending acceptance',
+                                isTamil
+                                    ? 'அழைப்பு ஏற்புக்காகக் காத்திருக்கிறது'
+                                    : 'Invitation pending acceptance',
                               DadConnectionStatus.empty =>
-                                'Not connected yet · Tap to invite',
+                                isTamil
+                                    ? 'இன்னும் இணைக்கப்படவில்லை'
+                                    : 'Not connected yet · Tap to invite',
                             },
                             style: TextStyle(
                               fontSize: 12.5,
@@ -582,7 +587,9 @@ class _DadProfileViewState extends State<DadProfileView> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Pregnancy Journey Overview',
+                            isTamil
+                                ? 'கர்ப்பக் கால பயண சுருக்கம்'
+                                : 'Pregnancy Journey Overview',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -590,7 +597,9 @@ class _DadProfileViewState extends State<DadProfileView> {
                             ),
                           ),
                           Text(
-                            'Week ${_state.pregnancyWeek} · ${_state.expectedDueDateLabel}',
+                            isTamil
+                                ? 'வாரம் ${_state.pregnancyWeek} · ${_state.expectedDueDateLabel}'
+                                : 'Week ${_state.pregnancyWeek} · ${_state.expectedDueDateLabel}',
                             style: TextStyle(
                               fontSize: 12.5,
                               color: palette.subtitleColor,
@@ -616,7 +625,9 @@ class _DadProfileViewState extends State<DadProfileView> {
                     _ProfileShortcutRow(
                       palette: palette,
                       icon: Icons.people_outline_rounded,
-                      label: 'Family Sharing & Permissions',
+                      label: isTamil
+                          ? 'குடும்பப் பகிர்வு & அனுமதிகள்'
+                          : 'Family Sharing & Permissions',
                       onTap: _openFamilySharing,
                     ),
                     Divider(
@@ -627,7 +638,7 @@ class _DadProfileViewState extends State<DadProfileView> {
                     _ProfileShortcutRow(
                       palette: palette,
                       icon: Icons.settings_outlined,
-                      label: 'Settings',
+                      label: isTamil ? 'அமைப்புகள்' : 'Settings',
                       onTap: _openSettings,
                     ),
                     Divider(

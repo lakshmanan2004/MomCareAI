@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/localization/app_localizations.dart';
 import '../home/dad_dashboard_palette.dart';
 import '../home/widgets/dad_glass_card.dart';
 import 'dad_baby_data.dart';
@@ -107,6 +108,7 @@ class _DadBabyViewState extends State<DadBabyView> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = DadDashboardPalette.fromBrightness(isDark);
+    final isTamil = AppLocalizations.of(context).isTamil;
     final info = DadBabyDataSource.weekInfo(_selectedWeek);
     final percent = (info.progress * 100).round();
 
@@ -124,7 +126,7 @@ class _DadBabyViewState extends State<DadBabyView> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Baby Development',
+                      isTamil ? 'குழந்தை வளர்ச்சி' : 'Baby Development',
                       style: TextStyle(
                         fontSize: 22,
                         fontWeight: FontWeight.w700,
@@ -430,7 +432,7 @@ class _DadBabyViewState extends State<DadBabyView> {
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            'Milestones',
+                            isTamil ? 'மைல்கற்கள்' : 'Milestones',
                             style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
@@ -492,7 +494,7 @@ class _DadBabyViewState extends State<DadBabyView> {
               const SizedBox(height: 16),
               // Baby Memories Preview Card.
               Text(
-                'Baby Memories Preview',
+                isTamil ? 'குழந்தை நினைவுகள்' : 'Baby Memories Preview',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
@@ -606,6 +608,7 @@ class _DadBabyViewState extends State<DadBabyView> {
   }
 
   Widget _buildDeliveryPrepSection(DadDashboardPalette palette) {
+    final isTamil = AppLocalizations.of(context).isTamil;
     final completed = _prepChecklist.where((item) => item.isDone).length;
     final progress = _prepChecklist.isEmpty
         ? 0.0
@@ -624,7 +627,7 @@ class _DadBabyViewState extends State<DadBabyView> {
           children: [
             Expanded(
               child: Text(
-                'Delivery Preparation Preview',
+                isTamil ? 'பிரசவத் தயாரிப்பு' : 'Delivery Preparation Preview',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
@@ -633,7 +636,9 @@ class _DadBabyViewState extends State<DadBabyView> {
               ),
             ),
             Text(
-              '$completed/${_prepChecklist.length} ready',
+              isTamil
+                  ? '$completed/${_prepChecklist.length} தயார்'
+                  : '$completed/${_prepChecklist.length} ready',
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
@@ -662,7 +667,7 @@ class _DadBabyViewState extends State<DadBabyView> {
               ),
               const SizedBox(height: 14),
               Text(
-                'Hospital Bag Checklist',
+                isTamil ? 'மருத்துவமனைப் பை பட்டியல்' : 'Hospital Bag Checklist',
                 style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
@@ -675,7 +680,7 @@ class _DadBabyViewState extends State<DadBabyView> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Important Documents',
+                isTamil ? 'முக்கிய ஆவணங்கள்' : 'Important Documents',
                 style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,

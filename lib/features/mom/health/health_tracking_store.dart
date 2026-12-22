@@ -314,12 +314,24 @@ class HealthRecordExtractedValue {
   final String status;
 }
 
+class HealthRecordFollowUpDate {
+  const HealthRecordFollowUpDate({
+    required this.date,
+    required this.label,
+  });
+
+  final DateTime date;
+  final String label;
+}
+
 class HealthRecordAIAnalysis {
   const HealthRecordAIAnalysis({
     required this.summary,
     this.keyValues = const [],
     this.flagsToDiscuss = const [],
     this.suggestedQuestions = const [],
+    this.followUpDates = const [],
+    this.mentionedMedications = const [],
     required this.disclaimer,
     this.language = 'en',
     required this.analyzedAt,
@@ -330,6 +342,8 @@ class HealthRecordAIAnalysis {
   final List<HealthRecordExtractedValue> keyValues;
   final List<String> flagsToDiscuss;
   final List<String> suggestedQuestions;
+  final List<HealthRecordFollowUpDate> followUpDates;
+  final List<String> mentionedMedications;
   final String disclaimer;
   final String language;
   final DateTime analyzedAt;

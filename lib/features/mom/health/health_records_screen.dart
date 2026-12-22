@@ -15,9 +15,11 @@ import '../../authentication/auth_controller.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
 import '../home/widgets/mom_filter_dropdown.dart';
+import 'appointment_repository.dart';
 import 'backend_health_models.dart';
 import 'health_tracking_store.dart';
 import 'health_repositories.dart';
+import 'standalone_reminder_repository.dart';
 
 String healthRecordCategoryLabel(HealthRecordCategory category, bool isTamil) {
   return switch (category) {
@@ -1831,6 +1833,98 @@ class _HealthRecordAIAnalysisCardState
   final Set<String> _savedQuestions = <String>{};
   final Set<String> _syncingVitals = <String>{};
   final Set<String> _syncedVitals = <String>{};
+  final Set<String> _addedAppointments = <String>{};
+  final Set<String> _addedReminders = <String>{};
+
+  Future<void> _addFollowUpAppointment(
+    HealthRecordFollowUpDate followUp,
+    bool isTamil,
+  ) async {
+    final key = '${followUp.date.toIso8601String()}_${followUp.label}';
+    if (_addedAppointments.contains(key)) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final scheduled = DateTime(
+      followUp.date.year,
+      followUp.date.month,
+      followUp.date.day,
+      10,
+      0,
+    );
+    final item = AppointmentItem(
+      id: 'appt_${DateTime.now().microsecondsSinceEpoch}',
+      doctorName: widget.record.doctorOrHospital.trim().isNotEmpty
+          ? widget.record.doctorOrHospital.trim()
+          : followUp.label,
+      hospitalName: '',
+      dateTime: scheduled,
+      type: AppointmentType.regularCheckup,
+      notes: '${followUp.label} (from ${widget.record.title})',
+    );
+    try {
+      await AppointmentRepository.shared.save(item, create: true);
+      if (!mounted) return;
+      setState(() => _addedAppointments.add(key));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            isTamil
+                ? 'சந்திப்பு சேர்க்கப்பட்டது!'
+                : 'Follow-up appointment added!',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            isTamil
+                ? 'சந்திப்பு சேர்க்க முடியவில்லை.'
+                : 'Could not add appointment right now.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _addMedicationReminder(String medName, bool isTamil) async {
+    if (_addedReminders.contains(medName)) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    final remindAt = DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 9, 0);
+    final reminder = StandaloneReminder(
+      id: 'rem_${DateTime.now().microsecondsSinceEpoch}',
+      title: medName,
+      note: 'From report: ${widget.record.title}',
+      remindAt: remindAt,
+      completed: false,
+    );
+    try {
+      await StandaloneReminderRepository().create(reminder);
+      if (!mounted) return;
+      setState(() => _addedReminders.add(medName));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            isTamil
+                ? '$medName நினைவூட்டல் அமைக்கப்பட்டது (நாளை 9:00 AM).'
+                : 'Reminder set for $medName (tomorrow 9:00 AM).',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            isTamil
+                ? 'நினைவூட்டல் அமைக்க முடியவில்லை.'
+                : 'Could not set reminder right now.',
+          ),
+        ),
+      );
+    }
+  }
 
   VitalKind? _matchVitalKind(String label) {
     final normalized = label.toLowerCase().trim();
@@ -2614,6 +2708,130 @@ class _HealthRecordAIAnalysisCardState
                       ),
                     );
                   }),
+                ),
+              ),
+            ],
+            if (analysis.followUpDates
+                    .any((d) => !d.date.isBefore(DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day))) ||
+                analysis.mentionedMedications.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _buildSectionBlock(
+                palette: palette,
+                title: isTamil
+                    ? 'அறிக்கையிலிருந்து விரைவுச் செயல்கள்'
+                    : 'Quick actions from report',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final followUp in analysis.followUpDates.where(
+                      (d) => !d.date.isBefore(
+                        DateTime(
+                          DateTime.now().year,
+                          DateTime.now().month,
+                          DateTime.now().day,
+                        ),
+                      ),
+                    ))
+                      Builder(
+                        builder: (ctx) {
+                          final key =
+                              '${followUp.date.toIso8601String()}_${followUp.label}';
+                          final added = _addedAppointments.contains(key);
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.event_available_rounded,
+                                  size: 16,
+                                  color: palette.accentColor,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    '${followUp.label} · ${MaterialLocalizations.of(ctx).formatShortDate(followUp.date)}',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: palette.titleColor,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: added
+                                      ? null
+                                      : () => _addFollowUpAppointment(
+                                            followUp,
+                                            isTamil,
+                                          ),
+                                  child: Text(
+                                    added
+                                        ? (isTamil ? 'சேர்க்கப்பட்டது' : 'Added')
+                                        : (isTamil ? '+ சந்திப்பு' : '+ Appt'),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: added
+                                          ? palette.subtitleColor
+                                          : palette.accentColor,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    for (final med in analysis.mentionedMedications)
+                      Builder(
+                        builder: (_) {
+                          final added = _addedReminders.contains(med);
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.medication_outlined,
+                                  size: 16,
+                                  color: palette.accentColor,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    med,
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: palette.titleColor,
+                                    ),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: added
+                                      ? null
+                                      : () => _addMedicationReminder(
+                                            med,
+                                            isTamil,
+                                          ),
+                                  child: Text(
+                                    added
+                                        ? (isTamil ? 'அமைக்கப்பட்டது' : 'Set')
+                                        : (isTamil ? '+ நினைவூட்டல்' : '+ Remind'),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: added
+                                          ? palette.subtitleColor
+                                          : palette.accentColor,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                  ],
                 ),
               ),
             ],

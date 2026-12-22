@@ -179,11 +179,18 @@ class HealthRecordExtractedValue(BaseModel):
     status: Literal["normal", "high", "low", "attention", "info"] = "info"
 
 
+class HealthRecordFollowUpDate(BaseModel):
+    date: date
+    label: str = Field(min_length=1, max_length=120)
+
+
 class HealthRecordAIAnalysis(BaseModel):
     summary: str = Field(min_length=1, max_length=2000)
     key_values: list[HealthRecordExtractedValue] = Field(default_factory=list)
     flags_to_discuss: list[str] = Field(default_factory=list)
     suggested_questions: list[str] = Field(default_factory=list)
+    follow_up_dates: list[HealthRecordFollowUpDate] = Field(default_factory=list)
+    mentioned_medications: list[str] = Field(default_factory=list)
     disclaimer: str = Field(min_length=1, max_length=500)
     language: Literal["en", "ta"] = "en"
     analyzed_at: datetime

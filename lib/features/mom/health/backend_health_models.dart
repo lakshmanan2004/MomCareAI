@@ -98,6 +98,26 @@ HealthRecordAIAnalysis? healthRecordAIAnalysisFromApi(dynamic raw) {
         .toList();
   }
 
+  final followUpDates = <HealthRecordFollowUpDate>[];
+  final rawDates = raw['follow_up_dates'];
+  if (rawDates is List) {
+    for (final item in rawDates) {
+      if (item is Map) {
+        final dateStr = _string(item['date']).trim();
+        final label = _string(item['label']).trim();
+        final parsed = DateTime.tryParse(dateStr);
+        if (parsed != null && label.isNotEmpty) {
+          followUpDates.add(
+            HealthRecordFollowUpDate(
+              date: DateTime(parsed.year, parsed.month, parsed.day),
+              label: label,
+            ),
+          );
+        }
+      }
+    }
+  }
+
   final analyzedRaw = _string(raw['analyzed_at']).trim();
   final analyzedAt = DateTime.tryParse(analyzedRaw)?.toLocal() ?? DateTime.now();
 
@@ -106,6 +126,8 @@ HealthRecordAIAnalysis? healthRecordAIAnalysisFromApi(dynamic raw) {
     keyValues: keyValues,
     flagsToDiscuss: stringList(raw['flags_to_discuss']),
     suggestedQuestions: stringList(raw['suggested_questions']),
+    followUpDates: followUpDates,
+    mentionedMedications: stringList(raw['mentioned_medications']),
     disclaimer: _string(raw['disclaimer']).trim(),
     language: _string(raw['language']).trim().isEmpty
         ? 'en'
