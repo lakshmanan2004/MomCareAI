@@ -48,19 +48,19 @@ class _MomGlassCardState extends State<MomGlassCard> {
           end: Alignment.bottomRight,
           colors: isDark
               ? [
-                  Colors.white.withValues(alpha: 0.14),
-                  Colors.white.withValues(alpha: 0.06),
                   Colors.white.withValues(alpha: 0.10),
+                  Colors.white.withValues(alpha: 0.04),
+                  Colors.white.withValues(alpha: 0.07),
                 ]
               : [
-                  Colors.white.withValues(alpha: 0.56),
-                  Colors.white.withValues(alpha: 0.34),
-                  Colors.white.withValues(alpha: 0.44),
+                  Colors.white.withValues(alpha: 0.24),
+                  Colors.white.withValues(alpha: 0.10),
+                  Colors.white.withValues(alpha: 0.16),
                 ],
         ),
         border: Border.all(
-          color: Colors.white.withValues(alpha: isDark ? 0.28 : 0.85),
-          width: 1.2,
+          color: Colors.white.withValues(alpha: isDark ? 0.24 : 0.72),
+          width: 1.15,
         ),
       ),
       child: widget.child,
@@ -82,7 +82,7 @@ class _MomGlassCardState extends State<MomGlassCard> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(widget.borderRadius),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
           child: interactive
               ? Material(
                   color: Colors.transparent,

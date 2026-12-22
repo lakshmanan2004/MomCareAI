@@ -794,8 +794,10 @@ class _MomAssistantViewState extends State<MomAssistantView>
     required bool canRegenerate,
   }) {
     final bubbleColor = isUser
-        ? palette.accentColor.withValues(alpha: isDark ? 0.30 : 0.18)
-        : palette.glassFillGradient.first;
+        ? palette.accentColor.withValues(alpha: isDark ? 0.34 : 0.22)
+        : (isDark
+            ? const Color(0xFF23131D).withValues(alpha: 0.82)
+            : Colors.white.withValues(alpha: 0.86));
 
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
