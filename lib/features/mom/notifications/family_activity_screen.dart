@@ -115,7 +115,18 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
   Future<void> _refresh() => store.loadAll(forceRefresh: true);
 
   Future<bool> _save(Future<dynamic> Function() action) async {
-    if (saving || !active || store.userProfile?.uid != account?.uid) {
+    if (saving || !active) return false;
+    if (store.userProfile?.uid != account?.uid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Still loading your profile. Please wait a second and try again.',
+              'உங்கள் சுயவிவரம் ஏற்றப்படுகிறது. சற்று காத்திருந்து மீண்டும் முயலவும்.',
+            ),
+          ),
+        ),
+      );
       return false;
     }
     setState(() => saving = true);
@@ -123,6 +134,22 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
       await action();
       if (active) await _refresh();
       return active;
+    } on BackendApiException catch (e) {
+      if (mounted && active) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e.message.trim().isNotEmpty
+                  ? e.message
+                  : tr(
+                      'Couldn’t save. Please try again.',
+                      'சேமிக்க முடியவில்லை. மீண்டும் முயலவும்.',
+                    ),
+            ),
+          ),
+        );
+      }
+      return false;
     } catch (_) {
       if (mounted && active) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -144,7 +171,20 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
 
   Future<void> _submit() async {
     final title = draft.text.trim();
-    if (title.isEmpty) return;
+    if (title.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            tr(
+              'Please enter a task first.',
+              'முதலில் ஒரு பணியை உள்ளிடவும்.',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    FocusScope.of(context).unfocus();
     final ok = await _save(
       () => editing == null
           ? api.postJson('/tasks', body: {'title': title})
@@ -489,6 +529,8 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                                 TextField(
                                   controller: draft,
                                   maxLength: 160,
+                                  textInputAction: TextInputAction.done,
+                                  onSubmitted: (_) => _submit(),
                                   style: TextStyle(
                                     color: activeStyle.titleColor,
                                   ),
@@ -523,7 +565,7 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                                 ),
                                 const SizedBox(height: 6),
                                 FilledButton(
-                                  onPressed: _submit,
+                                  onPressed: saving ? null : _submit,
                                   style: FilledButton.styleFrom(
                                     backgroundColor: activeStyle.accentColor,
                                     foregroundColor: Colors.white,
@@ -531,14 +573,23 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                                       borderRadius: BorderRadius.circular(14),
                                     ),
                                   ),
-                                  child: Text(
-                                    editing == null
-                                        ? tr(
-                                            'Assign to Dad',
-                                            'அப்பாவுக்கு ஒதுக்கு',
-                                          )
-                                        : tr('Save changes', 'சேமி'),
-                                  ),
+                                  child: saving
+                                      ? const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : Text(
+                                          editing == null
+                                              ? tr(
+                                                  'Assign to Dad',
+                                                  'அப்பாவுக்கு ஒதுக்கு',
+                                                )
+                                              : tr('Save changes', 'சேமி'),
+                                        ),
                                 ),
                                 if (editing != null)
                                   TextButton(

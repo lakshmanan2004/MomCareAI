@@ -591,58 +591,180 @@ class _DeliveryPreparationScreenState extends State<DeliveryPreparationScreen> {
                                 ],
                               ),
                               const SizedBox(height: 6),
-                              if (_store.contacts.isEmpty)
-                                Text(
-                                  'No delivery emergency contacts added yet.',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: palette.subtitleColor,
-                                  ),
-                                )
-                              else
-                                ..._store.contacts.map(
-                                  (c) => ListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    title: Text(
-                                      '${c.name} (${c.relationship})',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        color: palette.titleColor,
+                              Builder(
+                                builder: (context) {
+                                  final familyStore = FamilyContextStore.shared;
+                                  final family = familyStore.family;
+                                  final profile = familyStore.userProfile;
+                                  final seenPhones = <String>{
+                                    for (final c in _store.contacts)
+                                      c.phoneNumber.replaceAll(
+                                        RegExp(r'\D'),
+                                        '',
                                       ),
-                                    ),
-                                    subtitle: Text(
-                                      c.phoneNumber,
+                                  }..remove('');
+
+                                  final syncedContacts =
+                                      <DeliveryEmergencyContact>[];
+                                  void addSynced(DeliveryEmergencyContact c) {
+                                    final digits = c.phoneNumber.replaceAll(
+                                      RegExp(r'\D'),
+                                      '',
+                                    );
+                                    if (digits.isEmpty ||
+                                        !seenPhones.add(digits)) {
+                                      return;
+                                    }
+                                    syncedContacts.add(c);
+                                  }
+
+                                  if (family?.partnerPhone != null &&
+                                      family!.partnerPhone!.trim().isNotEmpty) {
+                                    addSynced(
+                                      DeliveryEmergencyContact(
+                                        id: 'linked_partner',
+                                        name:
+                                            (family.partnerName
+                                                    ?.trim()
+                                                    .isNotEmpty ??
+                                                false)
+                                            ? family.partnerName!.trim()
+                                            : (l10n.isTamil
+                                                  ? 'இணைக்கப்பட்ட துணை'
+                                                  : 'Partner'),
+                                        relationship: l10n.isTamil
+                                            ? 'துணை (இணைக்கப்பட்டது)'
+                                            : 'Partner (Linked)',
+                                        phoneNumber:
+                                            family.partnerPhone!.trim(),
+                                      ),
+                                    );
+                                  }
+
+                                  for (final raw
+                                      in profile?.emergencyContacts ??
+                                          const []) {
+                                    addSynced(
+                                      DeliveryEmergencyContact(
+                                        id:
+                                            (raw['id'] as String?) ??
+                                            'profile_ec_${syncedContacts.length}',
+                                        name: (raw['name'] as String?) ?? '',
+                                        relationship:
+                                            (raw['role'] as String?) ??
+                                            (l10n.isTamil
+                                                ? 'சுயவிவரத் தொடர்பு'
+                                                : 'From Profile'),
+                                        phoneNumber:
+                                            (raw['phone_number'] as String?) ??
+                                            '',
+                                      ),
+                                    );
+                                  }
+
+                                  if (_store.contacts.isEmpty &&
+                                      syncedContacts.isEmpty) {
+                                    return Text(
+                                      l10n.isTamil
+                                          ? 'அவசரத் தொடர்புகள் இன்னும் சேர்க்கப்படவில்லை.'
+                                          : 'No delivery emergency contacts added yet.',
                                       style: TextStyle(
+                                        fontSize: 13,
                                         color: palette.subtitleColor,
                                       ),
-                                    ),
-                                    trailing: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          onPressed: () =>
-                                              _openEmergencyContactDialog(
-                                                existing: c,
+                                    );
+                                  }
+
+                                  return Column(
+                                    children: [
+                                      ...syncedContacts.map(
+                                        (c) => ListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          title: Text(
+                                            '${c.name} (${c.relationship})',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              color: palette.titleColor,
+                                            ),
+                                          ),
+                                          subtitle: Text(
+                                            c.phoneNumber,
+                                            style: TextStyle(
+                                              color: palette.subtitleColor,
+                                            ),
+                                          ),
+                                          trailing: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: palette.badgeFill,
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                            child: Text(
+                                              l10n.isTamil
+                                                  ? 'சுயவிவரம்'
+                                                  : 'Profile',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: palette.accentColor,
                                               ),
-                                          icon: Icon(
-                                            Icons.edit_outlined,
-                                            size: 18,
-                                            color: palette.accentColor,
+                                            ),
                                           ),
                                         ),
-                                        IconButton(
-                                          onPressed: () => _store
-                                              .deleteEmergencyContact(c.id),
-                                          icon: const Icon(
-                                            Icons.delete_outline_rounded,
-                                            size: 18,
-                                            color: Color(0xFFD9385A),
+                                      ),
+                                      ..._store.contacts.map(
+                                        (c) => ListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          title: Text(
+                                            '${c.name} (${c.relationship})',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              color: palette.titleColor,
+                                            ),
+                                          ),
+                                          subtitle: Text(
+                                            c.phoneNumber,
+                                            style: TextStyle(
+                                              color: palette.subtitleColor,
+                                            ),
+                                          ),
+                                          trailing: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              IconButton(
+                                                onPressed: () =>
+                                                    _openEmergencyContactDialog(
+                                                      existing: c,
+                                                    ),
+                                                icon: Icon(
+                                                  Icons.edit_outlined,
+                                                  size: 18,
+                                                  color: palette.accentColor,
+                                                ),
+                                              ),
+                                              IconButton(
+                                                onPressed: () => _store
+                                                    .deleteEmergencyContact(
+                                                      c.id,
+                                                    ),
+                                                icon: const Icon(
+                                                  Icons.delete_outline_rounded,
+                                                  size: 18,
+                                                  color: Color(0xFFD9385A),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
                             ],
                           ),
                         ),
