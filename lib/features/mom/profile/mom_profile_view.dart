@@ -1008,23 +1008,31 @@ class _MomProfileViewState extends State<MomProfileView> {
             ],
           ),
           const SizedBox(height: 14),
-          Text('Choose appointment frequency', style: TextStyle(fontSize: 13, color: palette.subtitleColor)),
+          Text(
+            'Choose appointment frequency',
+            style: TextStyle(fontSize: 13, color: palette.subtitleColor),
+          ),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final option in DoctorVisitFrequency.values)
-                ChoiceChip(
-                  label: Text(switch (option) {
-                    DoctorVisitFrequency.weekly => 'Weekly',
-                    DoctorVisitFrequency.monthly => 'Monthly',
-                    DoctorVisitFrequency.none => 'No fixed schedule',
-                  }),
-                  selected: option == preferences.doctorVisitFrequency,
-                  onSelected: _isMutating ? null : (_) => saveFrequency(option),
-                ),
-            ],
+          IosSegmentedControl(
+            options: const ['No schedule', 'Weekly', 'Monthly'],
+            selectedIndex: switch (preferences.doctorVisitFrequency) {
+              DoctorVisitFrequency.none => 0,
+              DoctorVisitFrequency.weekly => 1,
+              DoctorVisitFrequency.monthly => 2,
+            },
+            onChanged: (idx) {
+              if (_isMutating) return;
+              final next = switch (idx) {
+                1 => DoctorVisitFrequency.weekly,
+                2 => DoctorVisitFrequency.monthly,
+                _ => DoctorVisitFrequency.none,
+              };
+              saveFrequency(next);
+            },
+            accentColor: palette.accentColor,
+            subtitleColor: palette.subtitleColor,
+            trackColor: palette.trackColor,
+            height: 36,
           ),
         ],
       ),
@@ -1540,12 +1548,27 @@ class _MomProfileViewState extends State<MomProfileView> {
         ? const Color(0xFF1F9D63).withValues(alpha: 0.22)
         : const Color(0xFFE1F5EC);
     final callFg = isDark ? const Color(0xFF6EE7B7) : const Color(0xFF1C8F5B);
+    final family = FamilyContextStore.shared.family;
+    final rawPartnerPhone = (family?.partnerPhone ?? '').trim();
+    final partnerDigits = rawPartnerPhone.replaceAll(RegExp(r'\D'), '');
+    final existingDigits = contacts
+        .map((c) => c.phoneNumber.replaceAll(RegExp(r'\D'), ''))
+        .where((d) => d.isNotEmpty)
+        .toSet();
+    final showPartner =
+        rawPartnerPhone.isNotEmpty &&
+        (partnerDigits.isEmpty || !existingDigits.contains(partnerDigits));
+    final partnerName = (family?.partnerName?.trim().isNotEmpty ?? false)
+        ? family!.partnerName!.trim()
+        : (AppLocalizations.of(context).isTamil
+              ? 'இணைக்கப்பட்ட துணை'
+              : 'Partner');
 
     return MomGlassCard(
       palette: palette,
       borderRadius: 24,
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-      child: contacts.isEmpty
+      child: contacts.isEmpty && !showPartner
           ? Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Text(
@@ -1558,7 +1581,80 @@ class _MomProfileViewState extends State<MomProfileView> {
               ),
             )
           : Column(
-              children: List.generate(contacts.length, (index) {
+              children: [
+                if (showPartner) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: palette.badgeFill,
+                          ),
+                          child: Icon(
+                            Icons.favorite_rounded,
+                            size: 18,
+                            color: palette.accentColor,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                partnerName,
+                                style: TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.titleColor,
+                                ),
+                              ),
+                              Text(
+                                '${AppLocalizations.of(context).isTamil ? 'துணை (இணைக்கப்பட்டது)' : 'Partner (Linked)'} · $rawPartnerPhone',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: palette.subtitleColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(99),
+                          onTap: () => openPhoneDialer(
+                            context,
+                            rawPartnerPhone,
+                            isTamil: AppLocalizations.of(context).isTamil,
+                          ),
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: callBg,
+                            ),
+                            child: Icon(
+                              Icons.call_outlined,
+                              size: 17,
+                              color: callFg,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (contacts.isNotEmpty)
+                    Divider(
+                      height: 1,
+                      thickness: 0.7,
+                      color: palette.trackColor,
+                    ),
+                ],
+                ...List.generate(contacts.length, (index) {
                 final contact = contacts[index];
                 final isLast = index == contacts.length - 1;
 
@@ -1597,7 +1693,9 @@ class _MomProfileViewState extends State<MomProfileView> {
                                   ),
                                 ),
                                 Text(
-                                  contact.role,
+                                  contact.phoneNumber.trim().isEmpty
+                                      ? contact.role
+                                      : '${contact.role} · ${contact.phoneNumber}',
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: palette.subtitleColor,
@@ -1666,6 +1764,7 @@ class _MomProfileViewState extends State<MomProfileView> {
                   ],
                 );
               }),
+              ],
             ),
     );
   }
