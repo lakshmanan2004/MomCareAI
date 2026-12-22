@@ -951,19 +951,6 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                       ),
                     ),
                   ),
-                if (_useBackendStore && _familyStore.recentVitals.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: MomGlassCard(
-                      palette: palette,
-                      borderRadius: 22,
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: _latestReading(
-                        palette,
-                        _familyStore.recentVitals.first,
-                      ),
-                    ),
-                  ),
                 const SizedBox(height: 24),
                 _buildSectionHeader(
                   palette: palette,

@@ -4,9 +4,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/localization/app_localizations.dart';
 
 DateTime _clampDate(DateTime value, DateTime minDate, DateTime maxDate) {
-  if (value.isBefore(minDate)) return minDate;
-  if (value.isAfter(maxDate)) return maxDate;
-  return value;
+  final minDay = DateTime(minDate.year, minDate.month, minDate.day);
+  final rawMax = DateTime(maxDate.year, maxDate.month, maxDate.day, 23, 59, 59);
+  final maxDay = rawMax.isBefore(minDay)
+      ? DateTime(minDay.year, minDay.month, minDay.day, 23, 59, 59)
+      : rawMax;
+  final day = DateTime(value.year, value.month, value.day);
+  if (day.isBefore(minDay)) return minDay;
+  if (day.isAfter(maxDay)) return DateTime(maxDay.year, maxDay.month, maxDay.day);
+  return day;
 }
 
 CupertinoThemeData _pickerTheme(BuildContext context) {
@@ -46,7 +52,12 @@ Future<DateTime?> showIosCupertinoDatePicker({
       (isDark ? const Color(0xFFD5A9BC) : const Color(0xFF8C5E73));
   final effectiveBorder =
       borderColor ?? const Color(0xFFE2477D).withValues(alpha: 0.16);
-  var tempDate = _clampDate(initialDate, minimumDate, maximumDate);
+  final minDay = DateTime(minimumDate.year, minimumDate.month, minimumDate.day);
+  final rawMax = DateTime(maximumDate.year, maximumDate.month, maximumDate.day, 23, 59, 59);
+  final maxDay = rawMax.isBefore(minDay)
+      ? DateTime(minDay.year, minDay.month, minDay.day, 23, 59, 59)
+      : rawMax;
+  var tempDate = _clampDate(initialDate, minDay, maxDay);
   DateTime? pickedResult;
 
   await showCupertinoModalPopup<void>(
@@ -104,8 +115,8 @@ Future<DateTime?> showIosCupertinoDatePicker({
                   child: CupertinoDatePicker(
                     mode: CupertinoDatePickerMode.date,
                     initialDateTime: tempDate,
-                    minimumDate: minimumDate,
-                    maximumDate: maximumDate,
+                    minimumDate: minDay,
+                    maximumDate: maxDay,
                     onDateTimeChanged: (picked) => tempDate = picked,
                   ),
                 ),
@@ -235,7 +246,12 @@ class IosInlineDatePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final safeInitial = _clampDate(selectedDate, minimumDate, maximumDate);
+    final minDay = DateTime(minimumDate.year, minimumDate.month, minimumDate.day);
+    final rawMax = DateTime(maximumDate.year, maximumDate.month, maximumDate.day, 23, 59, 59);
+    final maxDay = rawMax.isBefore(minDay)
+        ? DateTime(minDay.year, minDay.month, minDay.day, 23, 59, 59)
+        : rawMax;
+    final safeInitial = _clampDate(selectedDate, minDay, maxDay);
     return SizedBox(
       height: height,
       child: CupertinoTheme(
@@ -243,8 +259,8 @@ class IosInlineDatePicker extends StatelessWidget {
         child: CupertinoDatePicker(
           mode: CupertinoDatePickerMode.date,
           initialDateTime: safeInitial,
-          minimumDate: minimumDate,
-          maximumDate: maximumDate,
+          minimumDate: minDay,
+          maximumDate: maxDay,
           onDateTimeChanged: onChanged,
         ),
       ),
@@ -273,12 +289,16 @@ class IosInlineDateTimePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var safeInitial = scheduledAt;
-    if (minimumDate != null && safeInitial.isBefore(minimumDate!)) {
-      safeInitial = minimumDate!;
+    DateTime alignMinute(DateTime dt) =>
+        DateTime(dt.year, dt.month, dt.day, dt.hour, dt.minute);
+    final minAt = minimumDate == null ? null : alignMinute(minimumDate!);
+    final maxAt = maximumDate == null ? null : alignMinute(maximumDate!);
+    var safeInitial = alignMinute(scheduledAt);
+    if (minAt != null && safeInitial.isBefore(minAt)) {
+      safeInitial = minAt;
     }
-    if (maximumDate != null && safeInitial.isAfter(maximumDate!)) {
-      safeInitial = maximumDate!;
+    if (maxAt != null && safeInitial.isAfter(maxAt)) {
+      safeInitial = maxAt;
     }
     return SizedBox(
       height: height,
@@ -293,8 +313,8 @@ class IosInlineDateTimePicker extends StatelessWidget {
             child: CupertinoDatePicker(
               mode: CupertinoDatePickerMode.dateAndTime,
               initialDateTime: safeInitial,
-              minimumDate: minimumDate,
-              maximumDate: maximumDate,
+              minimumDate: minAt,
+              maximumDate: maxAt,
               onDateTimeChanged: onChanged,
             ),
           ),

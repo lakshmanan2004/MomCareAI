@@ -30,11 +30,34 @@ class IosSegmentedControl extends StatefulWidget {
 
 class _IosSegmentedControlState extends State<IosSegmentedControl> {
   double? _dragPos; // 0.0 .. (count - 1)
+  int? _pendingIndex;
 
   int get _count => widget.options.length;
   double get _maxPos => (_count - 1).clamp(1, 99).toDouble();
+  int get _effectiveIndex => _pendingIndex ?? widget.selectedIndex;
   double get _currentPos =>
-      (_dragPos ?? widget.selectedIndex.toDouble()).clamp(0.0, _maxPos);
+      (_dragPos ?? _effectiveIndex.toDouble()).clamp(0.0, _maxPos);
+
+  @override
+  void didUpdateWidget(covariant IosSegmentedControl oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selectedIndex != oldWidget.selectedIndex &&
+        widget.selectedIndex == _pendingIndex) {
+      _pendingIndex = null;
+    }
+  }
+
+  void _selectSmoothly(int next) {
+    if (next == _effectiveIndex) return;
+    setState(() => _pendingIndex = next);
+    Future<void>.delayed(const Duration(milliseconds: 180), () {
+      if (!mounted) return;
+      if (_pendingIndex == next) {
+        widget.onChanged(next);
+        setState(() => _pendingIndex = null);
+      }
+    });
+  }
 
   void _updateFromLocalDx(double dx, double trackWidth) {
     if (_count <= 1) return;
@@ -54,8 +77,8 @@ class _IosSegmentedControlState extends State<IosSegmentedControl> {
       next = _currentPos.round().clamp(0, _count - 1);
     }
     setState(() => _dragPos = null);
-    if (next != widget.selectedIndex) {
-      widget.onChanged(next);
+    if (next != _effectiveIndex) {
+      _selectSmoothly(next);
     }
   }
 
@@ -124,11 +147,7 @@ class _IosSegmentedControlState extends State<IosSegmentedControl> {
                     return Expanded(
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          if (idx != widget.selectedIndex) {
-                            widget.onChanged(idx);
-                          }
-                        },
+                        onTap: () => _selectSmoothly(idx),
                         child: Center(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4),

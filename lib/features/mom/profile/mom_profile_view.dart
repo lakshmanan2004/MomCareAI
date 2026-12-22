@@ -47,6 +47,7 @@ class _MomProfileViewState extends State<MomProfileView> {
   String? _errorMessage;
   bool _isMutating = false;
   bool _isSigningOut = false;
+  int _sharingVersion = 0;
 
   static const List<String> _months = [
     'January',
@@ -114,32 +115,63 @@ class _MomProfileViewState extends State<MomProfileView> {
       '${date.day} ${_months[date.month - 1]} ${date.year}';
 
   Future<void> _updateSharing(MomSharingPreferences updated) async {
-    final saved = await _repository.updateSharing(updated);
-    if (!mounted) return;
-    setState(() {
-      _data = saved;
-    });
+    final version = ++_sharingVersion;
+    final previous = _data;
+    if (previous != null) {
+      setState(() {
+        _data = previous.copyWith(sharing: updated);
+      });
+    }
+    try {
+      final saved = await _repository.updateSharing(updated);
+      if (!mounted || version != _sharingVersion) return;
+      setState(() {
+        _data = saved;
+      });
+    } catch (_) {
+      if (!mounted || version != _sharingVersion) return;
+      if (previous != null) {
+        setState(() {
+          _data = previous;
+        });
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context).isTamil
+                ? 'பகிர்வு மாற்றத்தைச் சேமிக்க முடியவில்லை.'
+                : 'Unable to update sharing permission. Please try again.',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _updatePreferences(MomAppPreferences updated) async {
     final previous = _data;
+    final languageChanged =
+        previous != null && previous.preferences.language != updated.language;
     if (previous != null) {
       setState(() {
         _data = previous.copyWith(preferences: updated);
       });
     }
-    AppLocaleController.setTamil(updated.language == MomAppLanguage.tamil);
-    AuthController.instance.setLanguage(
-      updated.language == MomAppLanguage.tamil
-          ? AuthLanguage.tamil
-          : AuthLanguage.english,
-    );
+    if (languageChanged) {
+      AppLocaleController.setTamil(updated.language == MomAppLanguage.tamil);
+      AuthController.instance.setLanguage(
+        updated.language == MomAppLanguage.tamil
+            ? AuthLanguage.tamil
+            : AuthLanguage.english,
+      );
+    }
     try {
       final saved = await _repository.updatePreferences(updated);
       if (!mounted) return;
-      setState(() {
-        _data = saved;
-      });
+      if (_data?.preferences.language == saved.preferences.language) {
+        setState(() {
+          _data = saved;
+        });
+      }
     } catch (_) {
       // Keep the user's immediate UI selection visible even if sync fails.
     }
@@ -1275,7 +1307,9 @@ class _MomProfileViewState extends State<MomProfileView> {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  sharing.isPartnerLinked ? 'Linked' : 'Preview',
+                  isLinked
+                      ? (l10n.isTamil ? 'இணைக்கப்பட்டது' : 'Linked')
+                      : 'Preview',
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
@@ -1485,7 +1519,7 @@ class _MomProfileViewState extends State<MomProfileView> {
                     ),
                   ),
                   SizedBox(
-                    width: 174,
+                    width: 146,
                     child: IosSegmentedControl(
                       options: [
                         isTamil ? 'எதுவுமில்லை' : 'Default',
@@ -2029,6 +2063,7 @@ class _SwitchSettingRow extends StatelessWidget {
           Switch.adaptive(
             value: value,
             activeTrackColor: palette.accentColor,
+            activeThumbColor: Colors.white,
             onChanged: onChanged,
           ),
         ],

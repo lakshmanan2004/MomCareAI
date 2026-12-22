@@ -863,7 +863,7 @@ class _BookEditAppointmentScreenState extends State<BookEditAppointmentScreen> {
       textSecondaryColor: palette.subtitleColor,
       borderColor: palette.trackColor,
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _selectedDate = picked;
         _dateError = null;

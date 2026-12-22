@@ -170,6 +170,20 @@ class BackendMomProfileRepository implements MomProfileRepository {
   @override
   Future<MomProfileData> updateSharing(MomSharingPreferences sharing) async {
     final current = _cachedData ?? await loadProfile();
+    final store = familyContextStore ?? FamilyContextStore.shared;
+    final familyId = store.family?.familyId;
+    if (familyId != null && familyId.isNotEmpty) {
+      await _apiClient.patchJson(
+        '/families/$familyId/sharing',
+        body: {
+          'mood_updates': sharing.shareMood,
+          'kick_count': sharing.shareKickCounts,
+          'appointments': sharing.shareAppointments,
+          'health_records': sharing.shareMedicalReports,
+        },
+      );
+      await store.loadAll(forceRefresh: true);
+    }
     final updated = current.copyWith(sharing: sharing, isSampleData: false);
     _cachedData = updated;
     return updated;
@@ -309,7 +323,28 @@ class BackendMomProfileRepository implements MomProfileRepository {
         photoUrl: model.profilePhotoUrl,
       ),
       pregnancyInfo: prev?.pregnancyInfo ?? const MomPregnancyInfo(),
-      sharing: prev?.sharing ?? const MomSharingPreferences(),
+      sharing: () {
+        final store = familyContextStore ?? FamilyContextStore.shared;
+        final fam = store.family;
+        final perms = store.sharingPermissions;
+        final isLinked = fam?.dadUid != null && fam!.dadUid!.isNotEmpty;
+        if (!isLinked && perms == null) {
+          return prev?.sharing ?? const MomSharingPreferences();
+        }
+        return MomSharingPreferences(
+          isPartnerLinked: isLinked,
+          partnerName: fam?.partnerName,
+          partnerPhone: fam?.partnerPhone,
+          shareMood: perms?.moodUpdates ?? (prev?.sharing.shareMood ?? false),
+          shareKickCounts:
+              perms?.kickCount ?? (prev?.sharing.shareKickCounts ?? false),
+          shareAppointments:
+              perms?.appointments ?? (prev?.sharing.shareAppointments ?? false),
+          shareMedicalReports:
+              perms?.healthRecords ??
+              (prev?.sharing.shareMedicalReports ?? false),
+        );
+      }(),
       preferences: prevPrefs.copyWith(
         language: model.preferredLanguage == 'ta'
             ? MomAppLanguage.tamil

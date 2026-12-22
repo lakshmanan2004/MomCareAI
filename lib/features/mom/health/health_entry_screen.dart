@@ -285,6 +285,61 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
     final value = _valueController.text.trim();
     final unit = _unitController.text.trim();
     final notes = _notesController.text.trim();
+
+    if (editing == null) {
+      final existing = _visibleEntries();
+      final exactDuplicate = existing.where(
+        (e) =>
+            e.type == _selectedType &&
+            e.recordedAt.difference(recordedAt).abs() <
+                const Duration(minutes: 1),
+      );
+      if (exactDuplicate.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'A reading for this vital is already logged at this time. Edit the existing entry or pick a different time.',
+            ),
+          ),
+        );
+        return;
+      }
+
+      if (_selectedType == HealthEntryType.weight) {
+        final sameDayWeight = existing.where(
+          (e) =>
+              e.type == HealthEntryType.weight &&
+              e.recordedAt.year == recordedAt.year &&
+              e.recordedAt.month == recordedAt.month &&
+              e.recordedAt.day == recordedAt.day,
+        );
+        if (sameDayWeight.isNotEmpty) {
+          final replace = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Weight already logged today'),
+              content: Text(
+                'You already logged ${sameDayWeight.first.value} ${sameDayWeight.first.unit} today. Update that entry instead?',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Update'),
+                ),
+              ],
+            ),
+          );
+          if (replace != true || !mounted) return;
+          _editingEntry = sameDayWeight.first;
+        }
+      }
+    }
+
+    final effectiveEditing = _editingEntry;
     try {
       if (_shouldUseBackend) {
         final kind = _toVitalKind(_selectedType);
@@ -295,18 +350,18 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
           recordedAt: recordedAt,
           notes: notes,
         );
-        final persisted = editing == null
+        final persisted = effectiveEditing == null
             ? await _vitalsRepository.createVital(payload)
-            : await _vitalsRepository.updateVital(editing.id, payload);
+            : await _vitalsRepository.updateVital(effectiveEditing.id, payload);
         if (!mounted || generation != _store.accountGeneration) return;
-        if (editing == null) {
+        if (effectiveEditing == null) {
           _store.addVitalReading(persisted);
         } else {
           _store.updateVitalReading(persisted);
         }
-      } else if (editing != null) {
+      } else if (effectiveEditing != null) {
         _store.updateManualHealthEntry(
-          editing.copyWith(
+          effectiveEditing.copyWith(
             type: _selectedType,
             value: value,
             unit: unit,
@@ -327,7 +382,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
         );
       }
 
-      if (editing != null) {
+      if (effectiveEditing != null) {
         _cancelEditing();
       } else {
         _valueController.clear();
@@ -344,7 +399,7 @@ class _HealthEntryScreenState extends State<HealthEntryScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          editing != null
+          effectiveEditing != null
               ? (_shouldUseBackend
                   ? 'Health entry updated in your account.'
                   : 'Health entry updated locally.')
