@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/localization/app_localizations.dart';
 import '../../../core/data/family_context_store.dart';
 import '../../../core/network/authenticated_api_client.dart';
+import '../../../core/widgets/ios_segmented_control.dart';
 import '../../authentication/auth_controller.dart';
 import '../../dad/home/dad_dashboard_palette.dart';
 import '../family/connected_family_view.dart';
@@ -83,6 +84,7 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
   final api = AuthenticatedApiClient();
   final draft = TextEditingController();
   String? editing;
+  int _taskFilter = 0; // 0 = All, 1 = Pending, 2 = Completed
   bool saving = false;
   bool get active =>
       mounted &&
@@ -323,6 +325,28 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
         backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
+        flexibleSpace: ClipRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.black.withValues(alpha: 0.28)
+                    : Colors.white.withValues(alpha: 0.26),
+                border: Border(
+                  bottom: BorderSide(
+                    color: Colors.white.withValues(
+                      alpha: Theme.of(context).brightness == Brightness.dark
+                          ? 0.14
+                          : 0.55,
+                    ),
+                    width: 0.8,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
         iconTheme: IconThemeData(color: style.titleColor),
         title: Text(
           tasks
@@ -610,19 +634,170 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                           ),
                           const SizedBox(height: 14),
                         ],
-                        if (store.tasks.isEmpty)
-                          _portalCard(
-                            style: activeStyle,
-                            padding: const EdgeInsets.all(20),
-                            child: Text(
-                              tr('No tasks yet.', 'இன்னும் பணிகள் இல்லை.'),
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: activeStyle.subtitleColor,
-                              ),
-                            ),
+                        if (store.tasks.isNotEmpty) ...[
+                          Builder(
+                            builder: (_) {
+                              final totalCount = store.tasks.length;
+                              final doneCount = store.tasks
+                                  .where((t) => t['completed'] == true)
+                                  .length;
+                              final pendingCount = totalCount - doneCount;
+                              final progress = totalCount == 0
+                                  ? 0.0
+                                  : (doneCount / totalCount).clamp(0.0, 1.0);
+                              const doneColor = Color(0xFF10B981);
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _portalCard(
+                                    style: activeStyle,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Text(
+                                              tr(
+                                                '$doneCount of $totalCount completed',
+                                                '$totalCount இல் $doneCount முடிந்தது',
+                                              ),
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: activeStyle.titleColor,
+                                              ),
+                                            ),
+                                            const Spacer(),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 3,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: (pendingCount == 0
+                                                        ? doneColor
+                                                        : activeStyle
+                                                              .accentColor)
+                                                    .withValues(alpha: 0.16),
+                                                borderRadius:
+                                                    BorderRadius.circular(99),
+                                              ),
+                                              child: Text(
+                                                pendingCount == 0
+                                                    ? tr(
+                                                        'All done!',
+                                                        'அனைத்தும் முடிந்தது!',
+                                                      )
+                                                    : tr(
+                                                        '$pendingCount pending',
+                                                        '$pendingCount நிலுவை',
+                                                      ),
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: pendingCount == 0
+                                                      ? doneColor
+                                                      : activeStyle.accentColor,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        ClipRRect(
+                                          borderRadius:
+                                              BorderRadius.circular(99),
+                                          child: LinearProgressIndicator(
+                                            value: progress,
+                                            minHeight: 6,
+                                            backgroundColor: activeStyle
+                                                .subtitleColor
+                                                .withValues(alpha: 0.18),
+                                            valueColor:
+                                                AlwaysStoppedAnimation<Color>(
+                                                  pendingCount == 0
+                                                      ? doneColor
+                                                      : activeStyle.accentColor,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  IosSegmentedControl(
+                                    options: [
+                                      tr('All ($totalCount)', 'அனைத்தும் ($totalCount)'),
+                                      tr('Pending ($pendingCount)', 'நிலுவை ($pendingCount)'),
+                                      tr('Done ($doneCount)', 'முடிந்தது ($doneCount)'),
+                                    ],
+                                    selectedIndex: _taskFilter,
+                                    onChanged: (idx) =>
+                                        setState(() => _taskFilter = idx),
+                                    accentColor: activeStyle.accentColor,
+                                    subtitleColor: activeStyle.subtitleColor,
+                                    trackColor: activeStyle.badgeFill,
+                                    height: 38,
+                                  ),
+                                  const SizedBox(height: 12),
+                                ],
+                              );
+                            },
                           ),
-                        for (final task in store.tasks) ...[
+                        ],
+                        Builder(
+                          builder: (_) {
+                            final visibleTasks = switch (_taskFilter) {
+                              1 => store.tasks
+                                  .where((t) => t['completed'] != true)
+                                  .toList(),
+                              2 => store.tasks
+                                  .where((t) => t['completed'] == true)
+                                  .toList(),
+                              _ => store.tasks,
+                            };
+                            if (visibleTasks.isNotEmpty) {
+                              return const SizedBox.shrink();
+                            }
+                            final emptyMsg = store.tasks.isEmpty
+                                ? tr('No tasks yet.', 'இன்னும் பணிகள் இல்லை.')
+                                : _taskFilter == 1
+                                ? tr(
+                                    'No pending tasks — all done!',
+                                    'நிலுவைப் பணிகள் இல்லை — அனைத்தும் முடிந்தது!',
+                                  )
+                                : tr(
+                                    'No completed tasks yet.',
+                                    'இன்னும் முடிந்த பணிகள் இல்லை.',
+                                  );
+                            return _portalCard(
+                              style: activeStyle,
+                              padding: const EdgeInsets.all(20),
+                              child: Text(
+                                emptyMsg,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: activeStyle.subtitleColor,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        for (final task in (switch (_taskFilter) {
+                          1 => store.tasks
+                              .where((t) => t['completed'] != true)
+                              .toList(),
+                          2 => store.tasks
+                              .where((t) => t['completed'] == true)
+                              .toList(),
+                          _ => store.tasks,
+                        })) ...[
                           Builder(
                             builder: (ctx) {
                               final isDone = task['completed'] == true;
