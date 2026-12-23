@@ -924,17 +924,66 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                                   color: activeStyle.accentColor,
                                 ),
                                 label: Text(
-                                  tr(
-                                    'Mark all as read',
-                                    'அனைத்தையும் படித்ததாகக் குறி',
-                                  ),
+                                  tr('Mark all read', 'அனைத்தும் படி'),
                                   style: TextStyle(
-                                    fontSize: 12.5,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.w700,
                                     color: activeStyle.accentColor,
                                   ),
                                 ),
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
                               ),
+                            if (items.isNotEmpty) ...[
+                              const SizedBox(width: 4),
+                              TextButton.icon(
+                                onPressed: () async {
+                                  if (!await _confirm(
+                                    tr(
+                                      'Clear all notifications?',
+                                      'அனைத்து அறிவிப்புகளையும் நீக்கவா?',
+                                    ),
+                                  )) {
+                                    return;
+                                  }
+                                  await _mark(
+                                    items
+                                        .map((e) => e['id'] as String)
+                                        .toList(),
+                                    'dismissed',
+                                  );
+                                },
+                                icon: const Icon(
+                                  Icons.delete_sweep_outlined,
+                                  size: 16,
+                                  color: Color(0xFFD9385A),
+                                ),
+                                label: Text(
+                                  tr('Clear all', 'அனைத்தும் நீக்கு'),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFFD9385A),
+                                  ),
+                                ),
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                         const SizedBox(height: 10),
@@ -1016,7 +1065,30 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                               ),
                               _ => tr('A task from Mom', 'அம்மா கொடுத்த பணி'),
                             };
-                            return _portalCard(
+                            return Dismissible(
+                              key: ValueKey('notif_${item['id']}'),
+                              direction: DismissDirection.endToStart,
+                              background: Container(
+                                alignment: Alignment.centerRight,
+                                padding: const EdgeInsets.only(right: 20),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFD9385A)
+                                      .withValues(alpha: 0.22),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: const Color(0xFFD9385A)
+                                        .withValues(alpha: 0.45),
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: Color(0xFFD9385A),
+                                ),
+                              ),
+                              onDismissed: (_) {
+                                _mark([item['id'] as String], 'dismissed');
+                              },
+                              child: _portalCard(
                               style: activeStyle,
                               highlighted: isUnread,
                               padding: EdgeInsets.zero,
@@ -1092,7 +1164,10 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                                             ),
                                             const SizedBox(height: 2),
                                             Text(
-                                              item['title'] as String,
+                                              tr(
+                                                'Tap to view',
+                                                'பார்க்க தட்டவும்',
+                                              ),
                                               style: TextStyle(
                                                 fontSize: 13,
                                                 color:
@@ -1158,6 +1233,7 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                                   ),
                                 ),
                               ),
+                            ),
                             );
                           },
                         ),
