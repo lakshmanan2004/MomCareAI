@@ -48,19 +48,19 @@ class _MomGlassCardState extends State<MomGlassCard> {
           end: Alignment.bottomRight,
           colors: isDark
               ? [
-                  Colors.white.withValues(alpha: 0.10),
-                  Colors.white.withValues(alpha: 0.04),
-                  Colors.white.withValues(alpha: 0.07),
+                  Colors.black.withValues(alpha: 0.30),
+                  Colors.black.withValues(alpha: 0.16),
+                  Colors.black.withValues(alpha: 0.22),
                 ]
               : [
-                  Colors.white.withValues(alpha: 0.24),
-                  Colors.white.withValues(alpha: 0.10),
-                  Colors.white.withValues(alpha: 0.16),
+                  Colors.white.withValues(alpha: 0.20),
+                  Colors.white.withValues(alpha: 0.08),
+                  Colors.white.withValues(alpha: 0.14),
                 ],
         ),
         border: Border.all(
-          color: Colors.white.withValues(alpha: isDark ? 0.24 : 0.72),
-          width: 1.15,
+          color: Colors.white.withValues(alpha: isDark ? 0.18 : 0.58),
+          width: 0.9,
         ),
       ),
       child: widget.child,
@@ -72,10 +72,10 @@ class _MomGlassCardState extends State<MomGlassCard> {
         boxShadow: [
           BoxShadow(
             color: widget.palette.glassShadow.withValues(
-              alpha: isDark ? 0.32 : 0.14,
+              alpha: isDark ? 0.28 : 0.10,
             ),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
           ),
         ],
       ),
@@ -83,7 +83,7 @@ class _MomGlassCardState extends State<MomGlassCard> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(widget.borderRadius),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
             child: interactive
                 ? Material(
                     color: Colors.transparent,

@@ -70,6 +70,7 @@ class DadProfileState {
     required this.phone,
     required this.city,
     this.photoPath,
+    this.hasUploadedPhoto = false,
     required this.connectionStatus,
     required this.partnerName,
     required this.invitationCode,
@@ -85,6 +86,7 @@ class DadProfileState {
   final String phone;
   final String city;
   final String? photoPath;
+  final bool hasUploadedPhoto;
   final DadConnectionStatus connectionStatus;
   final String partnerName;
   final String invitationCode;
@@ -101,7 +103,9 @@ class DadProfileState {
     if (email.trim().isNotEmpty && !email.contains('placeholder')) score++;
     if (phone.trim().isNotEmpty && phone != 'Not set') score++;
     if (city.trim().isNotEmpty) score++;
-    if (photoPath != null && photoPath!.isNotEmpty) score++;
+    if (hasUploadedPhoto || (photoPath != null && photoPath!.isNotEmpty)) {
+      score++;
+    }
     return (score / total).clamp(0.0, 1.0);
   }
 
@@ -111,6 +115,7 @@ class DadProfileState {
     String? phone,
     String? city,
     String? photoPath,
+    bool? hasUploadedPhoto,
     bool clearPhoto = false,
     DadConnectionStatus? connectionStatus,
     String? partnerName,
@@ -123,6 +128,8 @@ class DadProfileState {
       phone: phone ?? this.phone,
       city: city ?? this.city,
       photoPath: clearPhoto ? null : (photoPath ?? this.photoPath),
+      hasUploadedPhoto:
+          clearPhoto ? false : (hasUploadedPhoto ?? this.hasUploadedPhoto),
       connectionStatus: connectionStatus ?? this.connectionStatus,
       partnerName: partnerName ?? this.partnerName,
       invitationCode: invitationCode,
@@ -189,6 +196,7 @@ class DadProfileState {
       phone: user.phoneNumber ?? '',
       city: user.city ?? '',
       photoPath: user.profilePhotoUrl,
+      hasUploadedPhoto: user.hasProfilePhoto,
       connectionStatus: connStatus,
       partnerName: (family?.partnerName?.trim().isNotEmpty ?? false)
           ? family!.partnerName!.trim()

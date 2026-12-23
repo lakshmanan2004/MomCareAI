@@ -88,8 +88,15 @@ class _IosSegmentedControlState extends State<IosSegmentedControl> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isDragging = _dragPos != null;
     final alignX = _count == 1 ? 0.0 : ((_currentPos / _maxPos) * 2.0) - 1.0;
-    final thumbColor =
-        isDark ? widget.accentColor.withValues(alpha: 0.32) : Colors.white;
+    final thumbColor = isDark
+        ? (Color.lerp(widget.accentColor, Colors.black, 0.22) ??
+              widget.accentColor)
+        : Colors.white;
+    final trackFill =
+        isDark ? Colors.black.withValues(alpha: 0.34) : widget.trackColor;
+    final trackBorder = isDark
+        ? Colors.white.withValues(alpha: 0.16)
+        : widget.accentColor.withValues(alpha: 0.14);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -107,12 +114,9 @@ class _IosSegmentedControlState extends State<IosSegmentedControl> {
             height: widget.height,
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
-              color: widget.trackColor,
+              color: trackFill,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: widget.accentColor
-                    .withValues(alpha: isDark ? 0.22 : 0.14),
-              ),
+              border: Border.all(color: trackBorder),
             ),
             child: Stack(
               children: [
@@ -161,8 +165,12 @@ class _IosSegmentedControlState extends State<IosSegmentedControl> {
                                     ? FontWeight.w700
                                     : FontWeight.w600,
                                 color: selected
-                                    ? widget.accentColor
-                                    : widget.subtitleColor,
+                                    ? (isDark
+                                          ? Colors.white
+                                          : widget.accentColor)
+                                    : (isDark
+                                          ? Colors.white.withValues(alpha: 0.78)
+                                          : widget.subtitleColor),
                               ),
                             ),
                           ),
