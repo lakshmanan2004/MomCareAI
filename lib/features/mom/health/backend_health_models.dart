@@ -244,21 +244,34 @@ class VitalPayload {
 
   Map<String, dynamic> toJson() {
     final trimmed = value.trim();
+    final rawUnit = unit.trim();
+    final normalizedUnit = rawUnit.isNotEmpty
+        ? rawUnit
+        : switch (kind) {
+            VitalKind.weight => 'kg',
+            VitalKind.bloodPressure => 'mmHg',
+            VitalKind.bloodSugar => 'mg/dL',
+            VitalKind.heartRate => 'bpm',
+            VitalKind.temperature => '°F',
+            VitalKind.other => '',
+          };
     final json = <String, dynamic>{
       'vital_type': vitalKindApiValue(kind),
-      'unit': unit.trim(),
+      'unit': normalizedUnit,
       'recorded_at': recordedAt.toUtc().toIso8601String(),
       'notes': notes.trim(),
     };
     if (kind == VitalKind.bloodPressure) {
-      final parts = trimmed.split('/').map((part) => int.tryParse(part.trim()));
+      final cleaned = trimmed.replaceAll(RegExp(r'[^0-9/]'), '');
+      final parts = cleaned.split('/').map((part) => int.tryParse(part.trim()));
       final values = parts.toList();
       json['systolic'] = values.isNotEmpty ? values[0] : null;
       json['diastolic'] = values.length > 1 ? values[1] : null;
     } else if (kind == VitalKind.other) {
       json['text_value'] = trimmed;
     } else {
-      json['numeric_value'] = double.tryParse(trimmed);
+      final cleaned = trimmed.replaceAll(RegExp(r'[^0-9.]'), '');
+      json['numeric_value'] = double.tryParse(cleaned);
     }
     return json;
   }

@@ -258,6 +258,7 @@ class _MomHealthViewState extends State<MomHealthView> {
   Future<void> _applyVitalUpdate(String vitalId, String rawValue) async {
     final currentData = _data;
     if (currentData == null) return;
+    final isTamil = AppLocalizations.of(context).isTamil;
 
     final kind = switch (vitalId) {
       'weight' => VitalKind.weight,
@@ -265,6 +266,106 @@ class _MomHealthViewState extends State<MomHealthView> {
       'sugar' => VitalKind.bloodSugar,
       _ => VitalKind.heartRate,
     };
+
+    // 1. Prevent rapid duplicate entries of the same vital within 60 seconds.
+    final now = DateTime.now();
+    final sameKind = _store.vitalReadings.where((r) => r.kind == kind).toList()
+      ..sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
+    final latestSame = sameKind.isNotEmpty ? sameKind.first : null;
+    if (latestSame != null &&
+        now.difference(latestSame.recordedAt).inSeconds.abs() < 60) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isTamil
+                ? 'ஒரு நிமிடத்திற்கு முன்பே பதிவு செய்யப்பட்டுள்ளது. சற்று காத்திருந்து மீண்டும் பதிவு செய்யவும்.'
+                : 'Already logged less than a minute ago. Please wait a moment before logging again.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    // 2. Basic range validation & unusual weight-jump confirmation.
+    final numeric = double.tryParse(
+      rawValue.split('/').first.replaceAll(RegExp(r'[^0-9.]'), ''),
+    );
+    if (kind == VitalKind.weight) {
+      if (numeric == null || numeric < 25 || numeric > 250) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isTamil
+                  ? 'சரியான எடையை உள்ளிடவும் (25–250 kg).'
+                  : 'Please enter a valid weight (25–250 kg).',
+            ),
+          ),
+        );
+        return;
+      }
+      if (latestSame != null) {
+        final prevNum = double.tryParse(
+          latestSame.value.replaceAll(RegExp(r'[^0-9.]'), ''),
+        );
+        if (prevNum != null) {
+          final diff = (numeric - prevNum).abs();
+          final hoursSince = now.difference(latestSame.recordedAt).inHours.abs();
+          if ((hoursSince <= 48 && diff >= 5) || diff >= 10) {
+            final confirmed = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: Text(
+                  isTamil
+                      ? 'எடையில் பெரிய மாற்றம்'
+                      : 'Unusual weight change',
+                ),
+                content: Text(
+                  isTamil
+                      ? 'முந்தைய பதிவு ${prevNum.toStringAsFixed(1)} kg, தற்போது ${numeric.toStringAsFixed(1)} kg (${diff.toStringAsFixed(1)} kg மாற்றம்). இது சரியா?'
+                      : 'Your previous weight was ${prevNum.toStringAsFixed(1)} kg and you entered ${numeric.toStringAsFixed(1)} kg (${diff.toStringAsFixed(1)} kg change). Is this correct?',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(false),
+                    child: Text(isTamil ? 'திருத்து' : 'Edit'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(true),
+                    child: Text(isTamil ? 'சேமி' : 'Save anyway'),
+                  ),
+                ],
+              ),
+            );
+            if (confirmed != true || !mounted) return;
+          }
+        }
+      }
+    } else if (vitalId != 'hemoglobin' &&
+        kind == VitalKind.heartRate &&
+        (numeric == null || numeric < 30 || numeric > 220)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isTamil
+                ? 'சரியான இதயத் துடிப்பை உள்ளிடவும் (30–220 bpm).'
+                : 'Please enter a valid heart rate (30–220 bpm).',
+          ),
+        ),
+      );
+      return;
+    } else if (kind == VitalKind.bloodSugar &&
+        (numeric == null || numeric < 20 || numeric > 600)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isTamil
+                ? 'சரியான இரத்த சர்க்கரை அளவை உள்ளிடவும் (20–600 mg/dL).'
+                : 'Please enter a valid blood sugar value (20–600 mg/dL).',
+          ),
+        ),
+      );
+      return;
+    }
 
     VitalReadingEntry persisted;
     try {
@@ -1364,12 +1465,39 @@ class _LogVitalBottomSheetState extends State<_LogVitalBottomSheet> {
   late String _selectedVitalId;
   late final TextEditingController _valueController;
 
+  static String _editableValue(String raw) {
+    final v = raw.trim();
+    if (v.isEmpty ||
+        v == '—' ||
+        v == '–' ||
+        v == '-' ||
+        v == '--' ||
+        v.toLowerCase() == 'n/a') {
+      return '';
+    }
+    return v;
+  }
+
+  static String _hintFor(String vitalId) {
+    final id = vitalId.toLowerCase();
+    if (id.contains('bp') || id.contains('pressure')) return 'e.g. 118/76';
+    if (id.contains('weight')) return 'e.g. 64.5';
+    if (id.contains('sugar') || id.contains('glucose')) return 'e.g. 92';
+    if (id.contains('heart') || id.contains('hr') || id.contains('pulse')) {
+      return 'e.g. 78';
+    }
+    if (id.contains('hb') || id.contains('hemo')) return 'e.g. 11.8';
+    return 'Enter value';
+  }
+
   @override
   void initState() {
     super.initState();
     _selectedVitalId = widget.initialVitalId;
     final current = widget.vitals.firstWhere((v) => v.id == _selectedVitalId);
-    _valueController = TextEditingController(text: current.value);
+    _valueController = TextEditingController(
+      text: _editableValue(current.value),
+    );
   }
 
   @override
@@ -1429,7 +1557,7 @@ class _LogVitalBottomSheetState extends State<_LogVitalBottomSheet> {
                   final next = widget.vitals.firstWhere((v) => v.id == id);
                   setState(() {
                     _selectedVitalId = id;
-                    _valueController.text = next.value;
+                    _valueController.text = _editableValue(next.value);
                   });
                 },
               ),
@@ -1441,12 +1569,16 @@ class _LogVitalBottomSheetState extends State<_LogVitalBottomSheet> {
                   labelText: selectedMetric.unit.isNotEmpty
                       ? 'Value (${selectedMetric.unit})'
                       : 'Value',
+                  hintText: _hintFor(_selectedVitalId),
+                  hintStyle: TextStyle(
+                    color: palette.subtitleColor.withValues(alpha: 0.65),
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
                 ),
                 validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+                    _editableValue(v ?? '').isEmpty ? 'Required' : null,
               ),
               const SizedBox(height: 18),
               SizedBox(

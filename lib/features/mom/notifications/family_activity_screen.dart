@@ -622,65 +622,216 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                             ),
                           ),
                         for (final task in store.tasks) ...[
-                          _portalCard(
-                            style: activeStyle,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            child: ListTile(
-                              title: Text(
-                                task['title'] as String,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: activeStyle.titleColor,
-                                  decoration: task['completed'] == true
-                                      ? TextDecoration.lineThrough
-                                      : null,
-                                ),
-                              ),
-                              leading: Checkbox(
-                                activeColor: activeStyle.accentColor,
-                                value: task['completed'] == true,
-                                onChanged: dad
-                                    ? (v) => _save(
-                                        () => api.patchJson(
-                                          '/tasks/${task['id']}/completion',
-                                          body: {'completed': v},
-                                        ),
-                                      )
-                                    : null,
-                              ),
-                              onTap: dad
-                                  ? null
-                                  : () => setState(() {
-                                      editing = task['id'] as String;
-                                      draft.text = task['title'] as String;
-                                    }),
-                              trailing: dad
-                                  ? null
-                                  : IconButton(
-                                      icon: const Icon(
-                                        Icons.delete_outline_rounded,
-                                        color: Color(0xFFD9385A),
-                                      ),
-                                      tooltip: tr('Remove task', 'பணியை நீக்கு'),
-                                      onPressed: () async {
-                                        if (await _confirm(
-                                          tr(
-                                            'Remove this task?',
-                                            'பணியை நீக்கவா?',
-                                          ),
-                                        )) {
-                                          await _save(
-                                            () => api.deleteJson(
-                                              '/tasks/${task['id']}',
-                                            ),
-                                          );
-                                        }
-                                      },
+                          Builder(
+                            builder: (ctx) {
+                              final isDone = task['completed'] == true;
+                              final isDark =
+                                  Theme.of(ctx).brightness == Brightness.dark;
+                              const doneColor = Color(0xFF10B981);
+                              return _portalCard(
+                                style: activeStyle,
+                                padding: const EdgeInsets.all(2),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 240),
+                                  curve: Curves.easeOutCubic,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(20),
+                                    color: isDone
+                                        ? doneColor.withValues(
+                                            alpha: isDark ? 0.12 : 0.08,
+                                          )
+                                        : Colors.transparent,
+                                    border: Border.all(
+                                      color: isDone
+                                          ? doneColor.withValues(alpha: 0.32)
+                                          : Colors.transparent,
+                                      width: 1,
                                     ),
-                            ),
+                                  ),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(18),
+                                    onTap: (dad || isDone)
+                                        ? null
+                                        : () => setState(() {
+                                            editing = task['id'] as String;
+                                            draft.text =
+                                                task['title'] as String;
+                                          }),
+                                    child: Row(
+                                      children: [
+                                        GestureDetector(
+                                          onTap: dad
+                                              ? () => _save(
+                                                  () => api.patchJson(
+                                                    '/tasks/${task['id']}/completion',
+                                                    body: {'completed': !isDone},
+                                                  ),
+                                                )
+                                              : null,
+                                          child: AnimatedContainer(
+                                            duration: const Duration(
+                                              milliseconds: 220,
+                                            ),
+                                            width: 26,
+                                            height: 26,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: isDone
+                                                  ? doneColor
+                                                  : Colors.transparent,
+                                              border: Border.all(
+                                                color: isDone
+                                                    ? doneColor
+                                                    : activeStyle.subtitleColor
+                                                          .withValues(
+                                                            alpha: 0.55,
+                                                          ),
+                                                width: 1.8,
+                                              ),
+                                              boxShadow: isDone
+                                                  ? [
+                                                      BoxShadow(
+                                                        color: doneColor
+                                                            .withValues(
+                                                              alpha: 0.35,
+                                                            ),
+                                                        blurRadius: 10,
+                                                        spreadRadius: 0.5,
+                                                      ),
+                                                    ]
+                                                  : const [],
+                                            ),
+                                            child: AnimatedSwitcher(
+                                              duration: const Duration(
+                                                milliseconds: 200,
+                                              ),
+                                              child: isDone
+                                                  ? const Icon(
+                                                      Icons.check_rounded,
+                                                      key: ValueKey('done'),
+                                                      size: 16,
+                                                      color: Colors.white,
+                                                    )
+                                                  : const SizedBox.shrink(
+                                                      key: ValueKey('pending'),
+                                                    ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              AnimatedDefaultTextStyle(
+                                                duration: const Duration(
+                                                  milliseconds: 220,
+                                                ),
+                                                style: TextStyle(
+                                                  fontSize: 14.5,
+                                                  fontWeight: isDone
+                                                      ? FontWeight.w500
+                                                      : FontWeight.w600,
+                                                  height: 1.32,
+                                                  color: isDone
+                                                      ? activeStyle
+                                                            .subtitleColor
+                                                            .withValues(
+                                                              alpha: 0.72,
+                                                            )
+                                                      : activeStyle.titleColor,
+                                                  decoration:
+                                                      TextDecoration.none,
+                                                ),
+                                                child: Text(
+                                                  task['title'] as String,
+                                                ),
+                                              ),
+                                              if (isDone) ...[
+                                                const SizedBox(height: 6),
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 3,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: doneColor
+                                                        .withValues(
+                                                          alpha: isDark
+                                                              ? 0.22
+                                                              : 0.14,
+                                                        ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          99,
+                                                        ),
+                                                  ),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      const Icon(
+                                                        Icons.verified_rounded,
+                                                        size: 12,
+                                                        color: doneColor,
+                                                      ),
+                                                      const SizedBox(width: 4),
+                                                      Text(
+                                                        tr(
+                                                          'Completed',
+                                                          'முடிந்தது',
+                                                        ),
+                                                        style: const TextStyle(
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: doneColor,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                        ),
+                                        if (!dad)
+                                          IconButton(
+                                            icon: const Icon(
+                                              Icons.delete_outline_rounded,
+                                              color: Color(0xFFD9385A),
+                                            ),
+                                            tooltip: tr(
+                                              'Remove task',
+                                              'பணியை நீக்கு',
+                                            ),
+                                            onPressed: () async {
+                                              if (await _confirm(
+                                                tr(
+                                                  'Remove this task?',
+                                                  'பணியை நீக்கவா?',
+                                                ),
+                                              )) {
+                                                await _save(
+                                                  () => api.deleteJson(
+                                                    '/tasks/${task['id']}',
+                                                  ),
+                                                );
+                                              }
+                                            },
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
                           ),
                           const SizedBox(height: 10),
                         ],
