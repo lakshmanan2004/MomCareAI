@@ -76,11 +76,20 @@ def change_task(user, *, title=None, task_id=None, completed=None):
             affected_title = str(item.get("title") or "")
             if completed is not None and user["role"] == "dad":
                 if item["completed"] != completed:
-                    item.update(completed=completed, updated_at=now)
+                    item.update(
+                        completed=completed,
+                        reopened=(not completed),
+                        updated_at=now,
+                    )
                 event_kind = "completed" if completed else "reopened"
             elif user["role"] == "mom" and completed is None:
                 if title:
-                    item.update(title=title, updated_at=now, completed=False)
+                    item.update(
+                        title=title,
+                        updated_at=now,
+                        completed=False,
+                        reopened=False,
+                    )
                     event_kind = "updated"
                     affected_title = title
                 else:
@@ -100,30 +109,16 @@ def change_task(user, *, title=None, task_id=None, completed=None):
             if recipient:
                 from app.services.fcm_sender import send_to_user
 
-                clean_title = " ".join(affected_title.split())
                 if event_kind == "new":
                     push_title = "📝 New task from Mom"
-                    push_body = clean_title or "Mom assigned a new family task for you."
                 elif event_kind == "completed":
                     push_title = "✅ Task completed by Dad"
-                    push_body = (
-                        f'"{clean_title}" is done!'
-                        if clean_title
-                        else "Dad marked a family task as completed."
-                    )
                 elif event_kind == "reopened":
                     push_title = "↩️ Task reopened by Dad"
-                    push_body = (
-                        f'"{clean_title}" was marked pending again.'
-                        if clean_title
-                        else "Dad reopened a family task."
-                    )
                 else:
                     push_title = "✏️ Task updated by Mom"
-                    push_body = clean_title or "Mom updated a family task."
 
-                if len(push_body) > 160:
-                    push_body = push_body[:157] + "..."
+                push_body = "Tap to view"
 
                 send_to_user(
                     recipient,

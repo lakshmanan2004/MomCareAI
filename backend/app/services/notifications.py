@@ -24,8 +24,13 @@ def notifications(user, tasks, visits):
             if invite:
                 add("invitation", invite["invitation_id"], invite["created_at"], "")
         for task in tasks:
-            if task["completed"] == (user["role"] == "mom"):
-                add("completed" if task["completed"] else "task", task["id"], task["updated_at"], task["title"])
+            if user["role"] == "mom":
+                if task.get("completed"):
+                    add("completed", task["id"], task["updated_at"], task["title"])
+                elif task.get("reopened"):
+                    add("reopened", task["id"], task["updated_at"], task["title"])
+            elif not task.get("completed"):
+                add("task", task["id"], task["updated_at"], task["title"])
     if preferences.get("appointments", True) and user["role"] == "mom":
         for visit in visits:
             if visit.get("remind_at") and visit["remind_at"] <= now <= visit["date_time"]:

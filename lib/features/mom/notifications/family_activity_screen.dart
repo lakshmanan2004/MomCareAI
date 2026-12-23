@@ -244,6 +244,7 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
         'appointment' => Icons.calendar_today_rounded,
         'invitation' => Icons.family_restroom_rounded,
         'completed' => Icons.task_alt_rounded,
+        'reopened' => Icons.replay_rounded,
         _ => Icons.assignment_outlined,
       };
 
@@ -654,13 +655,21 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                                   ),
                                   child: InkWell(
                                     borderRadius: BorderRadius.circular(18),
-                                    onTap: (dad || isDone)
-                                        ? null
-                                        : () => setState(() {
-                                            editing = task['id'] as String;
-                                            draft.text =
-                                                task['title'] as String;
-                                          }),
+                                    onTap: dad
+                                        ? () => _save(
+                                            () => api.patchJson(
+                                              '/tasks/${task['id']}/completion',
+                                              body: {'completed': !isDone},
+                                            ),
+                                          )
+                                        : (isDone
+                                              ? null
+                                              : () => setState(() {
+                                                  editing =
+                                                      task['id'] as String;
+                                                  draft.text =
+                                                      task['title'] as String;
+                                                })),
                                     child: Row(
                                       children: [
                                         GestureDetector(
@@ -801,7 +810,36 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                                             ],
                                           ),
                                         ),
-                                        if (!dad)
+                                        if (dad && isDone)
+                                          TextButton(
+                                            onPressed: () => _save(
+                                              () => api.patchJson(
+                                                '/tasks/${task['id']}/completion',
+                                                body: {'completed': false},
+                                              ),
+                                            ),
+                                            style: TextButton.styleFrom(
+                                              foregroundColor:
+                                                  activeStyle.subtitleColor,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 6,
+                                                  ),
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                            ),
+                                            child: Text(
+                                              tr('Undo', 'திரும்பப் பெறு'),
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          )
+                                        else if (!dad)
                                           IconButton(
                                             icon: const Icon(
                                               Icons.delete_outline_rounded,
@@ -971,6 +1009,10 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                               'completed' => tr(
                                 'Dad finished a task',
                                 'அப்பா பணியை முடித்தார்',
+                              ),
+                              'reopened' => tr(
+                                'Dad reopened a task',
+                                'அப்பா பணியை மீண்டும் திறந்தார்',
                               ),
                               _ => tr('A task from Mom', 'அம்மா கொடுத்த பணி'),
                             };
