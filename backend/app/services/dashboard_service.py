@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 
@@ -29,7 +29,8 @@ def dashboard(user, offset):
     if user["role"] == "mom":
         vitals = [{k: row.get(k) for k in ("vital_type", "numeric_value", "systolic", "diastolic", "unit", "recorded_at")}
                   for row in VitalsRepository.list_vitals(user["uid"], limit=3)["vitals"]]
-    tasks = list_tasks(user)
+    local_day = (now + timedelta(minutes=offset)).date().isoformat()
+    tasks = list_tasks(user, day=local_day)
     reminders = [{"id": a["id"], "remind_at": a["remind_at"]} for a in upcoming if a.get("remind_at")]
     if user["role"] == "mom":
         reminders.extend(ReminderService.list_for(user["uid"]))

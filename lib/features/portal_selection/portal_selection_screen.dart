@@ -328,7 +328,9 @@ class _PortalSelectionScreenState extends State<PortalSelectionScreen>
         ),
         SizedBox(height: isCompact ? 14 : 20),
         Text(
-          'Welcome to MomCare AI',
+          AppLocalizations.of(context).isTamil
+              ? 'MomCare AI-க்கு வரவேற்கிறோம்'
+              : 'Welcome to MomCare AI',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: isCompact ? 26 : 30,
@@ -340,7 +342,9 @@ class _PortalSelectionScreenState extends State<PortalSelectionScreen>
         ),
         SizedBox(height: isCompact ? 8 : 10),
         Text(
-          'Choose your space for a more connected pregnancy journey.',
+          AppLocalizations.of(context).isTamil
+              ? 'உங்கள் போர்டலைத் தேர்வு செய்யுங்கள். பின்னர் சுயவிவரத்தில் எப்போது வேண்டுமானாலும் மாற்றலாம்.'
+              : 'Choose your space. You can switch accounts or portals anytime from Profile.',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: isCompact ? 14.5 : 15.5,

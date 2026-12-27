@@ -42,6 +42,48 @@ class FamilyContextStore extends ChangeNotifier {
   final AuthenticatedApiClient? dashboardApi;
   List<Map<String, dynamic>> _tasks = const [];
   List<Map<String, dynamic>> get tasks => _tasks;
+
+  static String todayKey([DateTime? now]) {
+    final d = now ?? DateTime.now();
+    final mm = d.month.toString().padLeft(2, '0');
+    final dd = d.day.toString().padLeft(2, '0');
+    return '${d.year}-$mm-$dd';
+  }
+
+  static bool isTaskDaily(Map<String, dynamic> task) => task['type'] == 'daily';
+
+  static bool isTaskCancelled(Map<String, dynamic> task) =>
+      task['status']?.toString().toUpperCase() == 'CANCELLED';
+
+  List<Map<String, dynamic>> get activeTasks =>
+      _tasks.where((t) => !isTaskCancelled(t)).toList(growable: false);
+
+  static bool isTaskCompletedForDay(
+    Map<String, dynamic> task, [
+    DateTime? now,
+  ]) {
+    if (isTaskCancelled(task)) return false;
+    if (isTaskDaily(task)) {
+      final raw = task['completed_dates'];
+      if (raw is List) {
+        return raw.contains(todayKey(now));
+      }
+      return task['completed'] == true;
+    }
+    return task['status']?.toString().toUpperCase() == 'COMPLETED' ||
+        task['completed'] == true;
+  }
+
+  static bool isTaskOverdue(Map<String, dynamic> task, [DateTime? now]) {
+    if (isTaskDaily(task) ||
+        isTaskCancelled(task) ||
+        isTaskCompletedForDay(task, now)) {
+      return false;
+    }
+    final due = task['due_date'];
+    if (due is! String || due.trim().isEmpty) return false;
+    return due.trim().compareTo(todayKey(now)) < 0;
+  }
   List<Map<String, dynamic>> _notifications = const [];
   List<Map<String, dynamic>> get notifications => _notifications;
   List<Map<String, dynamic>> _reminders = const [];

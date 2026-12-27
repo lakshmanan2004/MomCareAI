@@ -1251,10 +1251,10 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        subtitle: _familyStore.tasks.isEmpty
+                        subtitle: _familyStore.activeTasks.isEmpty
                             ? null
                             : Text(
-                                '${_familyStore.tasks.where((t) => t['completed'] == true).length}/${_familyStore.tasks.length}',
+                                '${_familyStore.activeTasks.where(FamilyContextStore.isTaskCompletedForDay).length}/${_familyStore.activeTasks.length}',
                                 style: TextStyle(
                                   color: palette.subtitleColor,
                                 ),

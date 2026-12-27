@@ -222,116 +222,97 @@ class _MomProfileViewState extends State<MomProfileView> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => SafeArea(
-        child: Container(
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.of(ctx).size.height * 0.78,
           ),
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-          decoration: BoxDecoration(
-            color: palette.scaffoldBackground,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: palette.subtitleColor.withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Icon(Icons.badge_outlined, color: palette.accentColor),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        isTamil ? 'சுயவிவரத்தைக் காண்க' : 'View Profile',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: palette.titleColor,
+          child: MomGlassCard(
+            palette: palette,
+            borderRadius: 28,
+            padding: const EdgeInsets.all(20),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.badge_outlined, color: palette.accentColor),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          isTamil ? 'சுயவிவரத்தைக் காண்க' : 'View Profile',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: palette.titleColor,
+                          ),
                         ),
                       ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      icon: Icon(Icons.close_rounded, color: palette.subtitleColor),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                MomGlassCard(
-                  palette: palette,
-                  borderRadius: 20,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < rows.length; i++) ...[
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                rows[i].$1,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: palette.subtitleColor,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  rows[i].$2,
-                                  textAlign: TextAlign.end,
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    color: palette.titleColor,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (i != rows.length - 1)
-                          Divider(
-                            height: 1,
-                            thickness: 0.6,
-                            color: palette.trackColor,
-                          ),
-                      ],
+                      IconButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        icon: Icon(Icons.close_rounded, color: palette.subtitleColor),
+                      ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    _openEditProfileSheet(palette, data);
-                  },
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: Text(AppLocalizations.of(context).editProfileLabel),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: palette.accentColor,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                  const SizedBox(height: 10),
+                  for (var i = 0; i < rows.length; i++) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            rows[i].$1,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: palette.subtitleColor,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              rows[i].$2,
+                              textAlign: TextAlign.end,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: palette.titleColor,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (i != rows.length - 1)
+                      Divider(
+                        height: 1,
+                        thickness: 0.6,
+                        color: palette.trackColor,
+                      ),
+                  ],
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      _openEditProfileSheet(palette, data);
+                    },
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: Text(AppLocalizations.of(context).editProfileLabel),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: palette.accentColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

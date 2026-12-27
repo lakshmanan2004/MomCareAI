@@ -5,12 +5,16 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/localization/app_localizations.dart';
 import '../../../core/data/family_context_store.dart';
 import '../../../core/network/authenticated_api_client.dart';
+import '../../../core/widgets/ios_cupertino_date_picker.dart';
 import '../../../core/widgets/ios_segmented_control.dart';
 import '../../authentication/auth_controller.dart';
 import '../../dad/home/dad_dashboard_palette.dart';
+import '../../dad/home/widgets/dad_themed_background.dart';
 import '../family/connected_family_view.dart';
 import '../health/appointments_screen.dart';
 import '../home/mom_dashboard_palette.dart';
+import '../home/widgets/mom_filter_dropdown.dart';
+import '../home/widgets/mom_themed_background.dart';
 
 enum ActivityPage { tasks, inbox, settings }
 
@@ -83,8 +87,29 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
   final account = AuthController.instance.currentUser;
   final api = AuthenticatedApiClient();
   final draft = TextEditingController();
+  final notesDraft = TextEditingController();
   String? editing;
+  String _draftTaskType = 'once'; // 'once' | 'daily'
+  String? _draftDueDate; // YYYY-MM-DD for 'once' tasks
   int _taskFilter = 0; // 0 = All, 1 = Pending, 2 = Completed
+
+  static const _taskSuggestionsEn = <String>[
+    'Buy groceries',
+    'Buy prescribed medicines',
+    'Book a doctor appointment',
+    'Collect medical reports',
+    'Prepare the hospital bag',
+    'Help with household activities',
+  ];
+
+  static const _taskSuggestionsTa = <String>[
+    'மளிகை பொருட்கள் வாங்க',
+    'பரிந்துரைத்த மருந்துகள் வாங்க',
+    'மருத்துவர் சந்திப்பு முன்பதிவு',
+    'மருத்துவ அறிக்கைகள் வாங்க',
+    'மருத்துவமனை பை தயார் செய்ய',
+    'வீட்டு வேலைகளில் உதவ',
+  ];
   bool saving = false;
   bool get active =>
       mounted &&
@@ -106,6 +131,7 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     draft.dispose();
+    notesDraft.dispose();
     super.dispose();
   }
 
@@ -171,7 +197,536 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
     }
   }
 
-  Future<void> _submit() async {
+  String _toDayKey(DateTime d) {
+    final mm = d.month.toString().padLeft(2, '0');
+    final dd = d.day.toString().padLeft(2, '0');
+    return '${d.year}-$mm-$dd';
+  }
+
+  Future<void> _pickDueDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final initial = _draftDueDate != null
+        ? (DateTime.tryParse(_draftDueDate!) ?? today)
+        : today;
+    final safeInitial = initial.isBefore(today) ? today : initial;
+    final isDad = (store.userProfile?.role ?? account?.role) == 'dad';
+    final style = _PortalStyle.resolve(context, isDad);
+    final picked = await showIosCupertinoDatePicker(
+      context: context,
+      initialDate: safeInitial,
+      minimumDate: today,
+      maximumDate: today.add(const Duration(days: 365)),
+      accentColor: style.accentColor,
+      textSecondaryColor: style.subtitleColor,
+      borderColor: style.cardBorder,
+    );
+    if (!mounted || picked == null) return;
+    setState(() => _draftDueDate = _toDayKey(picked));
+  }
+
+  String _formatDueLabel(String dueKey) {
+    final today = FamilyContextStore.todayKey();
+    if (dueKey == today) return tr('Due today', 'இன்று கடைசி');
+    final parsed = DateTime.tryParse(dueKey);
+    if (parsed == null) return dueKey;
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final m = months[(parsed.month - 1).clamp(0, 11)];
+    if (dueKey.compareTo(today) < 0) {
+      return tr('Overdue · ${parsed.day} $m', 'தாமதம் · ${parsed.day} $m');
+    }
+    return tr('Due ${parsed.day} $m', '${parsed.day} $m');
+  }
+
+  String? _formatDisplayDate(dynamic raw, {required bool isCalendarDate}) {
+    if (raw is! String || raw.trim().isEmpty) return null;
+    final parsed = DateTime.tryParse(raw.trim());
+    if (parsed == null) return null;
+    final d = isCalendarDate ? parsed : parsed.toLocal();
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final m = months[(d.month - 1).clamp(0, 11)];
+    return '${d.day} $m ${d.year}';
+  }
+
+  Future<void> _showTaskDetails(
+    Map<String, dynamic> task, {
+    required bool dad,
+    required _PortalStyle style,
+  }) async {
+    final isDaily = FamilyContextStore.isTaskDaily(task);
+    final isCancelled = FamilyContextStore.isTaskCancelled(task);
+    final isDone = FamilyContextStore.isTaskCompletedForDay(task);
+    final assignedText =
+        _formatDisplayDate(
+          task['assigned_at'] ?? task['created_at'],
+          isCalendarDate: false,
+        ) ??
+        tr('Unavailable', 'கிடைக்கவில்லை');
+    final dueText = isDaily
+        ? tr('Daily', 'தினமும்')
+        : (_formatDisplayDate(task['due_date'], isCalendarDate: true) ??
+              tr('No due date', 'கடைசி தேதி இல்லை'));
+    final finishedText = isCancelled
+        ? tr('Cancelled', 'ரத்து செய்யப்பட்டது')
+        : isDone
+        ? (_formatDisplayDate(task['completed_at'], isCalendarDate: false) ??
+              tr('Unavailable', 'கிடைக்கவில்லை'))
+        : tr('Not completed yet', 'இன்னும் முடியவில்லை');
+    final statusLabel = isCancelled
+        ? tr('Cancelled', 'ரத்து செய்யப்பட்டது')
+        : isDone
+        ? (isDaily
+              ? tr('Done today', 'இன்று முடிந்தது')
+              : tr('Completed', 'முடிந்தது'))
+        : tr('Pending', 'நிலுவையில்');
+    final notesRaw = task['notes'];
+    final hasNotes = notesRaw is String && notesRaw.trim().isNotEmpty;
+
+    Widget row(IconData icon, String label, String value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: style.accentColor),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(fontSize: 12, color: style.subtitleColor),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: style.titleColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetCtx) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        child: _portalCard(
+          style: style,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                task['title'] as String? ?? '',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: style.titleColor,
+                ),
+              ),
+              if (hasNotes) ...[
+                const SizedBox(height: 6),
+                Text(
+                  notesRaw.trim(),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: 1.4,
+                    color: style.subtitleColor,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              row(Icons.info_outline_rounded, tr('Status', 'நிலை'), statusLabel),
+              row(
+                Icons.schedule_send_rounded,
+                tr('Assigned date', 'ஒதுக்கப்பட்ட தேதி'),
+                assignedText,
+              ),
+              row(
+                Icons.event_rounded,
+                tr('Due date', 'கடைசி தேதி'),
+                dueText,
+              ),
+              row(
+                isCancelled
+                    ? Icons.cancel_outlined
+                    : isDone
+                    ? Icons.task_alt_rounded
+                    : Icons.hourglass_bottom_rounded,
+                tr('Finished date', 'முடிந்த தேதி'),
+                finishedText,
+              ),
+              if (!dad && !isDone && !isCancelled) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(sheetCtx);
+                          final dueRaw = task['due_date'];
+                          final hasDue =
+                              !isDaily &&
+                              dueRaw is String &&
+                              dueRaw.trim().isNotEmpty;
+                          setState(() {
+                            editing = task['id'] as String;
+                            draft.text = task['title'] as String;
+                            notesDraft.text = hasNotes ? notesRaw.trim() : '';
+                            _draftTaskType = isDaily ? 'daily' : 'once';
+                            _draftDueDate = hasDue ? dueRaw.trim() : null;
+                          });
+                          _openTaskSheet();
+                        },
+                        icon: const Icon(Icons.edit_outlined, size: 17),
+                        label: Text(tr('Edit', 'திருத்து')),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(sheetCtx),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: style.accentColor,
+                          foregroundColor: Colors.white,
+                        ),
+                        child: Text(tr('Close', 'மூடு')),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openTaskSheet() async {
+    final activeStyle = _PortalStyle.resolve(context, false);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
+          final momPalette = MomDashboardPalette.fromBrightness(isDark);
+          final bottomInset = MediaQuery.of(sheetCtx).viewInsets.bottom;
+          final suggestions = AppLocalizations.of(sheetCtx).isTamil
+              ? _taskSuggestionsTa
+              : _taskSuggestionsEn;
+          final currentText = draft.text.trim();
+          final matched = suggestions.contains(currentText) ? currentText : '';
+
+          return Padding(
+            padding: EdgeInsets.fromLTRB(14, 0, 14, 16 + bottomInset),
+            child: _portalCard(
+              style: activeStyle,
+              padding: const EdgeInsets.all(18),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          editing == null
+                              ? Icons.add_task_rounded
+                              : Icons.edit_outlined,
+                          color: activeStyle.accentColor,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            editing == null
+                                ? tr('Add Task', 'பணி சேர்')
+                                : tr('Edit Task', 'பணியைத் திருத்து'),
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: activeStyle.titleColor,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(sheetCtx).pop(),
+                          icon: Icon(
+                            Icons.close_rounded,
+                            color: activeStyle.subtitleColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: draft,
+                      maxLength: 160,
+                      autofocus: editing == null,
+                      textInputAction: TextInputAction.next,
+                      style: TextStyle(color: activeStyle.titleColor),
+                      decoration: InputDecoration(
+                        counterText: '',
+                        labelText: tr(
+                          'How can Dad help?',
+                          'அப்பா எப்படி உதவலாம்?',
+                        ),
+                        labelStyle: TextStyle(color: activeStyle.subtitleColor),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: activeStyle.cardBorder),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: activeStyle.cardBorder),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                            color: activeStyle.accentColor,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (editing == null) ...[
+                      const SizedBox(height: 10),
+                      MomFilterDropdown<String>(
+                        palette: momPalette,
+                        label: tr(
+                          'Quick suggestions (optional)',
+                          'விரைவுப் பரிந்துரைகள் (விருப்பம்)',
+                        ),
+                        value: matched,
+                        options: [
+                          MomFilterOption<String>(
+                            value: '',
+                            label: tr(
+                              'Choose a suggestion…',
+                              'ஒரு பரிந்துரையைத் தேர்வு செய்…',
+                            ),
+                          ),
+                          for (final suggestion in suggestions)
+                            MomFilterOption<String>(
+                              value: suggestion,
+                              label: suggestion,
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (saving) return;
+                          setState(() => draft.text = value);
+                          setSheetState(() {});
+                        },
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: notesDraft,
+                      maxLength: 500,
+                      minLines: 1,
+                      maxLines: 3,
+                      style: TextStyle(
+                        color: activeStyle.titleColor,
+                        fontSize: 13.5,
+                      ),
+                      decoration: InputDecoration(
+                        counterText: '',
+                        labelText: tr(
+                          'Additional notes (optional)',
+                          'கூடுதல் குறிப்பு (விருப்பம்)',
+                        ),
+                        labelStyle: TextStyle(
+                          color: activeStyle.subtitleColor,
+                          fontSize: 13,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: activeStyle.cardBorder),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: activeStyle.cardBorder),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                            color: activeStyle.accentColor,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    IosSegmentedControl(
+                      options: [
+                        tr('One-time', 'ஒருமுறை'),
+                        tr('Daily', 'தினமும்'),
+                      ],
+                      selectedIndex: _draftTaskType == 'daily' ? 1 : 0,
+                      onChanged: (idx) {
+                        setState(() {
+                          _draftTaskType = idx == 1 ? 'daily' : 'once';
+                          if (_draftTaskType == 'daily') {
+                            _draftDueDate = null;
+                          }
+                        });
+                        setSheetState(() {});
+                      },
+                      accentColor: activeStyle.accentColor,
+                      subtitleColor: activeStyle.subtitleColor,
+                      trackColor: activeStyle.badgeFill,
+                      height: 36,
+                    ),
+                    if (_draftTaskType == 'once') ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          ActionChip(
+                            avatar: Icon(
+                              Icons.event_rounded,
+                              size: 16,
+                              color: activeStyle.accentColor,
+                            ),
+                            label: Text(
+                              _draftDueDate == null
+                                  ? tr(
+                                      'Add due date (optional)',
+                                      'கடைசி தேதி சேர் (விருப்பம்)',
+                                    )
+                                  : _formatDueLabel(_draftDueDate!),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: activeStyle.titleColor,
+                              ),
+                            ),
+                            backgroundColor: activeStyle.badgeFill,
+                            side: BorderSide(
+                              color: activeStyle.accentColor.withValues(
+                                alpha: 0.25,
+                              ),
+                            ),
+                            onPressed: saving
+                                ? null
+                                : () async {
+                                    await _pickDueDate();
+                                    if (sheetCtx.mounted) setSheetState(() {});
+                                  },
+                          ),
+                          if (_draftDueDate != null)
+                            TextButton.icon(
+                              onPressed: saving
+                                  ? null
+                                  : () {
+                                      setState(() => _draftDueDate = null);
+                                      setSheetState(() {});
+                                    },
+                              icon: const Icon(Icons.close_rounded, size: 15),
+                              label: Text(
+                                tr('Clear', 'நீக்கு'),
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              style: TextButton.styleFrom(
+                                foregroundColor: activeStyle.subtitleColor,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    FilledButton(
+                      onPressed: saving
+                          ? null
+                          : () async {
+                              setSheetState(() {});
+                              final ok = await _submit();
+                              if (ok && sheetCtx.mounted) {
+                                Navigator.of(sheetCtx).pop();
+                              } else if (sheetCtx.mounted) {
+                                setSheetState(() {});
+                              }
+                            },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: activeStyle.accentColor,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: saving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Text(
+                              editing == null
+                                  ? tr('Assign to Dad', 'அப்பாவுக்கு ஒதுக்கு')
+                                  : tr('Save changes', 'சேமி'),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<bool> _submit() async {
     final title = draft.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -184,20 +739,50 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
           ),
         ),
       );
-      return;
+      return false;
     }
     FocusScope.of(context).unfocus();
+    final dueToSend = _draftTaskType == 'daily'
+        ? ''
+        : (_draftDueDate ?? (editing == null ? null : ''));
+    final notes = notesDraft.text.trim();
+    final body = <String, dynamic>{
+      'title': title,
+      'type': _draftTaskType,
+      if (notes.isNotEmpty || editing != null) 'notes': notes,
+      'due_date': ?dueToSend,
+    };
+    final wasEditing = editing != null;
     final ok = await _save(
       () => editing == null
-          ? api.postJson('/tasks', body: {'title': title})
-          : api.patchJson('/tasks/$editing', body: {'title': title}),
+          ? api.postJson('/tasks', body: body)
+          : api.patchJson('/tasks/$editing', body: body),
     );
     if (ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            wasEditing
+                ? tr(
+                    'Task updated successfully.',
+                    'பணி வெற்றிகரமாகப் புதுப்பிக்கப்பட்டது.',
+                  )
+                : tr(
+                    'Task assigned successfully.',
+                    'பணி வெற்றிகரமாக ஒதுக்கப்பட்டது.',
+                  ),
+          ),
+        ),
+      );
       setState(() {
         draft.clear();
+        notesDraft.clear();
         editing = null;
+        _draftTaskType = 'once';
+        _draftDueDate = null;
       });
     }
+    return ok;
   }
 
   Future<bool> _confirm(String title) async =>
@@ -247,6 +832,7 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
         'invitation' => Icons.family_restroom_rounded,
         'completed' => Icons.task_alt_rounded,
         'reopened' => Icons.replay_rounded,
+        'cancelled' => Icons.cancel_outlined,
         _ => Icons.assignment_outlined,
       };
 
@@ -321,6 +907,37 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
     return Scaffold(
       backgroundColor: style.scaffoldBackground,
       extendBodyBehindAppBar: true,
+      floatingActionButton: tasks && !isDad
+          ? AnimatedBuilder(
+              animation: store,
+              builder: (context, _) {
+                if (store.family?.dadUid == null || !active) {
+                  return const SizedBox.shrink();
+                }
+                return FloatingActionButton.extended(
+                  onPressed: saving
+                      ? null
+                      : () {
+                          setState(() {
+                            editing = null;
+                            draft.clear();
+                            notesDraft.clear();
+                            _draftTaskType = 'once';
+                            _draftDueDate = null;
+                          });
+                          _openTaskSheet();
+                        },
+                  backgroundColor: style.accentColor,
+                  foregroundColor: Colors.white,
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(
+                    tr('Add Task', 'பணி சேர்'),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                );
+              },
+            )
+          : null,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -350,7 +967,9 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
         iconTheme: IconThemeData(color: style.titleColor),
         title: Text(
           tasks
-              ? tr('Family tasks', 'குடும்பப் பணிகள்')
+              ? (isDad
+                    ? tr('My Family Tasks', 'என் குடும்பப் பணிகள்')
+                    : tr('Family Tasks', 'குடும்பப் பணிகள்'))
               : settings
               ? tr('Notification settings', 'அறிவிப்பு அமைப்புகள்')
               : tr('Notifications', 'அறிவிப்புகள்'),
@@ -380,25 +999,19 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
           ),
         ],
       ),
-      body: Container(
-        constraints: const BoxConstraints.expand(),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: style.backgroundGradient,
-          ),
-        ),
-        child: SafeArea(
-          child: AnimatedBuilder(
-            animation: store,
-            builder: (context, _) {
-              if (!active) return const SizedBox.shrink();
-              if (store.isLoading) {
-                return Center(
-                  child: CircularProgressIndicator(color: style.accentColor),
-                );
-              }
+      body: Builder(
+        builder: (context) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          final bodyContent = SafeArea(
+            child: AnimatedBuilder(
+              animation: store,
+              builder: (context, _) {
+                if (!active) return const SizedBox.shrink();
+                if (store.isLoading) {
+                  return Center(
+                    child: CircularProgressIndicator(color: style.accentColor),
+                  );
+                }
               if (store.errorMessage != null ||
                   store.userProfile?.uid != account?.uid) {
                 return Center(
@@ -435,7 +1048,7 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
               return AbsorbPointer(
                 absorbing: saving,
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 96),
                   children: [
                     if (saving) ...[
                       ClipRRect(
@@ -509,88 +1122,82 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                         ),
                       ),
                     ] else if (tasks) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(
+                          dad
+                              ? tr(
+                                  'Be there for her, one little step at a time.',
+                                  'ஒவ்வொரு சிறிய அடியிலும் அவருடன் இருங்கள்.',
+                                )
+                              : tr(
+                                  'Little things we do together.',
+                                  'நாம் சேர்ந்து செய்யும் சின்ன சின்ன உதவிகள்.',
+                                ),
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: activeStyle.subtitleColor,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
                       if (store.family?.dadUid == null)
                         _portalCard(
                           style: activeStyle,
                           padding: const EdgeInsets.all(20),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: activeStyle.badgeFill,
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Icon(
-                                  Icons.family_restroom_rounded,
-                                  color: activeStyle.accentColor,
-                                ),
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 42,
+                                    height: 42,
+                                    decoration: BoxDecoration(
+                                      color: activeStyle.badgeFill,
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: Icon(
+                                      Icons.family_restroom_rounded,
+                                      color: activeStyle.accentColor,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      tr(
+                                        'Connect with your partner to start sharing responsibilities.',
+                                        'பொறுப்புகளைப் பகிர உங்கள் துணையுடன் இணையுங்கள்.',
+                                      ),
+                                      style: TextStyle(
+                                        color: activeStyle.subtitleColor,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  tr(
-                                    'Connect your family to share tasks.',
-                                    'பணிகளைப் பகிர குடும்பத்தை இணைக்கவும்.',
-                                  ),
-                                  style: TextStyle(
-                                    color: activeStyle.subtitleColor,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                      else ...[
-                        if (!dad) ...[
-                          _portalCard(
-                            style: activeStyle,
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                TextField(
-                                  controller: draft,
-                                  maxLength: 160,
-                                  textInputAction: TextInputAction.done,
-                                  onSubmitted: (_) => _submit(),
-                                  style: TextStyle(
-                                    color: activeStyle.titleColor,
-                                  ),
-                                  decoration: InputDecoration(
-                                    labelText: tr(
-                                      'How can Dad help?',
-                                      'அப்பா எப்படி உதவலாம்?',
-                                    ),
-                                    labelStyle: TextStyle(
-                                      color: activeStyle.subtitleColor,
-                                    ),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                      borderSide: BorderSide(
-                                        color: activeStyle.cardBorder,
+                              if (!dad) ...[
+                                const SizedBox(height: 14),
+                                FilledButton.icon(
+                                  onPressed: () async {
+                                    await Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            const ConnectedFamilyView(
+                                              dad: false,
+                                            ),
                                       ),
-                                    ),
-                                    enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                      borderSide: BorderSide(
-                                        color: activeStyle.cardBorder,
-                                      ),
-                                    ),
-                                    focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                      borderSide: BorderSide(
-                                        color: activeStyle.accentColor,
-                                        width: 1.5,
-                                      ),
-                                    ),
+                                    );
+                                    if (active) await _refresh();
+                                  },
+                                  icon: const Icon(
+                                    Icons.person_add_alt_1_rounded,
+                                    size: 18,
                                   ),
-                                ),
-                                const SizedBox(height: 6),
-                                FilledButton(
-                                  onPressed: saving ? null : _submit,
+                                  label: Text(
+                                    tr('Connect partner', 'துணையை இணை'),
+                                  ),
                                   style: FilledButton.styleFrom(
                                     backgroundColor: activeStyle.accentColor,
                                     foregroundColor: Colors.white,
@@ -598,48 +1205,21 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                                       borderRadius: BorderRadius.circular(14),
                                     ),
                                   ),
-                                  child: saving
-                                      ? const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white,
-                                          ),
-                                        )
-                                      : Text(
-                                          editing == null
-                                              ? tr(
-                                                  'Assign to Dad',
-                                                  'அப்பாவுக்கு ஒதுக்கு',
-                                                )
-                                              : tr('Save changes', 'சேமி'),
-                                        ),
                                 ),
-                                if (editing != null)
-                                  TextButton(
-                                    onPressed: () => setState(() {
-                                      draft.clear();
-                                      editing = null;
-                                    }),
-                                    child: Text(
-                                      tr('Cancel', 'ரத்து'),
-                                      style: TextStyle(
-                                        color: activeStyle.subtitleColor,
-                                      ),
-                                    ),
-                                  ),
                               ],
-                            ),
+                            ],
                           ),
-                          const SizedBox(height: 14),
-                        ],
-                        if (store.tasks.isNotEmpty) ...[
+                        )
+                      else ...[
+                        if (store.activeTasks.isNotEmpty) ...[
                           Builder(
                             builder: (_) {
-                              final totalCount = store.tasks.length;
-                              final doneCount = store.tasks
-                                  .where((t) => t['completed'] == true)
+                              final allActive = store.activeTasks;
+                              final totalCount = allActive.length;
+                              final doneCount = allActive
+                                  .where(
+                                    FamilyContextStore.isTaskCompletedForDay,
+                                  )
                                   .length;
                               final pendingCount = totalCount - doneCount;
                               final progress = totalCount == 0
@@ -753,23 +1333,38 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                         ],
                         Builder(
                           builder: (_) {
+                            final allActive = store.activeTasks;
                             final visibleTasks = switch (_taskFilter) {
-                              1 => store.tasks
-                                  .where((t) => t['completed'] != true)
+                              1 => allActive
+                                  .where(
+                                    (t) =>
+                                        !FamilyContextStore
+                                            .isTaskCompletedForDay(t),
+                                  )
                                   .toList(),
-                              2 => store.tasks
-                                  .where((t) => t['completed'] == true)
+                              2 => allActive
+                                  .where(
+                                    FamilyContextStore.isTaskCompletedForDay,
+                                  )
                                   .toList(),
-                              _ => store.tasks,
+                              _ => allActive,
                             };
                             if (visibleTasks.isNotEmpty) {
                               return const SizedBox.shrink();
                             }
-                            final emptyMsg = store.tasks.isEmpty
-                                ? tr('No tasks yet.', 'இன்னும் பணிகள் இல்லை.')
+                            final emptyMsg = allActive.isEmpty
+                                ? (dad
+                                      ? tr(
+                                          "You're all caught up!",
+                                          'எல்லா பணிகளும் முடிந்துவிட்டன!',
+                                        )
+                                      : tr(
+                                          'No tasks yet. Start sharing little responsibilities together.',
+                                          'இன்னும் பணிகள் இல்லை. சிறிய பொறுப்புகளைச் சேர்ந்து பகிரத் தொடங்குங்கள்.',
+                                        ))
                                 : _taskFilter == 1
                                 ? tr(
-                                    'No pending tasks — all done!',
+                                    "You're all caught up!",
                                     'நிலுவைப் பணிகள் இல்லை — அனைத்தும் முடிந்தது!',
                                   )
                                 : tr(
@@ -790,20 +1385,44 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                           },
                         ),
                         for (final task in (switch (_taskFilter) {
-                          1 => store.tasks
-                              .where((t) => t['completed'] != true)
+                          1 => store.activeTasks
+                              .where(
+                                (t) =>
+                                    !FamilyContextStore.isTaskCompletedForDay(
+                                      t,
+                                    ),
+                              )
                               .toList(),
-                          2 => store.tasks
-                              .where((t) => t['completed'] == true)
+                          2 => store.activeTasks
+                              .where(
+                                FamilyContextStore.isTaskCompletedForDay,
+                              )
                               .toList(),
-                          _ => store.tasks,
+                          _ => store.activeTasks,
                         })) ...[
                           Builder(
                             builder: (ctx) {
-                              final isDone = task['completed'] == true;
+                              final isDaily =
+                                  FamilyContextStore.isTaskDaily(task);
+                              final isDone =
+                                  FamilyContextStore.isTaskCompletedForDay(
+                                    task,
+                                  );
+                              final isOverdue =
+                                  FamilyContextStore.isTaskOverdue(task);
+                              final dueRaw = task['due_date'];
+                              final hasDue =
+                                  !isDaily &&
+                                  dueRaw is String &&
+                                  dueRaw.trim().isNotEmpty;
+                              final notesRaw = task['notes'];
+                              final hasNotes =
+                                  notesRaw is String &&
+                                  notesRaw.trim().isNotEmpty;
                               final isDark =
                                   Theme.of(ctx).brightness == Brightness.dark;
                               const doneColor = Color(0xFF10B981);
+                              const overdueColor = Color(0xFFD9385A);
                               return _portalCard(
                                 style: activeStyle,
                                 padding: const EdgeInsets.all(2),
@@ -824,27 +1443,21 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                                     border: Border.all(
                                       color: isDone
                                           ? doneColor.withValues(alpha: 0.32)
-                                          : Colors.transparent,
+                                          : (isOverdue
+                                                ? overdueColor.withValues(
+                                                    alpha: 0.32,
+                                                  )
+                                                : Colors.transparent),
                                       width: 1,
                                     ),
                                   ),
                                   child: InkWell(
                                     borderRadius: BorderRadius.circular(18),
-                                    onTap: dad
-                                        ? () => _save(
-                                            () => api.patchJson(
-                                              '/tasks/${task['id']}/completion',
-                                              body: {'completed': !isDone},
-                                            ),
-                                          )
-                                        : (isDone
-                                              ? null
-                                              : () => setState(() {
-                                                  editing =
-                                                      task['id'] as String;
-                                                  draft.text =
-                                                      task['title'] as String;
-                                                })),
+                                    onTap: () => _showTaskDetails(
+                                      task,
+                                      dad: dad,
+                                      style: activeStyle,
+                                    ),
                                     child: Row(
                                       children: [
                                         GestureDetector(
@@ -852,7 +1465,11 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                                               ? () => _save(
                                                   () => api.patchJson(
                                                     '/tasks/${task['id']}/completion',
-                                                    body: {'completed': !isDone},
+                                                    body: {
+                                                      'completed': !isDone,
+                                                      'date':
+                                                          FamilyContextStore.todayKey(),
+                                                    },
                                                   ),
                                                 )
                                               : null,
@@ -936,61 +1553,275 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                                                   task['title'] as String,
                                                 ),
                                               ),
-                                              if (isDone) ...[
+                                              if (dad) ...[
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  tr(
+                                                    'Assigned by Mom',
+                                                    'அம்மா ஒதுக்கியது',
+                                                  ),
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    color: activeStyle
+                                                        .subtitleColor,
+                                                  ),
+                                                ),
+                                              ],
+                                              if (hasNotes) ...[
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  notesRaw.trim(),
+                                                  style: TextStyle(
+                                                    fontSize: 12.5,
+                                                    height: 1.35,
+                                                    color: activeStyle
+                                                        .subtitleColor,
+                                                  ),
+                                                ),
+                                              ],
+                                              if (isDaily ||
+                                                  hasDue ||
+                                                  isDone) ...[
                                                 const SizedBox(height: 6),
-                                                Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 8,
-                                                        vertical: 3,
+                                                Wrap(
+                                                  spacing: 6,
+                                                  runSpacing: 4,
+                                                  children: [
+                                                    if (isDaily)
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 8,
+                                                              vertical: 3,
+                                                            ),
+                                                        decoration: BoxDecoration(
+                                                          color: activeStyle
+                                                              .accentColor
+                                                              .withValues(
+                                                                alpha: isDark
+                                                                    ? 0.22
+                                                                    : 0.12,
+                                                              ),
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                99,
+                                                              ),
+                                                        ),
+                                                        child: Row(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          children: [
+                                                            Icon(
+                                                              Icons
+                                                                  .repeat_rounded,
+                                                              size: 12,
+                                                              color: activeStyle
+                                                                  .accentColor,
+                                                            ),
+                                                            const SizedBox(
+                                                              width: 4,
+                                                            ),
+                                                            Text(
+                                                              tr(
+                                                                'Daily',
+                                                                'தினமும்',
+                                                              ),
+                                                              style: TextStyle(
+                                                                fontSize: 11,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                color: activeStyle
+                                                                    .accentColor,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
                                                       ),
-                                                  decoration: BoxDecoration(
-                                                    color: doneColor
-                                                        .withValues(
-                                                          alpha: isDark
-                                                              ? 0.22
-                                                              : 0.14,
+                                                    if (hasDue && !isDone)
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 8,
+                                                              vertical: 3,
+                                                            ),
+                                                        decoration: BoxDecoration(
+                                                          color:
+                                                              (isOverdue
+                                                                      ? overdueColor
+                                                                      : activeStyle
+                                                                            .subtitleColor)
+                                                                  .withValues(
+                                                                    alpha: isDark
+                                                                        ? 0.22
+                                                                        : 0.14,
+                                                                  ),
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                99,
+                                                              ),
                                                         ),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          99,
+                                                        child: Row(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          children: [
+                                                            Icon(
+                                                              Icons
+                                                                  .event_rounded,
+                                                              size: 12,
+                                                              color: isOverdue
+                                                                  ? overdueColor
+                                                                  : activeStyle
+                                                                        .subtitleColor,
+                                                            ),
+                                                            const SizedBox(
+                                                              width: 4,
+                                                            ),
+                                                            Text(
+                                                              _formatDueLabel(
+                                                                dueRaw.trim(),
+                                                              ),
+                                                              style: TextStyle(
+                                                                fontSize: 11,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                color: isOverdue
+                                                                    ? overdueColor
+                                                                    : activeStyle
+                                                                          .subtitleColor,
+                                                              ),
+                                                            ),
+                                                          ],
                                                         ),
-                                                  ),
-                                                  child: Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      const Icon(
-                                                        Icons.verified_rounded,
-                                                        size: 12,
-                                                        color: doneColor,
                                                       ),
-                                                      const SizedBox(width: 4),
-                                                      Text(
-                                                        tr(
-                                                          'Completed',
-                                                          'முடிந்தது',
+                                                    if (isDone)
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 8,
+                                                              vertical: 3,
+                                                            ),
+                                                        decoration: BoxDecoration(
+                                                          color: doneColor
+                                                              .withValues(
+                                                                alpha: isDark
+                                                                    ? 0.22
+                                                                    : 0.14,
+                                                              ),
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                99,
+                                                              ),
                                                         ),
-                                                        style: const TextStyle(
-                                                          fontSize: 11,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                          color: doneColor,
+                                                        child: Row(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          children: [
+                                                            const Icon(
+                                                              Icons
+                                                                  .verified_rounded,
+                                                              size: 12,
+                                                              color: doneColor,
+                                                            ),
+                                                            const SizedBox(
+                                                              width: 4,
+                                                            ),
+                                                            Text(
+                                                              isDaily
+                                                                  ? tr(
+                                                                      'Done today',
+                                                                      'இன்று முடிந்தது',
+                                                                    )
+                                                                  : tr(
+                                                                      'Completed',
+                                                                      'முடிந்தது',
+                                                                    ),
+                                                              style:
+                                                                  const TextStyle(
+                                                                    fontSize:
+                                                                        11,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w700,
+                                                                    color:
+                                                                        doneColor,
+                                                                  ),
+                                                            ),
+                                                          ],
                                                         ),
                                                       ),
-                                                    ],
-                                                  ),
+                                                  ],
                                                 ),
                                               ],
                                             ],
                                           ),
                                         ),
-                                        if (dad && isDone)
+                                        if (dad && !isDone)
+                                          TextButton.icon(
+                                            onPressed: () async {
+                                              final messenger =
+                                                  ScaffoldMessenger.of(ctx);
+                                              final doneMsg = tr(
+                                                'Task completed. Your support makes a difference!',
+                                                'பணி முடிந்தது. உங்கள் ஆதரவு மிக முக்கியமானது!',
+                                              );
+                                              final ok = await _save(
+                                                () => api.patchJson(
+                                                  '/tasks/${task['id']}/completion',
+                                                  body: {
+                                                    'completed': true,
+                                                    'date':
+                                                        FamilyContextStore.todayKey(),
+                                                  },
+                                                ),
+                                              );
+                                              if (ok && mounted) {
+                                                messenger.showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(doneMsg),
+                                                  ),
+                                                );
+                                              }
+                                            },
+                                            icon: Icon(
+                                              Icons.check_circle_outline_rounded,
+                                              size: 16,
+                                              color: activeStyle.accentColor,
+                                            ),
+                                            label: Text(
+                                              tr(
+                                                'Mark as completed',
+                                                'முடிந்தது',
+                                              ),
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                                color: activeStyle.accentColor,
+                                              ),
+                                            ),
+                                            style: TextButton.styleFrom(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 6,
+                                                  ),
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                            ),
+                                          )
+                                        else if (dad && isDone)
                                           TextButton(
                                             onPressed: () => _save(
                                               () => api.patchJson(
                                                 '/tasks/${task['id']}/completion',
-                                                body: {'completed': false},
+                                                body: {
+                                                  'completed': false,
+                                                  'date':
+                                                      FamilyContextStore.todayKey(),
+                                                },
                                               ),
                                             ),
                                             style: TextButton.styleFrom(
@@ -1014,26 +1845,26 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                                               ),
                                             ),
                                           )
-                                        else if (!dad)
+                                        else if (!dad && !isDone)
                                           IconButton(
                                             icon: const Icon(
-                                              Icons.delete_outline_rounded,
+                                              Icons.cancel_outlined,
                                               color: Color(0xFFD9385A),
                                             ),
                                             tooltip: tr(
-                                              'Remove task',
-                                              'பணியை நீக்கு',
+                                              'Cancel task',
+                                              'பணியை ரத்து செய்',
                                             ),
                                             onPressed: () async {
                                               if (await _confirm(
                                                 tr(
-                                                  'Remove this task?',
-                                                  'பணியை நீக்கவா?',
+                                                  'Cancel this task?',
+                                                  'இந்தப் பணியை ரத்து செய்யவா?',
                                                 ),
                                               )) {
                                                 await _save(
-                                                  () => api.deleteJson(
-                                                    '/tasks/${task['id']}',
+                                                  () => api.postJson(
+                                                    '/tasks/${task['id']}/cancel',
                                                   ),
                                                 );
                                               }
@@ -1420,7 +2251,18 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
               );
             },
           ),
-        ),
+        );
+          if (isDad) {
+            return DadThemedBackground(
+              palette: DadDashboardPalette.fromBrightness(isDark),
+              child: bodyContent,
+            );
+          }
+          return MomThemedBackground(
+            palette: MomDashboardPalette.fromBrightness(isDark),
+            child: bodyContent,
+          );
+        },
       ),
     );
   }

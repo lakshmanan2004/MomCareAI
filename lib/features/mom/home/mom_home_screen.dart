@@ -75,6 +75,7 @@ class _MomHomeScreenState extends State<MomHomeScreen>
   int _aiSessionKey = 0;
   double _pageProgress = 0.0;
   bool _isProgrammaticPageChange = false;
+  bool _showAllFeatures = false;
   MomDashboardLoadStatus _status = MomDashboardLoadStatus.loading;
   MomDashboardData? _data;
 
@@ -861,10 +862,10 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                                 ? 'குடும்பப் பணிகள்'
                                 : 'Family tasks',
                           ),
-                          subtitle: _familyStore.tasks.isEmpty
+                          subtitle: _familyStore.activeTasks.isEmpty
                               ? null
                               : Text(
-                                  '${_familyStore.tasks.where((t) => t['completed'] == true).length}/${_familyStore.tasks.length}',
+                                  '${_familyStore.activeTasks.where(FamilyContextStore.isTaskCompletedForDay).length}/${_familyStore.activeTasks.length}',
                                 ),
                           leading: Icon(
                             Icons.checklist,
@@ -957,10 +958,62 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                   title: AppLocalizations.of(context).quickAccess,
                 ),
                 const SizedBox(height: 12),
-                _buildQuickAccessGrid(
-                  palette,
-                  _data!.quickFeatures,
-                  screenWidth,
+                Builder(
+                  builder: (ctx) {
+                    final l10n = AppLocalizations.of(ctx);
+                    final allFeatures = _data!.quickFeatures;
+                    final primaryFeatures = allFeatures.take(4).toList();
+                    final extraFeatures = allFeatures.skip(4).toList();
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildQuickAccessGrid(
+                          palette,
+                          primaryFeatures,
+                          screenWidth,
+                        ),
+                        if (extraFeatures.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          if (_showAllFeatures) ...[
+                            _buildQuickAccessGrid(
+                              palette,
+                              extraFeatures,
+                              screenWidth,
+                            ),
+                            const SizedBox(height: 6),
+                          ],
+                          Align(
+                            alignment: Alignment.center,
+                            child: TextButton.icon(
+                              onPressed: () => setState(
+                                () => _showAllFeatures = !_showAllFeatures,
+                              ),
+                              icon: Icon(
+                                _showAllFeatures
+                                    ? Icons.keyboard_arrow_up_rounded
+                                    : Icons.keyboard_arrow_down_rounded,
+                                size: 20,
+                                color: palette.accentColor,
+                              ),
+                              label: Text(
+                                _showAllFeatures
+                                    ? (l10n.isTamil
+                                          ? 'குறைவாகக் காட்டு'
+                                          : 'Show Less')
+                                    : (l10n.isTamil
+                                          ? 'அனைத்து அம்சங்களையும் காண்க'
+                                          : 'View All Features'),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.accentColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 24),
                 _buildSectionHeader(
@@ -972,6 +1025,21 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                 ),
                 const SizedBox(height: 12),
                 _buildDailyWellnessSection(palette, _data!),
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Text(
+                    AppLocalizations.of(context).isTamil
+                        ? 'இந்தத் தகவல்கள் பொது வழிகாட்டுதலுக்கானவை மட்டுமே; மருத்துவ நோயறிதல் அல்ல.'
+                        : 'Information shown is general guidance only and not a medical diagnosis.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.4,
+                      color: palette.subtitleColor,
+                    ),
+                  ),
+                ),
               ],
             ],
           ),
@@ -1935,29 +2003,6 @@ class _MomHomeScreenState extends State<MomHomeScreen>
           ),
         ],
       ),
-    );
-  }
-
-  Widget _latestReading(MomDashboardPalette palette, Map<String, dynamic> row) {
-    final tamil = AppLocalizations.of(context).isTamil;
-    final value =
-        row['numeric_value'] ??
-        (row['systolic'] != null
-            ? "${row['systolic']}/${row['diastolic']}"
-            : '');
-    final kind = switch (row['vital_type']) {
-      'weight' => tamil ? 'எடை' : 'Weight',
-      'blood_pressure' => tamil ? 'ரத்த அழுத்தம்' : 'Blood pressure',
-      'blood_sugar' => tamil ? 'ரத்த சர்க்கரை' : 'Blood sugar',
-      'temperature' => tamil ? 'வெப்பநிலை' : 'Temperature',
-      'heart_rate' => tamil ? 'இதயத் துடிப்பு' : 'Heart rate',
-      _ => tamil ? 'பதிவு' : 'Reading',
-    };
-    final day = DateTime.parse(row['recorded_at'] as String).toLocal();
-    return ListTile(
-      leading: Icon(Icons.favorite_outline, color: palette.accentColor),
-      title: Text("$kind  $value ${row['unit'] ?? ''}"),
-      subtitle: Text(formatRecordDate(day)),
     );
   }
 

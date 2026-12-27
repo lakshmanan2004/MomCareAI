@@ -98,3 +98,50 @@ def test_task_and_inbox_bound_to_current_link(setup, monkeypatch):
     owner["privacy_preferences"] = {"family_sharing": False}
     assert not request("dad", path="tasks").json()["tasks"]
     assert not request("dad", path="notifications").json()["notifications"]
+
+
+def test_daily_task_resets_across_days_and_once_preserves_due_date(setup, monkeypatch):
+    request, _ = setup
+    family = {**FamilyRepository.get_family("family"), "link_id": "current"}
+    owner = {
+        "uid": "mom",
+        "role": "mom",
+        "family_id": "family",
+        "family_tasks": {
+            "link": "current",
+            "items": [
+                {
+                    "id": "daily-1",
+                    "title": "Refill water bottle",
+                    "type": "daily",
+                    "completed": True,
+                    "completed_dates": ["2026-12-26"],
+                    "updated_at": datetime.now(timezone.utc),
+                },
+                {
+                    "id": "once-1",
+                    "title": "Pick up lab report",
+                    "type": "once",
+                    "due_date": "2026-12-30",
+                    "completed": False,
+                    "updated_at": datetime.now(timezone.utc),
+                },
+            ],
+        },
+    }
+    monkeypatch.setattr(FamilyRepository, "get_family", lambda fid: family)
+    original = UserRepository.get_user
+    monkeypatch.setattr(UserRepository, "get_user", lambda uid: owner if uid == "mom" else original(uid))
+
+    yesterday = request("dad", path="tasks?date=2026-12-26").json()["tasks"]
+    daily_yesterday = next(t for t in yesterday if t["id"] == "daily-1")
+    once_yesterday = next(t for t in yesterday if t["id"] == "once-1")
+    assert daily_yesterday["completed"] is True
+    assert once_yesterday["due_date"] == "2026-12-30"
+    assert once_yesterday["completed"] is False
+
+    today = request("dad", path="tasks?date=2026-12-27").json()["tasks"]
+    daily_today = next(t for t in today if t["id"] == "daily-1")
+    assert daily_today["type"] == "daily"
+    assert daily_today["completed"] is False
+    assert daily_today["due_date"] is None

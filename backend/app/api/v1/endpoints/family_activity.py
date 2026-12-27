@@ -15,11 +15,15 @@ router = APIRouter(tags=["Family activity"])
 class TaskTitle(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     title: str = Field(min_length=1, max_length=160)
+    notes: str | None = Field(default=None, max_length=500)
+    type: Literal["once", "daily"] | None = None
+    due_date: str | None = Field(default=None, max_length=10)
 
 
 class Completion(BaseModel):
     model_config = ConfigDict(extra="forbid")
     completed: bool
+    date: str | None = Field(default=None, max_length=10)
 
 
 class NotificationChange(BaseModel):
@@ -35,23 +39,46 @@ class Preferences(BaseModel):
 
 
 @router.get("/tasks")
-def tasks(user: dict = Depends(require_role("mom", "dad"))):
-    return {"tasks": list_tasks(user)}
+def tasks(date: str | None = None, user: dict = Depends(require_role("mom", "dad"))):
+    return {"tasks": list_tasks(user, day=date)}
 
 
 @router.post("/tasks", status_code=201)
 def assign(body: TaskTitle, user: dict = Depends(require_role("mom"))):
-    return change_task(user, title=body.title)
+    return change_task(
+        user,
+        title=body.title,
+        notes=body.notes,
+        task_type=body.type or "once",
+        due_date=body.due_date,
+    )
 
 
 @router.patch("/tasks/{task_id}")
 def edit(task_id: str, body: TaskTitle, user: dict = Depends(require_role("mom"))):
-    return change_task(user, task_id=task_id, title=body.title)
+    return change_task(
+        user,
+        task_id=task_id,
+        title=body.title,
+        notes=body.notes,
+        task_type=body.type,
+        due_date=body.due_date,
+    )
+
+
+@router.post("/tasks/{task_id}/cancel")
+def cancel(task_id: str, user: dict = Depends(require_role("mom"))):
+    return change_task(user, task_id=task_id, cancel=True)
 
 
 @router.patch("/tasks/{task_id}/completion")
 def complete(task_id: str, body: Completion, user: dict = Depends(require_role("dad"))):
-    return change_task(user, task_id=task_id, completed=body.completed)
+    return change_task(
+        user,
+        task_id=task_id,
+        completed=body.completed,
+        day=body.date,
+    )
 
 
 @router.delete("/tasks/{task_id}")

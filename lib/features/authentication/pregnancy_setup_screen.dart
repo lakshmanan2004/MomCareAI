@@ -5,6 +5,7 @@ import 'auth_glass_widgets.dart';
 import 'auth_models.dart';
 import 'auth_strings.dart';
 import 'auth_navigation.dart';
+import '../../app/localization/app_localizations.dart';
 import '../../core/data/pregnancy_calculations.dart';
 import '../../core/widgets/ios_cupertino_date_picker.dart';
 import 'pregnancy_setup_step2_screen.dart';
@@ -350,6 +351,17 @@ class _PregnancySetupScreenState extends State<PregnancySetupScreen> {
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: palette.titleColor,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  AppLocalizations.of(context).isTamil
+                      ? 'குழந்தையின் வாராந்திர வளர்ச்சியையும் நினைவூட்டல்களையும் கணக்கிட இது உதவும்.'
+                      : 'This helps us track your baby’s weekly growth and visit timeline.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.35,
+                    color: palette.subtitleColor,
                   ),
                 ),
                 const SizedBox(height: 12),

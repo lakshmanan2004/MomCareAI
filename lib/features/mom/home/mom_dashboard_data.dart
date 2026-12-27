@@ -90,37 +90,37 @@ class MomDashboardDataSource {
   static const List<MomQuickFeature> defaultQuickFeatures = [
     MomQuickFeature(
       id: 'baby_development',
-      title: 'Baby Development',
+      title: 'Baby’s Weekly Growth',
       description: 'Weekly growth & milestones',
       icon: Icons.child_friendly_rounded,
     ),
     MomQuickFeature(
       id: 'health_records',
-      title: 'Health Records',
+      title: 'Reports & Medical Records',
       description: 'Vitals, reports & notes',
       icon: Icons.medical_information_rounded,
     ),
     MomQuickFeature(
-      id: 'nutrition_diet',
-      title: 'Nutrition & Diet',
-      description: 'Balanced meal guidance',
-      icon: Icons.restaurant_rounded,
-    ),
-    MomQuickFeature(
       id: 'appointments',
-      title: 'Appointments',
+      title: 'Doctor Appointments',
       description: 'Upcoming clinic visits',
       icon: Icons.calendar_month_rounded,
     ),
     MomQuickFeature(
+      id: 'nutrition_diet',
+      title: 'Food & Nutrition',
+      description: 'Balanced meal guidance',
+      icon: Icons.restaurant_rounded,
+    ),
+    MomQuickFeature(
       id: 'mood_tracker',
-      title: 'Mood Tracker',
+      title: 'How are you feeling?',
       description: 'Daily emotional check-in',
       icon: Icons.mood_rounded,
     ),
     MomQuickFeature(
       id: 'kick_counter',
-      title: 'Kick Counter',
+      title: 'Count Baby Movements',
       description: 'Track baby movements',
       icon: Icons.touch_app_rounded,
     ),

@@ -1,6 +1,23 @@
 # MomCare AI Project Status
 
-Last updated: 2026-12-18
+Last updated: 2026-12-27
+
+## Family Tasks workflow & UI/UX checkpoint (2026-12-27)
+
+- **Backend lifecycle & integrity** (`backend/app/services/family_tasks.py`, `backend/app/api/v1/endpoints/family_activity.py`, `backend/app/services/dashboard_service.py`, `backend/app/services/notifications.py`):
+  - Added explicit `PENDING`, `COMPLETED`, `CANCELLED` lifecycle statuses while keeping full backward compatibility with legacy records and `once`/`daily` (`completed_dates`) tasks.
+  - Added `family_id`, `created_by`, `assigned_to`, optional `notes` (`<= 500` chars), optional `due_date` (`YYYY-MM-DD`, validated server-side), `created_at`, `updated_at`, and `completed_at` fields.
+  - Added `POST /tasks/{task_id}/cancel` for cancelling pending tasks (blocks completing cancelled tasks with `409`, blocks editing cancelled/completed one-time tasks with `409`).
+  - Made completion idempotent (`emit_push=False` when already completed) so duplicate requests do not send duplicate notifications.
+  - Updated push notification titles to privacy-safe copy (`You have a new family task.`, `A family task has been updated.`, `A family task has been cancelled.`, `Your partner completed a family task.`) and added `cancelled` handling in the in-app notification inbox.
+- **Flutter Mom & Dad UI** (`lib/core/data/family_context_store.dart`, `lib/features/mom/notifications/family_activity_screen.dart`, `lib/features/mom/home/mom_home_screen.dart`, `lib/features/dad/home/dad_home_screen.dart`):
+  - Mom screen: `Family Tasks` / `"Little things we do together."`, optional notes field, `One-time` / `Daily` selector, optional due date picker, 6 task suggestions, unlinked guidance with partner-link navigation, `Edit` & `Cancel` actions on pending tasks, and confirmed-save feedback (`"Task assigned successfully."`, `"Task updated successfully."`).
+  - Dad screen: `My Family Tasks` / `"Be there for her, one little step at a time."`, read-only notes & due date, `"Assigned by Mom"`, `"Mark as completed"` action with `"Task completed. Your support makes a difference!"` feedback, and `"You're all caught up!"` empty state.
+  - Dashboard cards on both Mom and Dad home screens now use `FamilyContextStore.activeTasks` and `isTaskCompletedForDay` so cancelled tasks are excluded and daily tasks reset by local day.
+- **Automated verification:**
+  - Backend full suite: **172 passed, 1 warning** (`fcm_sender.py` `Message.token` deprecation) in 5.16s, including `test_ft_lifecycle_validation_and_notifications` and `test_ft_assigned_and_finished_dates_rules` in `backend/tests/test_family_tasks_acceptance.py` plus `test_daily_task_resets_across_days_and_once_preserves_due_date` in `backend/tests/test_appointments_dashboard.py`.
+  - **Assigned & Finished Date tracking (FT-36..FT-47):** Added auto server UTC `assigned_at` (never reset on edit), `completed_at` (null until completed, preserved on duplicate completion, clamped `>= assigned_at`, null when cancelled), client timestamp tampering rejected (`422` via `extra="forbid"`), and no timestamp fabrication for legacy records. Added Task Details bottom sheet in `FamilyActivityScreen` showing readable local dates (`27 Dec 2026`), `"No due date"`, `"Not completed yet"`, `"Cancelled"`, and `"Unavailable"` for missing legacy dates.
+  - Flutter analysis/tests/APK build and physical-device visual/timezone/FCM/accessibility checks remain queued for the user's terminal. Not marked passed until executed.
 
 ## Current continuation verification (2026-12-18)
 

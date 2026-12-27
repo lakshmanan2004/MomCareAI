@@ -67,12 +67,12 @@ class AppLocalizations {
       : 'Choose your space for a more connected pregnancy journey.';
   String get momPortalTitle => isTamil ? 'அம்மா போர்டல்' : 'Mom Portal';
   String get momPortalDesc => isTamil
-      ? 'கர்ப்பப் பராமரிப்பு, ஆரோக்கியம் மற்றும் குழந்தையின் வளர்ச்சிக்கான உங்கள் தனிப்பட்ட இடம்.'
-      : 'Your personal space for pregnancy care, health tracking and baby development.';
+      ? 'ஆரோக்கியம், குழந்தை வளர்ச்சி, சந்திப்புகள் மற்றும் தனிப்பட்ட பராமரிப்பு.'
+      : 'Health, baby growth, appointments, and personal care.';
   String get dadPortalTitle => isTamil ? 'அப்பா போர்டல்' : 'Dad Portal';
   String get dadPortalDesc => isTamil
-      ? 'உங்கள் துணையை ஆதரித்து ஒவ்வொரு சிறப்பு மைல்கல்லையும் பின்தொடரவும்.'
-      : 'Stay connected, support your partner and follow every special milestone.';
+      ? 'பகிரப்பட்ட தகவல்கள் மற்றும் அம்மாவை ஆதரிக்கும் வழிகள்.'
+      : 'Shared updates and ways to support Mom.';
 
   // Mom Bottom Navigation
   String get navHome => isTamil ? 'முகப்பு' : 'Home';
@@ -106,12 +106,12 @@ class AppLocalizations {
   String quickFeatureTitle(String id, String fallback) {
     if (!isTamil) return fallback;
     return switch (id) {
-      'baby_development' => 'குழந்தை வளர்ச்சி',
-      'health_records' => 'மருத்துவப் பதிவுகள்',
-      'nutrition_diet' => 'ஊட்டச்சத்து & உணவு',
-      'appointments' => 'மருத்துவ சந்திப்புகள்',
-      'mood_tracker' => 'மனநிலை கண்காணிப்பு',
-      'kick_counter' => 'உதை எண்ணிக்கை',
+      'baby_development' => 'குழந்தையின் வாராந்திர வளர்ச்சி',
+      'health_records' => 'அறிக்கைகள் & மருத்துவப் பதிவுகள்',
+      'nutrition_diet' => 'உணவு & ஊட்டச்சத்து',
+      'appointments' => 'மருத்துவர் சந்திப்புகள்',
+      'mood_tracker' => 'உங்கள் மனநிலை எப்படி?',
+      'kick_counter' => 'குழந்தை அசைவுகளை எண்ணுங்கள்',
       _ => fallback,
     };
   }
