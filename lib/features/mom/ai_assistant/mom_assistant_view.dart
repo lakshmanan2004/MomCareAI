@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -10,7 +12,6 @@ import '../../authentication/auth_controller.dart';
 import '../health/health_repositories.dart';
 import '../health/health_tracking_store.dart';
 import '../home/mom_dashboard_palette.dart';
-import '../home/mom_glass_card.dart';
 import 'mom_assistant_models.dart';
 import 'mom_assistant_service.dart';
 import 'mom_chat_history_panel.dart';
@@ -222,14 +223,31 @@ class _MomAssistantViewState extends State<MomAssistantView>
     });
   }
 
+  void _upsertConversation(MomConversation conv) {
+    if (conv.conversationId.isEmpty) return;
+    _conversations = [
+      conv,
+      ..._conversations
+          .where((c) => c.conversationId != conv.conversationId),
+    ];
+  }
+
   void _openHistoryDrawer(MomDashboardPalette palette) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
+        var didTriggerRefresh = false;
         return StatefulBuilder(
           builder: (context, setSheetState) {
+            if (!didTriggerRefresh) {
+              didTriggerRefresh = true;
+              Future.microtask(() async {
+                await _loadConversations();
+                if (sheetContext.mounted) setSheetState(() {});
+              });
+            }
             return FractionallySizedBox(
               heightFactor: 0.78,
               child: Padding(
@@ -655,6 +673,12 @@ class _MomAssistantViewState extends State<MomAssistantView>
       MomConversation? persistedConv;
       try {
         final serverConvId = _activeConversation?.conversationId;
+        final safeTitle =
+            recordTitle.length > 120 ? recordTitle.substring(0, 120) : recordTitle;
+        final safeUserMsg = '📎 ${attachment.fileName}';
+        final safeAssistantMsg = formatted.length > 8000
+            ? formatted.substring(0, 8000)
+            : formatted;
         final persistRes = await AuthenticatedApiClient().postJson(
           '/ai/conversations/record-summary',
           body: {
@@ -662,10 +686,12 @@ class _MomAssistantViewState extends State<MomAssistantView>
                 serverConvId.isNotEmpty &&
                 !serverConvId.startsWith('conv_'))
               'conversation_id': serverConvId,
-            'user_message': '📎 ${attachment.fileName}',
-            'assistant_message': formatted,
+            'user_message': safeUserMsg.length > 2000
+                ? safeUserMsg.substring(0, 2000)
+                : safeUserMsg,
+            'assistant_message': safeAssistantMsg,
             'language': isTamil ? 'ta' : 'en',
-            'title': recordTitle,
+            'title': safeTitle,
           },
         );
         final convJson = persistRes['conversation'];
@@ -673,7 +699,7 @@ class _MomAssistantViewState extends State<MomAssistantView>
           persistedConv = MomConversation(
             conversationId: convJson['conversation_id'] as String? ?? '',
             userId: convJson['uid'] as String? ?? '',
-            title: convJson['title'] as String? ?? recordTitle,
+            title: convJson['title'] as String? ?? safeTitle,
             createdAt:
                 DateTime.tryParse(convJson['created_at'] as String? ?? '') ??
                     DateTime.now(),
@@ -684,8 +710,22 @@ class _MomAssistantViewState extends State<MomAssistantView>
                 convJson['last_message_preview'] as String? ?? formatted,
           );
         }
-      } catch (_) {
-        // Non-blocking: report is already saved in Health Records & shown in chat.
+      } catch (e) {
+        debugPrint('record-summary persist failed: $e');
+        if (mounted) {
+          final reason = e is BackendApiException
+              ? '(${e.statusCode ?? e.kind.name}: ${e.message})'
+              : '($e)';
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                isTamil
+                    ? 'அறிக்கை மருத்துவப் பதிவுகளில் சேமிக்கப்பட்டது, ஆனால் அரட்டை வரலாற்றில் சேமிக்க முடியவில்லை. $reason'
+                    : 'Report saved to Health Records, but could not save to chat history. $reason',
+              ),
+            ),
+          );
+        }
       }
 
       if (!mounted) return;
@@ -693,6 +733,7 @@ class _MomAssistantViewState extends State<MomAssistantView>
       setState(() {
         if (persistedConv != null) {
           _activeConversation = persistedConv;
+          _upsertConversation(persistedConv);
         }
         if (ai?.hasUrgentWarning == true) {
           _showUrgentCareNotice = true;
@@ -801,6 +842,7 @@ class _MomAssistantViewState extends State<MomAssistantView>
       setState(() {
         if (reply.conversation != null) {
           _activeConversation = reply.conversation;
+          _upsertConversation(reply.conversation!);
         }
         _messages.add(
           MomChatMessage(
@@ -1108,13 +1150,55 @@ class _MomAssistantViewState extends State<MomAssistantView>
     );
   }
 
+  Widget _chatGlassCard({
+    required MomDashboardPalette palette,
+    required bool isDark,
+    required double borderRadius,
+    required EdgeInsetsGeometry padding,
+    required Widget child,
+    VoidCallback? onTap,
+  }) {
+    final radius = BorderRadius.circular(borderRadius);
+    final fill = isDark
+        ? Colors.black.withValues(alpha: 0.54)
+        : Colors.white.withValues(alpha: 0.78);
+    final border = isDark
+        ? Colors.white.withValues(alpha: 0.16)
+        : Colors.white.withValues(alpha: 0.88);
+    final content = ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: radius,
+            border: Border.all(color: border, width: 0.9),
+          ),
+          child: child,
+        ),
+      ),
+    );
+    if (onTap == null) return content;
+    return Material(
+      color: Colors.transparent,
+      borderRadius: radius,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onTap,
+        child: content,
+      ),
+    );
+  }
+
   Widget _buildWelcomeScreen(MomDashboardPalette palette, bool isDark) {
     final prompts = AppLocalizations.of(context).aiSuggestedPrompts.take(4);
     final innerTint = isDark
-        ? Colors.black.withValues(alpha: 0.30)
+        ? Colors.black.withValues(alpha: 0.36)
         : palette.trackColor;
     final innerBorder = isDark
-        ? Colors.white.withValues(alpha: 0.10)
+        ? Colors.white.withValues(alpha: 0.12)
         : Colors.transparent;
 
     return SingleChildScrollView(
@@ -1123,8 +1207,9 @@ class _MomAssistantViewState extends State<MomAssistantView>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          MomGlassCard(
+          _chatGlassCard(
             palette: palette,
+            isDark: isDark,
             borderRadius: 24,
             padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
             child: Column(
@@ -1206,8 +1291,9 @@ class _MomAssistantViewState extends State<MomAssistantView>
           ...prompts.map(
             (prompt) => Padding(
               padding: const EdgeInsets.only(bottom: 7),
-              child: MomGlassCard(
+              child: _chatGlassCard(
                 palette: palette,
+                isDark: isDark,
                 borderRadius: 16,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -1290,10 +1376,10 @@ class _MomAssistantViewState extends State<MomAssistantView>
     required bool canRegenerate,
   }) {
     final bubbleColor = isUser
-        ? palette.accentColor.withValues(alpha: isDark ? 0.30 : 0.22)
+        ? palette.accentColor.withValues(alpha: isDark ? 0.38 : 0.24)
         : (isDark
-            ? Colors.black.withValues(alpha: 0.42)
-            : Colors.white.withValues(alpha: 0.86));
+            ? Colors.black.withValues(alpha: 0.62)
+            : Colors.white.withValues(alpha: 0.92));
 
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
@@ -1396,8 +1482,8 @@ class _MomAssistantViewState extends State<MomAssistantView>
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
           color: isDark
-              ? Colors.black.withValues(alpha: 0.38)
-              : palette.glassFillGradient.first,
+              ? Colors.black.withValues(alpha: 0.56)
+              : Colors.white.withValues(alpha: 0.88),
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(20),
             topRight: Radius.circular(20),
@@ -1440,8 +1526,8 @@ class _MomAssistantViewState extends State<MomAssistantView>
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: isDark
-            ? Colors.black.withValues(alpha: 0.38)
-            : palette.glassFillGradient.first,
+            ? Colors.black.withValues(alpha: 0.56)
+            : Colors.white.withValues(alpha: 0.88),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: palette.accentColor.withValues(alpha: 0.45),
@@ -1509,8 +1595,8 @@ class _MomAssistantViewState extends State<MomAssistantView>
               padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
               decoration: BoxDecoration(
                 color: isDark
-                    ? Colors.black.withValues(alpha: 0.44)
-                    : Colors.white.withValues(alpha: 0.88),
+                    ? Colors.black.withValues(alpha: 0.60)
+                    : Colors.white.withValues(alpha: 0.92),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: palette.accentColor.withValues(alpha: 0.4),
@@ -1561,8 +1647,9 @@ class _MomAssistantViewState extends State<MomAssistantView>
             ),
           ),
         ],
-        MomGlassCard(
+        _chatGlassCard(
           palette: palette,
+          isDark: isDark,
           borderRadius: 26,
           padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
           child: Row(
