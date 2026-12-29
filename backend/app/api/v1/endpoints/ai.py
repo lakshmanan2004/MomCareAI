@@ -3,6 +3,7 @@ from threading import Lock
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import settings
 from app.core.security import require_role
@@ -92,6 +93,90 @@ def chat_with_assistant(
         request=trusted_request,
         pregnancy_context=pregnancy_context,
     )
+
+
+class RecordSummaryPersistRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    conversation_id: str | None = None
+    user_message: str = Field(min_length=1, max_length=2000)
+    assistant_message: str = Field(min_length=1, max_length=8000)
+    language: str = Field(default="en", pattern="^(en|ta)$")
+    title: str | None = Field(default=None, max_length=120)
+
+
+@router.post("/conversations/record-summary")
+def persist_record_summary_to_chat(
+    request: RecordSummaryPersistRequest,
+    current_user: dict = Depends(require_role("mom")),
+):
+    uid = current_user["uid"]
+    portal_role = current_user["role"]
+    conv_id = (request.conversation_id or "").strip() or None
+
+    if not conv_id:
+        created = AIRepository.create_conversation(
+            uid=uid,
+            portal_role=portal_role,
+            language=request.language,
+            title=request.title or "Report Summary",
+        )
+        conv_id = created["conversation_id"]
+
+    try:
+        result = AIRepository.append_messages(
+            conversation_id=conv_id,
+            uid=uid,
+            portal_role=portal_role,
+            messages=[
+                {
+                    "role": "user",
+                    "content": request.user_message.strip(),
+                    "language": request.language,
+                },
+                {
+                    "role": "assistant",
+                    "content": request.assistant_message.strip(),
+                    "language": request.language,
+                },
+            ],
+            language=request.language,
+        )
+    except LookupError:
+        created = AIRepository.create_conversation(
+            uid=uid,
+            portal_role=portal_role,
+            language=request.language,
+            title=request.title or "Report Summary",
+        )
+        result = AIRepository.append_messages(
+            conversation_id=created["conversation_id"],
+            uid=uid,
+            portal_role=portal_role,
+            messages=[
+                {
+                    "role": "user",
+                    "content": request.user_message.strip(),
+                    "language": request.language,
+                },
+                {
+                    "role": "assistant",
+                    "content": request.assistant_message.strip(),
+                    "language": request.language,
+                },
+            ],
+            language=request.language,
+        )
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        ) from exc
+
+    return {
+        "success": True,
+        "conversation": result["conversation"],
+    }
 
 
 @router.get(

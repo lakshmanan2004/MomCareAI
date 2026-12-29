@@ -27,20 +27,20 @@ class DadPortalHeader extends StatelessWidget implements PreferredSizeWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final appBarSurface = isDark
-        ? const Color(0xFF101D2D).withValues(alpha: 0.76)
-        : Colors.white.withValues(alpha: 0.64);
+        ? Colors.black.withValues(alpha: 0.20)
+        : Colors.white.withValues(alpha: 0.34);
 
     return ClipRect(
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
         child: Container(
           width: double.infinity,
           decoration: BoxDecoration(
             color: appBarSurface,
             border: Border(
               bottom: BorderSide(
-                color: palette.glassBorder.withValues(alpha: 0.75),
-                width: 0.8,
+                color: palette.glassBorder.withValues(alpha: isDark ? 0.28 : 0.55),
+                width: 0.6,
               ),
             ),
           ),

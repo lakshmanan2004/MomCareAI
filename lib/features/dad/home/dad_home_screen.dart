@@ -71,7 +71,6 @@ class _DadHomeScreenState extends State<DadHomeScreen>
   late final PageController _pageController;
   late DadProfileState _profileState;
   int _selectedTabIndex = 0;
-  int _aiSessionKey = 0;
   double _pageProgress = 0.0;
   bool _isProgrammaticPageChange = false;
 
@@ -153,7 +152,6 @@ class _DadHomeScreenState extends State<DadHomeScreen>
   Future<void> _selectDestination(int index) async {
     if (index == _selectedTabIndex) return;
     setState(() {
-      if (index == 3) _aiSessionKey++;
       _selectedTabIndex = index;
       _isProgrammaticPageChange = true;
     });
@@ -329,9 +327,6 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                             onPageChanged: (index) {
                               if (!_isProgrammaticPageChange) {
                                 setState(() {
-                                  if (index == 3 && _selectedTabIndex != 3) {
-                                    _aiSessionKey++;
-                                  }
                                   _selectedTabIndex = index;
                                 });
                               }
@@ -362,23 +357,24 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                                   familyContextStore: _familyStore,
                                 ),
                               ),
-                              DadAiAssistantView(
-                                key: ValueKey('dad_ai_$_aiSessionKey'),
-                                service:
-                                    widget.aiService ??
-                                    const BackendDadAssistantService(),
-                                pregnancyWeek: _useBackendStore
-                                    ? (_profileState.pregnancyWeek > 0
-                                          ? _profileState.pregnancyWeek
-                                          : null)
-                                    : 24,
-                                expectedDeliveryDate: _useBackendStore
-                                    ? _profileState.expectedDueDateLabel
-                                    : null,
-                                dadDisplayName:
-                                    _profileState.displayName.isEmpty
-                                    ? 'Dad'
-                                    : _profileState.displayName,
+                              _KeepAliveDadTab(
+                                child: DadAiAssistantView(
+                                  service:
+                                      widget.aiService ??
+                                      const BackendDadAssistantService(),
+                                  pregnancyWeek: _useBackendStore
+                                      ? (_profileState.pregnancyWeek > 0
+                                            ? _profileState.pregnancyWeek
+                                            : null)
+                                      : 24,
+                                  expectedDeliveryDate: _useBackendStore
+                                      ? _profileState.expectedDueDateLabel
+                                      : null,
+                                  dadDisplayName:
+                                      _profileState.displayName.isEmpty
+                                      ? 'Dad'
+                                      : _profileState.displayName,
+                                ),
                               ),
                               _KeepAliveDadTab(
                                 child: DadProfileView(
@@ -1253,11 +1249,33 @@ class _DadHomeScreenState extends State<DadHomeScreen>
                         ),
                         subtitle: _familyStore.activeTasks.isEmpty
                             ? null
-                            : Text(
-                                '${_familyStore.activeTasks.where(FamilyContextStore.isTaskCompletedForDay).length}/${_familyStore.activeTasks.length}',
-                                style: TextStyle(
-                                  color: palette.subtitleColor,
-                                ),
+                            : Builder(
+                                builder: (_) {
+                                  final tasks = _familyStore.activeTasks;
+                                  final done = tasks
+                                      .where(
+                                        FamilyContextStore
+                                            .isTaskCompletedForDay,
+                                      )
+                                      .length;
+                                  final pending = tasks.length - done;
+                                  final isTa =
+                                      AppLanguageController.language.value ==
+                                      AppLanguage.tamil;
+                                  final text = pending == 0
+                                      ? (isTa
+                                            ? 'இன்று அனைத்தும் முடிந்தது ($done)'
+                                            : 'All $done done today')
+                                      : (isTa
+                                            ? 'இன்று $pending நிலுவை · $done/${tasks.length} முடிந்தது'
+                                            : '$pending pending today · $done/${tasks.length} done');
+                                  return Text(
+                                    text,
+                                    style: TextStyle(
+                                      color: palette.subtitleColor,
+                                    ),
+                                  );
+                                },
                               ),
                         trailing: Icon(
                           Icons.chevron_right_rounded,

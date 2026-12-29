@@ -1,7 +1,14 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/localization/app_localizations.dart';
+import '../../../core/network/authenticated_api_client.dart';
+import '../../authentication/auth_controller.dart';
+import '../health/health_repositories.dart';
+import '../health/health_tracking_store.dart';
 import '../home/mom_dashboard_palette.dart';
 import '../home/mom_glass_card.dart';
 import 'mom_assistant_models.dart';
@@ -42,6 +49,8 @@ class _MomAssistantViewState extends State<MomAssistantView>
   MomConversation? _activeConversation;
   late String _draftConversationId;
   final List<MomChatMessage> _messages = [];
+  final ImagePicker _imagePicker = ImagePicker();
+  RecordAttachment? _pendingAttachment;
 
   bool _isSending = false;
   bool _isHistoryLoading = true;
@@ -272,19 +281,36 @@ class _MomAssistantViewState extends State<MomAssistantView>
   }
 
   Future<void> _sendMessage([String? presetText]) async {
-    final text = (presetText ?? _inputController.text).trim();
-    if (text.isEmpty || _isSending) return;
+    final attachment = presetText == null ? _pendingAttachment : null;
+    final typed = (presetText ?? _inputController.text).trim();
+    if (typed.isEmpty && attachment == null) return;
+    if (_isSending) return;
+
+    final langCode = AppLocalizations.of(context).locale.languageCode;
+    final isTamil = langCode == 'ta';
+    final text = typed.isNotEmpty
+        ? typed
+        : (isTamil
+            ? 'இந்த அறிக்கையைப் படித்து விளக்கவும்.'
+            : 'Please read and explain this report.');
 
     if (presetText == null) {
       _inputController.clear();
+      if (attachment != null) {
+        setState(() => _pendingAttachment = null);
+      }
     }
+
+    final displayContent = attachment != null
+        ? '📎 ${attachment.fileName}\n$text'
+        : text;
 
     final convId = _currentConversationId;
     final userMessage = MomChatMessage(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       conversationId: convId,
       role: MomChatRole.user,
-      content: text,
+      content: displayContent,
       timestamp: DateTime.now(),
       status: MomMessageStatus.sent,
     );
@@ -300,10 +326,450 @@ class _MomAssistantViewState extends State<MomAssistantView>
     });
     _scrollToBottom();
 
+    if (attachment != null) {
+      await _uploadAndAnalyzeAttachment(
+        attachment: attachment,
+        langCode: langCode,
+        convId: convId,
+      );
+      return;
+    }
+
     if (_repository is! BackendMomConversationRepository) {
       await _persistConversationState(text);
     }
     await _requestAssistantReply();
+  }
+
+  Future<void> _showAttachmentPicker(MomDashboardPalette palette) async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isTamil = AppLocalizations.of(context).isTamil;
+    final sheetFill = isDark
+        ? const Color(0xFF1A1016).withValues(alpha: 0.94)
+        : Colors.white.withValues(alpha: 0.96);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => Container(
+        margin: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        decoration: BoxDecoration(
+          color: sheetFill,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: palette.glassBorder, width: 0.9),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                isTamil ? 'அறிக்கை / கோப்பை இணை' : 'Attach a report or file',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: palette.titleColor,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                isTamil
+                    ? 'இது உங்கள் மருத்துவப் பதிவுகளிலும் சேமிக்கப்படும்.'
+                    : 'It will also be saved to your Health Records.',
+                style: TextStyle(fontSize: 12, color: palette.subtitleColor),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: Icon(Icons.photo_library_outlined,
+                    color: palette.accentColor),
+                title: Text(
+                  isTamil ? 'கேலரியிலிருந்து படம்' : 'Photo from Gallery',
+                  style: TextStyle(
+                    color: palette.titleColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: () async {
+                  Navigator.pop(sheetCtx);
+                  final allowed = await _askMediaPermissionDialog(
+                    prefKey: 'chat_perm_ack_gallery',
+                    palette: palette,
+                    icon: Icons.photo_library_outlined,
+                    titleEn: 'Allow Photo Access',
+                    titleTa: 'புகைப்பட அணுகலை அனுமதிக்கவும்',
+                    bodyEn:
+                        'MomCare AI needs access to your photos so you can select scan images or lab reports to analyze.',
+                    bodyTa:
+                        'ஸ்கேன் படங்கள் அல்லது மருத்துவ அறிக்கைகளைத் தேர்ந்தெடுத்துப் பகுப்பாய்வு செய்ய புகைப்பட அணுகல் தேவை.',
+                  );
+                  if (allowed && mounted) {
+                    await _pickImageForChat(ImageSource.gallery);
+                  }
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.photo_camera_outlined,
+                    color: palette.accentColor),
+                title: Text(
+                  isTamil ? 'புகைப்படம் எடு' : 'Take a Photo',
+                  style: TextStyle(
+                    color: palette.titleColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: () async {
+                  Navigator.pop(sheetCtx);
+                  final allowed = await _askMediaPermissionDialog(
+                    prefKey: 'chat_perm_ack_camera',
+                    palette: palette,
+                    icon: Icons.photo_camera_outlined,
+                    titleEn: 'Allow Camera Access',
+                    titleTa: 'கேமரா அணுகலை அனுமதிக்கவும்',
+                    bodyEn:
+                        'MomCare AI needs camera access so you can capture a photo of your report or prescription.',
+                    bodyTa:
+                        'மருத்துவ அறிக்கை அல்லது மருந்துச் சீட்டைப் புகைப்படம் எடுக்க கேமரா அணுகல் தேவை.',
+                  );
+                  if (allowed && mounted) {
+                    await _pickImageForChat(ImageSource.camera);
+                  }
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.picture_as_pdf_outlined,
+                    color: palette.accentColor),
+                title: Text(
+                  isTamil ? 'PDF அறிக்கை' : 'PDF Report',
+                  style: TextStyle(
+                    color: palette.titleColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: () async {
+                  Navigator.pop(sheetCtx);
+                  final allowed = await _askMediaPermissionDialog(
+                    prefKey: 'chat_perm_ack_files',
+                    palette: palette,
+                    icon: Icons.folder_open_outlined,
+                    titleEn: 'Allow File Access',
+                    titleTa: 'கோப்பு அணுகலை அனுமதிக்கவும்',
+                    bodyEn:
+                        'MomCare AI needs file access so you can pick a PDF medical report to analyze and save.',
+                    bodyTa:
+                        'PDF மருத்துவ அறிக்கையைத் தேர்ந்தெடுத்துப் பகுப்பாய்வு செய்ய கோப்பு அணுகல் தேவை.',
+                  );
+                  if (allowed && mounted) {
+                    await _pickPdfForChat();
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _askMediaPermissionDialog({
+    required String prefKey,
+    required MomDashboardPalette palette,
+    required IconData icon,
+    required String titleEn,
+    required String titleTa,
+    required String bodyEn,
+    required String bodyTa,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(prefKey) == true) return true;
+    } catch (_) {}
+    if (!mounted) return false;
+    final isTamil = AppLocalizations.of(context).isTamil;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor:
+            isDark ? const Color(0xFF1F121A) : const Color(0xFFFFF7FA),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        icon: Icon(icon, size: 30, color: palette.accentColor),
+        title: Text(
+          isTamil ? titleTa : titleEn,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: palette.titleColor,
+            fontWeight: FontWeight.w700,
+            fontSize: 17,
+          ),
+        ),
+        content: Text(
+          isTamil ? bodyTa : bodyEn,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: palette.subtitleColor,
+            fontSize: 13.5,
+            height: 1.4,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              isTamil ? 'வேண்டாம்' : 'Not now',
+              style: TextStyle(color: palette.subtitleColor),
+            ),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: palette.accentColor,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(isTamil ? 'அனுமதி' : 'Allow'),
+          ),
+        ],
+      ),
+    );
+    if (result == true) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(prefKey, true);
+      } catch (_) {}
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _pickImageForChat(ImageSource source) async {
+    final isTamil = AppLocalizations.of(context).isTamil;
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+      final ext = picked.name.split('.').last.toUpperCase();
+      setState(() {
+        _pendingAttachment = RecordAttachment(
+          fileName: picked.name,
+          fileType: ext.isEmpty ? 'IMAGE' : ext,
+          localPath: picked.path,
+        );
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isTamil
+                ? 'புகைப்படத்தைத் தேர்ந்தெடுக்க முடியவில்லை.'
+                : 'Unable to pick an image on this device.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _pickPdfForChat() async {
+    final isTamil = AppLocalizations.of(context).isTamil;
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['pdf'],
+      );
+      if (result.isEmpty || !mounted) return;
+      final file = result.first;
+      setState(() {
+        _pendingAttachment = RecordAttachment(
+          fileName: file.name,
+          fileType: 'PDF',
+          localPath: file.path,
+        );
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isTamil
+                ? 'PDF கோப்பைத் தேர்ந்தெடுக்க முடியவில்லை.'
+                : 'Unable to pick a PDF file on this device.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _uploadAndAnalyzeAttachment({
+    required RecordAttachment attachment,
+    required String langCode,
+    required String convId,
+  }) async {
+    final isTamil = langCode == 'ta';
+    if (AuthController.instance.currentUser == null) {
+      _typingController.stop();
+      setState(() {
+        _isSending = false;
+        _errorMessage = isTamil
+            ? 'கோப்பைப் பகுப்பாய்வு செய்ய உள்நுழையவும்.'
+            : 'Please sign in to upload and analyze medical reports.';
+      });
+      _scrollToBottom();
+      return;
+    }
+
+    try {
+      final repo = BackendHealthRecordRepository();
+      final baseName = attachment.fileName
+          .replaceAll(RegExp(r'\.[^.]+$'), '')
+          .replaceAll(RegExp(r'[_-]+'), ' ')
+          .trim();
+      final recordTitle = baseName.isEmpty
+          ? (isTamil ? 'பகிரப்பட்ட அறிக்கை' : 'Shared Report')
+          : baseName;
+
+      final draftRecord = MedicalRecordItem(
+        id: 'chat_${DateTime.now().microsecondsSinceEpoch}',
+        title: recordTitle,
+        category: HealthRecordCategory.labReports,
+        recordDate: DateTime.now(),
+        description: isTamil
+            ? 'AI அரட்டையில் இருந்து பதிவேற்றப்பட்டது.'
+            : 'Uploaded from AI Assistant chat.',
+        attachment: attachment,
+      );
+
+      final saved = await repo.createRecord(draftRecord);
+      final analyzed = await repo.analyzeRecord(saved.id, language: langCode);
+      final ai = analyzed.aiAnalysis;
+
+      final formatted = ai == null
+          ? (isTamil
+              ? 'அறிக்கை உங்கள் **மருத்துவப் பதிவுகளில்** சேமிக்கப்பட்டது (${attachment.fileName}).'
+              : 'Your report has been saved to **Health Records** (${attachment.fileName}).')
+          : _formatAnalysisMarkdown(ai, attachment.fileName, isTamil);
+
+      MomConversation? persistedConv;
+      try {
+        final serverConvId = _activeConversation?.conversationId;
+        final persistRes = await AuthenticatedApiClient().postJson(
+          '/ai/conversations/record-summary',
+          body: {
+            if (serverConvId != null &&
+                serverConvId.isNotEmpty &&
+                !serverConvId.startsWith('conv_'))
+              'conversation_id': serverConvId,
+            'user_message': '📎 ${attachment.fileName}',
+            'assistant_message': formatted,
+            'language': isTamil ? 'ta' : 'en',
+            'title': recordTitle,
+          },
+        );
+        final convJson = persistRes['conversation'];
+        if (convJson is Map<String, dynamic>) {
+          persistedConv = MomConversation(
+            conversationId: convJson['conversation_id'] as String? ?? '',
+            userId: convJson['uid'] as String? ?? '',
+            title: convJson['title'] as String? ?? recordTitle,
+            createdAt:
+                DateTime.tryParse(convJson['created_at'] as String? ?? '') ??
+                    DateTime.now(),
+            updatedAt:
+                DateTime.tryParse(convJson['updated_at'] as String? ?? '') ??
+                    DateTime.now(),
+            lastMessagePreview:
+                convJson['last_message_preview'] as String? ?? formatted,
+          );
+        }
+      } catch (_) {
+        // Non-blocking: report is already saved in Health Records & shown in chat.
+      }
+
+      if (!mounted) return;
+      _typingController.stop();
+      setState(() {
+        if (persistedConv != null) {
+          _activeConversation = persistedConv;
+        }
+        if (ai?.hasUrgentWarning == true) {
+          _showUrgentCareNotice = true;
+        }
+        _messages.add(
+          MomChatMessage(
+            id: DateTime.now().microsecondsSinceEpoch.toString(),
+            conversationId: persistedConv?.conversationId ?? convId,
+            role: MomChatRole.assistant,
+            content: formatted,
+            timestamp: DateTime.now(),
+            status: MomMessageStatus.sent,
+          ),
+        );
+        _isSending = false;
+      });
+      _scrollToBottom();
+    } catch (_) {
+      if (!mounted) return;
+      _typingController.stop();
+      setState(() {
+        _isSending = false;
+        _errorMessage = isTamil
+            ? 'அறிக்கையைப் பகுப்பாய்வு செய்ய முடியவில்லை. மீண்டும் முயற்சிக்கவும்.'
+            : 'Could not upload or analyze this file right now. Please try again.';
+      });
+      _scrollToBottom();
+    }
+  }
+
+  String _formatAnalysisMarkdown(
+    HealthRecordAIAnalysis ai,
+    String fileName,
+    bool isTamil,
+  ) {
+    final buf = StringBuffer();
+    buf.writeln(
+      isTamil
+          ? '### 📄 அறிக்கை சுருக்கம் ($fileName)'
+          : '### 📄 Report Summary ($fileName)',
+    );
+    buf.writeln(ai.summary);
+    if (ai.keyValues.isNotEmpty) {
+      buf.writeln();
+      buf.writeln(isTamil ? '**முக்கிய மதிப்புகள்:**' : '**Key values:**');
+      for (final kv in ai.keyValues.take(6)) {
+        final unit = kv.unit.isNotEmpty ? ' ${kv.unit}' : '';
+        buf.writeln('- **${kv.label}:** ${kv.value}$unit');
+      }
+    }
+    if (ai.flagsToDiscuss.isNotEmpty) {
+      buf.writeln();
+      buf.writeln(
+        isTamil
+            ? '**மருத்துவரிடம் பேச வேண்டியவை:**'
+            : '**Points to discuss with your doctor:**',
+      );
+      for (final flag in ai.flagsToDiscuss.take(4)) {
+        buf.writeln('- $flag');
+      }
+    }
+    if (ai.suggestedQuestions.isNotEmpty) {
+      buf.writeln();
+      buf.writeln(
+        isTamil ? '**கேட்க வேண்டிய கேள்விகள்:**' : '**Suggested questions:**',
+      );
+      for (final q in ai.suggestedQuestions.take(3)) {
+        buf.writeln('- $q');
+      }
+    }
+    buf.writeln();
+    buf.writeln(
+      isTamil
+          ? '*இந்த அறிக்கை உங்கள் **மருத்துவப் பதிவுகளிலும்** சேமிக்கப்பட்டது.*'
+          : '*Saved automatically to your **Health Records**.*',
+    );
+    return buf.toString().trim();
   }
 
   Future<void> _requestAssistantReply() async {
@@ -484,7 +950,7 @@ class _MomAssistantViewState extends State<MomAssistantView>
               children: [
                 // Contextual title + History + New Chat bar.
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
                   child: Row(
                     children: [
                       if (!showSidePanel) ...[
@@ -580,11 +1046,25 @@ class _MomAssistantViewState extends State<MomAssistantView>
                     ),
                   ),
                 Expanded(
-                  child: _messages.isEmpty &&
-                          !_isSending &&
-                          _errorMessage == null
-                      ? _buildWelcomeScreen(palette)
-                      : _buildChatList(palette, isDark),
+                  child: ShaderMask(
+                    shaderCallback: (bounds) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        Colors.white,
+                        Colors.white,
+                        Colors.transparent,
+                      ],
+                      stops: [0.0, 0.035, 0.96, 1.0],
+                    ).createShader(bounds),
+                    blendMode: BlendMode.dstIn,
+                    child: _messages.isEmpty &&
+                            !_isSending &&
+                            _errorMessage == null
+                        ? _buildWelcomeScreen(palette, isDark)
+                        : _buildChatList(palette, isDark),
+                  ),
                 ),
                 Padding(
                   padding: EdgeInsets.fromLTRB(16, 6, 16, navClearance),
@@ -628,68 +1108,81 @@ class _MomAssistantViewState extends State<MomAssistantView>
     );
   }
 
-  Widget _buildWelcomeScreen(MomDashboardPalette palette) {
+  Widget _buildWelcomeScreen(MomDashboardPalette palette, bool isDark) {
+    final prompts = AppLocalizations.of(context).aiSuggestedPrompts.take(4);
+    final innerTint = isDark
+        ? Colors.black.withValues(alpha: 0.30)
+        : palette.trackColor;
+    final innerBorder = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : Colors.transparent;
+
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           MomGlassCard(
             palette: palette,
-            borderRadius: 26,
-            padding: const EdgeInsets.all(22),
+            borderRadius: 24,
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
             child: Column(
               children: [
                 Container(
-                  width: 56,
-                  height: 56,
+                  width: 44,
+                  height: 44,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: palette.badgeFill,
+                    border: Border.all(
+                      color: palette.accentColor.withValues(alpha: 0.25),
+                      width: 0.9,
+                    ),
                   ),
                   child: Icon(
                     Icons.auto_awesome_rounded,
-                    size: 28,
+                    size: 22,
                     color: palette.accentColor,
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 Text(
                   'Hello, Mom! 💗',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 22,
+                    fontSize: 20,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.4,
                     color: palette.titleColor,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
                   'How can I support you today?',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 13.5,
                     color: palette.subtitleColor,
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
-                    vertical: 8,
+                    vertical: 7,
                   ),
                   decoration: BoxDecoration(
-                    color: palette.trackColor,
-                    borderRadius: BorderRadius.circular(14),
+                    color: innerTint,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: innerBorder, width: 0.8),
                   ),
                   child: Text(
                     AppLocalizations.of(context).aiEducationalDisclaimer,
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 11.5,
-                      height: 1.35,
+                      fontSize: 11,
+                      height: 1.32,
                       color: palette.subtitleColor,
                     ),
                   ),
@@ -697,32 +1190,35 @@ class _MomAssistantViewState extends State<MomAssistantView>
               ],
             ),
           ),
-          const SizedBox(height: 18),
-          Text(
-            'Suggested prompts',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: palette.titleColor,
+          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.only(left: 2),
+            child: Text(
+              'Suggested prompts',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: palette.titleColor,
+              ),
             ),
           ),
-          const SizedBox(height: 10),
-          ...AppLocalizations.of(context).aiSuggestedPrompts.map(
+          const SizedBox(height: 8),
+          ...prompts.map(
             (prompt) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: 7),
               child: MomGlassCard(
                 palette: palette,
-                borderRadius: 18,
+                borderRadius: 16,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 13,
+                  horizontal: 14,
+                  vertical: 11,
                 ),
                 onTap: () => _sendMessage(prompt),
                 child: Row(
                   children: [
                     Icon(
                       Icons.chat_bubble_outline_rounded,
-                      size: 16,
+                      size: 15,
                       color: palette.accentColor,
                     ),
                     const SizedBox(width: 10),
@@ -730,7 +1226,7 @@ class _MomAssistantViewState extends State<MomAssistantView>
                       child: Text(
                         prompt,
                         style: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: palette.titleColor,
                         ),
@@ -738,7 +1234,7 @@ class _MomAssistantViewState extends State<MomAssistantView>
                     ),
                     Icon(
                       Icons.arrow_forward_ios_rounded,
-                      size: 13,
+                      size: 12,
                       color: palette.subtitleColor,
                     ),
                   ],
@@ -794,9 +1290,9 @@ class _MomAssistantViewState extends State<MomAssistantView>
     required bool canRegenerate,
   }) {
     final bubbleColor = isUser
-        ? palette.accentColor.withValues(alpha: isDark ? 0.34 : 0.22)
+        ? palette.accentColor.withValues(alpha: isDark ? 0.30 : 0.22)
         : (isDark
-            ? const Color(0xFF23131D).withValues(alpha: 0.82)
+            ? Colors.black.withValues(alpha: 0.42)
             : Colors.white.withValues(alpha: 0.86));
 
     return Align(
@@ -892,13 +1388,16 @@ class _MomAssistantViewState extends State<MomAssistantView>
   }
 
   Widget _buildTypingBubble(MomDashboardPalette palette) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Align(
       alignment: Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: palette.glassFillGradient.first,
+          color: isDark
+              ? Colors.black.withValues(alpha: 0.38)
+              : palette.glassFillGradient.first,
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(20),
             topRight: Radius.circular(20),
@@ -935,11 +1434,14 @@ class _MomAssistantViewState extends State<MomAssistantView>
   }
 
   Widget _buildErrorCard(MomDashboardPalette palette) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: palette.glassFillGradient.first,
+        color: isDark
+            ? Colors.black.withValues(alpha: 0.38)
+            : palette.glassFillGradient.first,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: palette.accentColor.withValues(alpha: 0.45),
@@ -994,56 +1496,139 @@ class _MomAssistantViewState extends State<MomAssistantView>
   }
 
   Widget _buildInputBar(MomDashboardPalette palette, bool isDark) {
-    return MomGlassCard(
-      palette: palette,
-      borderRadius: 26,
-      padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _inputController,
-              minLines: 1,
-              maxLines: 4,
-              textCapitalization: TextCapitalization.sentences,
-              style: TextStyle(
-                fontSize: 14.5,
-                color: palette.titleColor,
-              ),
-              decoration: InputDecoration(
-                hintText: AppLocalizations.of(context).aiInputHint,
-                hintStyle: TextStyle(
-                  fontSize: 14,
-                  color: palette.subtitleColor,
+    final attachment = _pendingAttachment;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (attachment != null) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? Colors.black.withValues(alpha: 0.44)
+                    : Colors.white.withValues(alpha: 0.88),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: palette.accentColor.withValues(alpha: 0.4),
+                  width: 0.9,
                 ),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 8),
               ),
-              onSubmitted: (_) => _sendMessage(),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Material(
-            color: _isSending ? palette.trackColor : palette.accentColor,
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: _isSending ? null : () => _sendMessage(),
-              child: const SizedBox(
-                width: 38,
-                height: 38,
-                child: Icon(
-                  Icons.arrow_upward_rounded,
-                  size: 20,
-                  color: Colors.white,
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    attachment.fileType.toUpperCase() == 'PDF'
+                        ? Icons.picture_as_pdf_rounded
+                        : Icons.image_rounded,
+                    size: 16,
+                    color: palette.accentColor,
+                  ),
+                  const SizedBox(width: 6),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 210),
+                    child: Text(
+                      attachment.fileName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.titleColor,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(99),
+                    onTap: _isSending
+                        ? null
+                        : () => setState(() => _pendingAttachment = null),
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 15,
+                        color: palette.subtitleColor,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ],
-      ),
+        MomGlassCard(
+          palette: palette,
+          borderRadius: 26,
+          padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              IconButton(
+                tooltip: AppLocalizations.of(context).isTamil
+                    ? 'கோப்பு இணை'
+                    : 'Attach file',
+                onPressed:
+                    _isSending ? null : () => _showAttachmentPicker(palette),
+                icon: Icon(
+                  Icons.attach_file_rounded,
+                  size: 20,
+                  color: attachment != null
+                      ? palette.accentColor
+                      : palette.subtitleColor,
+                ),
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                padding: EdgeInsets.zero,
+              ),
+              Expanded(
+                child: TextField(
+                  controller: _inputController,
+                  minLines: 1,
+                  maxLines: 4,
+                  textCapitalization: TextCapitalization.sentences,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    color: palette.titleColor,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: AppLocalizations.of(context).aiInputHint,
+                    hintStyle: TextStyle(
+                      fontSize: 14,
+                      color: palette.subtitleColor,
+                    ),
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                  ),
+                  onSubmitted: (_) => _sendMessage(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Material(
+                color: _isSending ? palette.trackColor : palette.accentColor,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: _isSending ? null : () => _sendMessage(),
+                  child: const SizedBox(
+                    width: 38,
+                    height: 38,
+                    child: Icon(
+                      Icons.arrow_upward_rounded,
+                      size: 20,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1063,11 +1648,19 @@ class _HeaderActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: palette.trackColor,
-        shape: const CircleBorder(),
+        color: isDark
+            ? Colors.black.withValues(alpha: 0.26)
+            : palette.trackColor,
+        shape: CircleBorder(
+          side: BorderSide(
+            color: palette.glassBorder.withValues(alpha: isDark ? 0.32 : 0.45),
+            width: 0.7,
+          ),
+        ),
         child: InkWell(
           onTap: onTap,
           customBorder: const CircleBorder(),

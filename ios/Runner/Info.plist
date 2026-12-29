@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>MomCare AI needs camera access so you can take photos of medical reports and prescriptions.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>MomCare AI needs photo library access so you can attach medical reports and scan images.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

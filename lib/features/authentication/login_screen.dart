@@ -7,6 +7,7 @@ import 'auth_navigation.dart';
 import 'auth_strings.dart';
 import 'auth_validators.dart';
 import 'forgot_password_screen.dart';
+import 'join_with_code_screen.dart';
 import 'signup_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -227,6 +228,41 @@ class _LoginScreenState extends State<LoginScreen> {
                     isLoading: _isLoading,
                     onPressed: _submit,
                   ),
+                  if (widget.role == AuthPortalRole.dad) ...[
+                    const SizedBox(height: 10),
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: _isLoading
+                            ? null
+                            : () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => JoinWithCodeScreen(
+                                      controller: _controller,
+                                      initialEmail:
+                                          _emailController.text.trim(),
+                                    ),
+                                  ),
+                                );
+                              },
+                        icon: Icon(
+                          Icons.pin_outlined,
+                          size: 18,
+                          color: palette.accentColor,
+                        ),
+                        label: Text(
+                          _controller.language == AuthLanguage.tamil
+                              ? 'அழைப்புக் குறியீடு உள்ளதா? இணைக'
+                              : 'Have an invite code? Join Mom',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: palette.accentColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,

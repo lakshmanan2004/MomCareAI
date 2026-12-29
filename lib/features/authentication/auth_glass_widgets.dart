@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'auth_controller.dart';
@@ -309,6 +310,8 @@ class AuthGlassTextField extends StatefulWidget {
     this.obscureText = false,
     this.onToggleObscure,
     this.onFieldSubmitted,
+    this.inputFormatters,
+    this.maxLength,
   });
 
   final AuthPortalPalette palette;
@@ -322,6 +325,8 @@ class AuthGlassTextField extends StatefulWidget {
   final bool obscureText;
   final VoidCallback? onToggleObscure;
   final ValueChanged<String>? onFieldSubmitted;
+  final List<TextInputFormatter>? inputFormatters;
+  final int? maxLength;
 
   @override
   State<AuthGlassTextField> createState() => _AuthGlassTextFieldState();
@@ -384,11 +389,14 @@ class _AuthGlassTextFieldState extends State<AuthGlassTextField> {
             textInputAction: widget.textInputAction,
             obscureText: widget.obscureText,
             onFieldSubmitted: widget.onFieldSubmitted,
+            inputFormatters: widget.inputFormatters,
+            maxLength: widget.maxLength,
             style: TextStyle(
               fontSize: 15,
               color: palette.titleColor,
             ),
             decoration: InputDecoration(
+              counterText: widget.maxLength != null ? '' : null,
               hintText: widget.hint,
               hintStyle: TextStyle(
                 color: palette.subtitleColor.withValues(alpha: 0.7),

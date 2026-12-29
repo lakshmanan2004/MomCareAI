@@ -93,22 +93,28 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
   String? _draftDueDate; // YYYY-MM-DD for 'once' tasks
   int _taskFilter = 0; // 0 = All, 1 = Pending, 2 = Completed
 
-  static const _taskSuggestionsEn = <String>[
-    'Buy groceries',
-    'Buy prescribed medicines',
-    'Book a doctor appointment',
-    'Collect medical reports',
-    'Prepare the hospital bag',
-    'Help with household activities',
+  static const _taskSuggestionPresetsEn = <({String text, bool isDaily})>[
+    (text: 'Buy groceries', isDaily: false),
+    (text: 'Buy prescribed medicines', isDaily: false),
+    (text: 'Book a doctor appointment', isDaily: false),
+    (text: 'Collect medical reports', isDaily: false),
+    (text: 'Prepare the hospital bag', isDaily: false),
+    (text: 'Give evening vitamins', isDaily: true),
+    (text: 'Check water intake', isDaily: true),
+    (text: 'Evening walk together', isDaily: true),
+    (text: 'Help with household activities', isDaily: true),
   ];
 
-  static const _taskSuggestionsTa = <String>[
-    'மளிகை பொருட்கள் வாங்க',
-    'பரிந்துரைத்த மருந்துகள் வாங்க',
-    'மருத்துவர் சந்திப்பு முன்பதிவு',
-    'மருத்துவ அறிக்கைகள் வாங்க',
-    'மருத்துவமனை பை தயார் செய்ய',
-    'வீட்டு வேலைகளில் உதவ',
+  static const _taskSuggestionPresetsTa = <({String text, bool isDaily})>[
+    (text: 'மளிகை பொருட்கள் வாங்க', isDaily: false),
+    (text: 'பரிந்துரைத்த மருந்துகள் வாங்க', isDaily: false),
+    (text: 'மருத்துவர் சந்திப்பு முன்பதிவு', isDaily: false),
+    (text: 'மருத்துவ அறிக்கைகள் வாங்க', isDaily: false),
+    (text: 'மருத்துவமனை பை தயார் செய்ய', isDaily: false),
+    (text: 'மாலை வைட்டமின்கள் கொடுக்க', isDaily: true),
+    (text: 'தண்ணீர் குடித்ததைப் பார்க்க', isDaily: true),
+    (text: 'மாலையில் ஒன்றாக நடைபயிற்சி', isDaily: true),
+    (text: 'வீட்டு வேலைகளில் உதவ', isDaily: true),
   ];
   bool saving = false;
   bool get active =>
@@ -225,9 +231,15 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
     setState(() => _draftDueDate = _toDayKey(picked));
   }
 
+  String _tomorrowKey() {
+    final now = DateTime.now();
+    return _toDayKey(DateTime(now.year, now.month, now.day + 1));
+  }
+
   String _formatDueLabel(String dueKey) {
     final today = FamilyContextStore.todayKey();
-    if (dueKey == today) return tr('Due today', 'இன்று கடைசி');
+    if (dueKey == today) return tr('Today', 'இன்று');
+    if (dueKey == _tomorrowKey()) return tr('Tomorrow', 'நாளை');
     final parsed = DateTime.tryParse(dueKey);
     if (parsed == null) return dueKey;
     const months = [
@@ -249,6 +261,60 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
       return tr('Overdue · ${parsed.day} $m', 'தாமதம் · ${parsed.day} $m');
     }
     return tr('Due ${parsed.day} $m', '${parsed.day} $m');
+  }
+
+  String _taskGroupKey(Map<String, dynamic> task) {
+    if (FamilyContextStore.isTaskDaily(task)) return 'every_day';
+    final today = FamilyContextStore.todayKey();
+    final dueRaw = task['due_date'];
+    if (dueRaw is String && dueRaw.trim().isNotEmpty) {
+      final due = dueRaw.trim();
+      if (due == today) return 'today';
+      if (due.compareTo(today) > 0) return 'upcoming';
+      return 'earlier';
+    }
+    final tsRaw = FamilyContextStore.isTaskCompletedForDay(task)
+        ? (task['completed_at'] ?? task['updated_at'] ?? task['created_at'])
+        : task['created_at'];
+    if (tsRaw is String && tsRaw.trim().isNotEmpty) {
+      final parsed = DateTime.tryParse(tsRaw.trim())?.toLocal();
+      if (parsed != null) {
+        final dayKey = _toDayKey(parsed);
+        if (dayKey.compareTo(today) < 0) return 'earlier';
+      }
+    }
+    return 'today';
+  }
+
+  String _taskGroupLabel(String key) => switch (key) {
+        'every_day' => tr('Every day', 'தினமும்'),
+        'upcoming' => tr('Upcoming', 'வரவிருப்பவை'),
+        'earlier' => tr('Earlier', 'முந்தையவை'),
+        _ => tr('Today', 'இன்று'),
+      };
+
+  List<({String? header, Map<String, dynamic> task})> _orderedTaskEntries(
+    List<Map<String, dynamic>> tasks,
+  ) {
+    const order = ['today', 'every_day', 'upcoming', 'earlier'];
+    final buckets = <String, List<Map<String, dynamic>>>{};
+    for (final task in tasks) {
+      final k = _taskGroupKey(task);
+      buckets.putIfAbsent(k, () => <Map<String, dynamic>>[]).add(task);
+    }
+    final showHeaders = buckets.length > 1;
+    final entries = <({String? header, Map<String, dynamic> task})>[];
+    for (final k in order) {
+      final group = buckets[k];
+      if (group == null || group.isEmpty) continue;
+      for (var i = 0; i < group.length; i++) {
+        entries.add((
+          header: (showHeaders && i == 0) ? _taskGroupLabel(k) : null,
+          task: group[i],
+        ));
+      }
+    }
+    return entries;
   }
 
   String? _formatDisplayDate(dynamic raw, {required bool isCalendarDate}) {
@@ -289,7 +355,7 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
         ) ??
         tr('Unavailable', 'கிடைக்கவில்லை');
     final dueText = isDaily
-        ? tr('Daily', 'தினமும்')
+        ? tr('Every day', 'தினமும்')
         : (_formatDisplayDate(task['due_date'], isCalendarDate: true) ??
               tr('No due date', 'கடைசி தேதி இல்லை'));
     final finishedText = isCancelled
@@ -450,11 +516,23 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
           final isDark = Theme.of(sheetCtx).brightness == Brightness.dark;
           final momPalette = MomDashboardPalette.fromBrightness(isDark);
           final bottomInset = MediaQuery.of(sheetCtx).viewInsets.bottom;
-          final suggestions = AppLocalizations.of(sheetCtx).isTamil
-              ? _taskSuggestionsTa
-              : _taskSuggestionsEn;
+          final suggestionPresets = AppLocalizations.of(sheetCtx).isTamil
+              ? _taskSuggestionPresetsTa
+              : _taskSuggestionPresetsEn;
           final currentText = draft.text.trim();
-          final matched = suggestions.contains(currentText) ? currentText : '';
+          final matched = suggestionPresets.any((s) => s.text == currentText)
+              ? currentText
+              : '';
+          final todayKey = FamilyContextStore.todayKey();
+          final tomorrowKey = _tomorrowKey();
+          final isEveryDay = _draftTaskType == 'daily';
+          final isTodaySelected =
+              !isEveryDay && (_draftDueDate == null || _draftDueDate == todayKey);
+          final isTomorrowSelected = !isEveryDay && _draftDueDate == tomorrowKey;
+          final isCustomDateSelected = !isEveryDay &&
+              _draftDueDate != null &&
+              _draftDueDate != todayKey &&
+              _draftDueDate != tomorrowKey;
 
           return Padding(
             padding: EdgeInsets.fromLTRB(14, 0, 14, 16 + bottomInset),
@@ -544,15 +622,31 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                               'ஒரு பரிந்துரையைத் தேர்வு செய்…',
                             ),
                           ),
-                          for (final suggestion in suggestions)
+                          for (final preset in suggestionPresets)
                             MomFilterOption<String>(
-                              value: suggestion,
-                              label: suggestion,
+                              value: preset.text,
+                              label: preset.isDaily
+                                  ? '${preset.text} · ${tr('Every day', 'தினமும்')}'
+                                  : preset.text,
                             ),
                         ],
                         onChanged: (value) {
                           if (saving) return;
-                          setState(() => draft.text = value);
+                          final preset = suggestionPresets
+                              .where((s) => s.text == value)
+                              .firstOrNull;
+                          setState(() {
+                            draft.text = value;
+                            if (preset != null) {
+                              if (preset.isDaily) {
+                                _draftTaskType = 'daily';
+                                _draftDueDate = null;
+                              } else {
+                                _draftTaskType = 'once';
+                                _draftDueDate = FamilyContextStore.todayKey();
+                              }
+                            }
+                          });
                           setSheetState(() {});
                         },
                       ),
@@ -594,92 +688,157 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                         ),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    IosSegmentedControl(
-                      options: [
-                        tr('One-time', 'ஒருமுறை'),
-                        tr('Daily', 'தினமும்'),
-                      ],
-                      selectedIndex: _draftTaskType == 'daily' ? 1 : 0,
-                      onChanged: (idx) {
-                        setState(() {
-                          _draftTaskType = idx == 1 ? 'daily' : 'once';
-                          if (_draftTaskType == 'daily') {
-                            _draftDueDate = null;
-                          }
-                        });
-                        setSheetState(() {});
-                      },
-                      accentColor: activeStyle.accentColor,
-                      subtitleColor: activeStyle.subtitleColor,
-                      trackColor: activeStyle.badgeFill,
-                      height: 36,
-                    ),
-                    if (_draftTaskType == 'once') ...[
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          ActionChip(
-                            avatar: Icon(
-                              Icons.event_rounded,
-                              size: 16,
-                              color: activeStyle.accentColor,
-                            ),
-                            label: Text(
-                              _draftDueDate == null
-                                  ? tr(
-                                      'Add due date (optional)',
-                                      'கடைசி தேதி சேர் (விருப்பம்)',
-                                    )
-                                  : _formatDueLabel(_draftDueDate!),
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: activeStyle.titleColor,
-                              ),
-                            ),
-                            backgroundColor: activeStyle.badgeFill,
-                            side: BorderSide(
-                              color: activeStyle.accentColor.withValues(
-                                alpha: 0.25,
-                              ),
-                            ),
-                            onPressed: saving
-                                ? null
-                                : () async {
-                                    await _pickDueDate();
-                                    if (sheetCtx.mounted) setSheetState(() {});
-                                  },
-                          ),
-                          if (_draftDueDate != null)
-                            TextButton.icon(
-                              onPressed: saving
-                                  ? null
-                                  : () {
-                                      setState(() => _draftDueDate = null);
-                                      setSheetState(() {});
-                                    },
-                              icon: const Icon(Icons.close_rounded, size: 15),
-                              label: Text(
-                                tr('Clear', 'நீக்கு'),
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              style: TextButton.styleFrom(
-                                foregroundColor: activeStyle.subtitleColor,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                            ),
-                        ],
+                    const SizedBox(height: 12),
+                    Text(
+                      tr('When?', 'எப்போது?'),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: activeStyle.subtitleColor,
                       ),
-                    ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: Text(tr('Today', 'இன்று')),
+                          selected: isTodaySelected,
+                          onSelected: saving
+                              ? null
+                              : (_) {
+                                  setState(() {
+                                    _draftTaskType = 'once';
+                                    _draftDueDate = todayKey;
+                                  });
+                                  setSheetState(() {});
+                                },
+                          selectedColor:
+                              activeStyle.accentColor.withValues(alpha: 0.22),
+                          backgroundColor: activeStyle.badgeFill,
+                          checkmarkColor: activeStyle.accentColor,
+                          labelStyle: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: isTodaySelected
+                                ? activeStyle.accentColor
+                                : activeStyle.titleColor,
+                          ),
+                          side: BorderSide(
+                            color: isTodaySelected
+                                ? activeStyle.accentColor
+                                : activeStyle.cardBorder,
+                          ),
+                        ),
+                        ChoiceChip(
+                          label: Text(tr('Tomorrow', 'நாளை')),
+                          selected: isTomorrowSelected,
+                          onSelected: saving
+                              ? null
+                              : (_) {
+                                  setState(() {
+                                    _draftTaskType = 'once';
+                                    _draftDueDate = tomorrowKey;
+                                  });
+                                  setSheetState(() {});
+                                },
+                          selectedColor:
+                              activeStyle.accentColor.withValues(alpha: 0.22),
+                          backgroundColor: activeStyle.badgeFill,
+                          checkmarkColor: activeStyle.accentColor,
+                          labelStyle: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: isTomorrowSelected
+                                ? activeStyle.accentColor
+                                : activeStyle.titleColor,
+                          ),
+                          side: BorderSide(
+                            color: isTomorrowSelected
+                                ? activeStyle.accentColor
+                                : activeStyle.cardBorder,
+                          ),
+                        ),
+                        ChoiceChip(
+                          avatar: Icon(
+                            Icons.repeat_rounded,
+                            size: 15,
+                            color: isEveryDay
+                                ? activeStyle.accentColor
+                                : activeStyle.subtitleColor,
+                          ),
+                          label: Text(tr('Every day', 'தினமும்')),
+                          selected: isEveryDay,
+                          onSelected: saving
+                              ? null
+                              : (_) {
+                                  setState(() {
+                                    _draftTaskType = 'daily';
+                                    _draftDueDate = null;
+                                  });
+                                  setSheetState(() {});
+                                },
+                          selectedColor:
+                              activeStyle.accentColor.withValues(alpha: 0.22),
+                          backgroundColor: activeStyle.badgeFill,
+                          showCheckmark: false,
+                          labelStyle: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: isEveryDay
+                                ? activeStyle.accentColor
+                                : activeStyle.titleColor,
+                          ),
+                          side: BorderSide(
+                            color: isEveryDay
+                                ? activeStyle.accentColor
+                                : activeStyle.cardBorder,
+                          ),
+                        ),
+                        ChoiceChip(
+                          avatar: Icon(
+                            Icons.event_rounded,
+                            size: 15,
+                            color: isCustomDateSelected
+                                ? activeStyle.accentColor
+                                : activeStyle.subtitleColor,
+                          ),
+                          label: Text(
+                            isCustomDateSelected
+                                ? _formatDueLabel(_draftDueDate!)
+                                : tr('Pick date', 'தேதி தேர்வு'),
+                          ),
+                          selected: isCustomDateSelected,
+                          onSelected: saving
+                              ? null
+                              : (_) async {
+                                  await _pickDueDate();
+                                  if (!sheetCtx.mounted) return;
+                                  if (_draftDueDate != null) {
+                                    setState(() => _draftTaskType = 'once');
+                                  }
+                                  setSheetState(() {});
+                                },
+                          selectedColor:
+                              activeStyle.accentColor.withValues(alpha: 0.22),
+                          backgroundColor: activeStyle.badgeFill,
+                          showCheckmark: false,
+                          labelStyle: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: isCustomDateSelected
+                                ? activeStyle.accentColor
+                                : activeStyle.titleColor,
+                          ),
+                          side: BorderSide(
+                            color: isCustomDateSelected
+                                ? activeStyle.accentColor
+                                : activeStyle.cardBorder,
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 14),
                     FilledButton(
                       onPressed: saving
@@ -744,13 +903,14 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
     FocusScope.of(context).unfocus();
     final dueToSend = _draftTaskType == 'daily'
         ? ''
-        : (_draftDueDate ?? (editing == null ? null : ''));
+        : (_draftDueDate ??
+            (editing == null ? FamilyContextStore.todayKey() : ''));
     final notes = notesDraft.text.trim();
     final body = <String, dynamic>{
       'title': title,
       'type': _draftTaskType,
       if (notes.isNotEmpty || editing != null) 'notes': notes,
-      'due_date': ?dueToSend,
+      'due_date': dueToSend,
     };
     final wasEditing = editing != null;
     final ok = await _save(
@@ -1384,24 +1544,40 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                             );
                           },
                         ),
-                        for (final task in (switch (_taskFilter) {
-                          1 => store.activeTasks
-                              .where(
-                                (t) =>
-                                    !FamilyContextStore.isTaskCompletedForDay(
-                                      t,
-                                    ),
-                              )
-                              .toList(),
-                          2 => store.activeTasks
-                              .where(
-                                FamilyContextStore.isTaskCompletedForDay,
-                              )
-                              .toList(),
-                          _ => store.activeTasks,
-                        })) ...[
+                        for (final entry in _orderedTaskEntries(
+                          switch (_taskFilter) {
+                            1 => store.activeTasks
+                                .where(
+                                  (t) =>
+                                      !FamilyContextStore.isTaskCompletedForDay(
+                                        t,
+                                      ),
+                                )
+                                .toList(),
+                            2 => store.activeTasks
+                                .where(
+                                  FamilyContextStore.isTaskCompletedForDay,
+                                )
+                                .toList(),
+                            _ => store.activeTasks,
+                          },
+                        )) ...[
+                          if (entry.header != null)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
+                              child: Text(
+                                entry.header!,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.2,
+                                  color: activeStyle.subtitleColor,
+                                ),
+                              ),
+                            ),
                           Builder(
                             builder: (ctx) {
+                              final task = entry.task;
                               final isDaily =
                                   FamilyContextStore.isTaskDaily(task);
                               final isDone =
@@ -1623,7 +1799,7 @@ class _FamilyActivityScreenState extends State<FamilyActivityScreen>
                                                             ),
                                                             Text(
                                                               tr(
-                                                                'Daily',
+                                                                'Every day',
                                                                 'தினமும்',
                                                               ),
                                                               style: TextStyle(

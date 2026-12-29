@@ -1,5 +1,6 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.security import require_role
 from app.repositories.user_repository import UserRepository
@@ -131,6 +132,25 @@ async def reject_family_invitation(
     dad_email = verification.get("email") or current_user.get("email")
     return FamilyService.reject_invitation(
         dad_uid=current_user["uid"], dad_email=dad_email, invitation_id=invitation_id
+    )
+
+
+class InviteCodeClaimRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=5, max_length=254)
+    invite_code: str = Field(min_length=6, max_length=6)
+    password: str = Field(min_length=8, max_length=128)
+    display_name: str = Field(default="Dad", max_length=80)
+
+
+@router.post("/invitations/claim")
+async def claim_family_invitation(request: InviteCodeClaimRequest):
+    return FamilyService.claim_invitation_with_code(
+        email=request.email,
+        invite_code=request.invite_code,
+        password=request.password,
+        display_name=request.display_name,
     )
 
 

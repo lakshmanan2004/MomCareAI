@@ -49,7 +49,12 @@ class FamilyRepository:
         return None
 
     @staticmethod
-    def create_family(mom_uid: str, partner_email: str, existing_id=None):
+    def create_family(
+        mom_uid: str,
+        partner_email: str,
+        existing_id=None,
+        invite_code_hash: str | None = None,
+    ):
         db = get_firestore_client()
         family_ref = db.collection("families").document(existing_id)
         invitations = db.collection("family_invitations")
@@ -90,6 +95,8 @@ class FamilyRepository:
                     "family_id": family_ref.id, "partner_email": email,
                     "status": "pending", "created_at": now,
                     "expires_at": now + timedelta(days=7), "created_by_uid": mom_uid,
+                    "invite_code_hash": invite_code_hash,
+                    "code_attempts": 0,
                 })
             # Mom can use her own profile independently of Dad's invitation.
             if existing_id:
@@ -128,6 +135,27 @@ class FamilyRepository:
             if not FamilyRepository._expired(data, datetime.now(timezone.utc)):
                 return {**data, "invitation_id": doc.id}
         return None
+
+    @staticmethod
+    def update_invitation_code_hash(invitation_id: str, invite_code_hash: str):
+        db = get_firestore_client()
+        db.collection("family_invitations").document(invitation_id).update({
+            "invite_code_hash": invite_code_hash,
+            "code_attempts": 0,
+            "updated_at": datetime.now(timezone.utc),
+        })
+
+    @staticmethod
+    def increment_code_attempts(invitation_id: str) -> int:
+        db = get_firestore_client()
+        ref = db.collection("family_invitations").document(invitation_id)
+        snap = ref.get().to_dict() or {}
+        next_count = int(snap.get("code_attempts") or 0) + 1
+        ref.update({
+            "code_attempts": next_count,
+            "updated_at": datetime.now(timezone.utc),
+        })
+        return next_count
 
     @staticmethod
     def cancel_pending_invitation(mom_uid: str):

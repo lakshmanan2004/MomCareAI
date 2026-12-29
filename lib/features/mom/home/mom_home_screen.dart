@@ -72,7 +72,6 @@ class _MomHomeScreenState extends State<MomHomeScreen>
   final ValueNotifier<MomHealthTab> _healthTabNotifier =
       ValueNotifier<MomHealthTab>(MomHealthTab.tracker);
   int _selectedTabIndex = 0;
-  int _aiSessionKey = 0;
   double _pageProgress = 0.0;
   bool _isProgrammaticPageChange = false;
   bool _showAllFeatures = false;
@@ -240,9 +239,6 @@ class _MomHomeScreenState extends State<MomHomeScreen>
       unawaited(_familyStore.loadAll(forceRefresh: true));
     }
     setState(() {
-      if (index == 3 && _selectedTabIndex != 3) {
-        _aiSessionKey++;
-      }
       _selectedTabIndex = index;
       _isProgrammaticPageChange = true;
     });
@@ -532,9 +528,6 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                               onPageChanged: (index) {
                                 if (!_isProgrammaticPageChange) {
                                   setState(() {
-                                    if (index == 3 && _selectedTabIndex != 3) {
-                                      _aiSessionKey++;
-                                    }
                                     _selectedTabIndex = index;
                                   });
                                 }
@@ -560,10 +553,11 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                                     tabNotifier: _healthTabNotifier,
                                   ),
                                 ),
-                                MomAssistantView(
-                                  key: ValueKey('mom_ai_$_aiSessionKey'),
-                                  pregnancyContext:
-                                      _buildMomPregnancyContext(),
+                                _KeepAliveTabPage(
+                                  child: MomAssistantView(
+                                    pregnancyContext:
+                                        _buildMomPregnancyContext(),
+                                  ),
                                 ),
                                 const _KeepAliveTabPage(
                                   child: MomProfileView(),
@@ -864,8 +858,26 @@ class _MomHomeScreenState extends State<MomHomeScreen>
                           ),
                           subtitle: _familyStore.activeTasks.isEmpty
                               ? null
-                              : Text(
-                                  '${_familyStore.activeTasks.where(FamilyContextStore.isTaskCompletedForDay).length}/${_familyStore.activeTasks.length}',
+                              : Builder(
+                                  builder: (ctx) {
+                                    final tasks = _familyStore.activeTasks;
+                                    final done = tasks
+                                        .where(
+                                          FamilyContextStore
+                                              .isTaskCompletedForDay,
+                                        )
+                                        .length;
+                                    final pending = tasks.length - done;
+                                    final isTa = AppLocalizations.of(ctx).isTamil;
+                                    final text = pending == 0
+                                        ? (isTa
+                                              ? 'இன்று அனைத்தும் முடிந்தது ($done)'
+                                              : 'All $done done today')
+                                        : (isTa
+                                              ? 'இன்று $pending நிலுவை · $done/${tasks.length} முடிந்தது'
+                                              : '$pending pending today · $done/${tasks.length} done');
+                                    return Text(text);
+                                  },
                                 ),
                           leading: Icon(
                             Icons.checklist,
