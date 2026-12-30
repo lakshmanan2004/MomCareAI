@@ -1,7 +1,15 @@
+import 'dart:io';
+import 'dart:ui';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/localization/language_controller.dart';
+import '../../../core/network/authenticated_api_client.dart';
+import '../../authentication/auth_controller.dart';
 import '../../mom/ai_assistant/mom_markdown_text.dart';
 import '../home/dad_dashboard_palette.dart';
 import '../home/widgets/dad_glass_card.dart';
@@ -36,6 +44,9 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
   final List<DadConversation> _history = [];
   DadConversation? _activeConversation;
   final List<DadChatMessage> _messages = [];
+  final ImagePicker _imagePicker = ImagePicker();
+  ({String fileName, String fileType, String path, String contentType})?
+      _pendingAttachment;
 
   bool _isSending = false;
   bool _showUrgentNotice = false;
@@ -164,17 +175,34 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
   }
 
   Future<void> _sendMessage([String? presetText]) async {
-    final text = (presetText ?? _inputController.text).trim();
-    if (text.isEmpty || _isSending) return;
+    final attachment = presetText == null ? _pendingAttachment : null;
+    final typed = (presetText ?? _inputController.text).trim();
+    if (typed.isEmpty && attachment == null) return;
+    if (_isSending) return;
+
+    final lang = AppLanguageController.language.value;
+    final isTamil = lang == AppLanguage.tamil;
+    final text = typed.isNotEmpty
+        ? typed
+        : (isTamil
+            ? 'இந்த அறிக்கையைப் படித்து விளக்கவும்.'
+            : 'Please read and explain this report.');
 
     if (presetText == null) {
       _inputController.clear();
+      if (attachment != null) {
+        setState(() => _pendingAttachment = null);
+      }
     }
+
+    final displayContent = attachment != null
+        ? '📎 ${attachment.fileName}\n$text'
+        : text;
 
     final userMsg = DadChatMessage(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       isUser: true,
-      content: text,
+      content: displayContent,
       timestamp: DateTime.now(),
     );
 
@@ -186,11 +214,471 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
       if (DadAssistantStrings.containsUrgentSymptom(text)) {
         _showUrgentNotice = true;
       }
-      _saveActiveConversation(text);
+      _saveActiveConversation(displayContent);
     });
     _scrollToBottom();
 
+    if (attachment != null) {
+      await _analyzeAndSaveAttachment(
+        attachment: attachment,
+        userText: displayContent,
+        promptText: text,
+        isTamil: isTamil,
+      );
+      return;
+    }
+
     await _fetchAssistantReply();
+  }
+
+  Future<bool> _askMediaPermissionDialog({
+    required String prefKey,
+    required DadDashboardPalette palette,
+    required IconData icon,
+    required String titleEn,
+    required String titleTa,
+    required String bodyEn,
+    required String bodyTa,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(prefKey) == true) return true;
+    } catch (_) {}
+    if (!mounted) return false;
+    final isTamil = AppLanguageController.language.value == AppLanguage.tamil;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor:
+            isDark ? const Color(0xFF101D2D) : const Color(0xFFF3F8FF),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        icon: Icon(icon, size: 30, color: palette.accentColor),
+        title: Text(
+          isTamil ? titleTa : titleEn,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: palette.titleColor,
+            fontWeight: FontWeight.w700,
+            fontSize: 17,
+          ),
+        ),
+        content: Text(
+          isTamil ? bodyTa : bodyEn,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: palette.subtitleColor,
+            fontSize: 13.5,
+            height: 1.4,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              isTamil ? 'வேண்டாம்' : 'Not now',
+              style: TextStyle(color: palette.subtitleColor),
+            ),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: palette.accentColor,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(isTamil ? 'அனுமதி' : 'Allow'),
+          ),
+        ],
+      ),
+    );
+    if (result == true) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(prefKey, true);
+      } catch (_) {}
+      return true;
+    }
+    return false;
+  }
+
+  Future<void> _showAttachmentPicker(DadDashboardPalette palette) async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isTamil = AppLanguageController.language.value == AppLanguage.tamil;
+    final sheetFill = isDark
+        ? const Color(0xFF0E1824).withValues(alpha: 0.94)
+        : Colors.white.withValues(alpha: 0.96);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => Container(
+        margin: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        decoration: BoxDecoration(
+          color: sheetFill,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: palette.glassBorder, width: 0.9),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                isTamil ? 'அறிக்கை / கோப்பை இணை' : 'Attach a report or file',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: palette.titleColor,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                isTamil
+                    ? 'இது இந்த அரட்டைக்கு மட்டுமே — மருத்துவப் பதிவுகளில் சேமிக்கப்படாது.'
+                    : 'Used only for this chat — not saved to Health Records.',
+                style: TextStyle(fontSize: 12, color: palette.subtitleColor),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: Icon(Icons.photo_library_outlined,
+                    color: palette.accentColor),
+                title: Text(
+                  isTamil ? 'கேலரியிலிருந்து படம்' : 'Photo from Gallery',
+                  style: TextStyle(
+                    color: palette.titleColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: () async {
+                  Navigator.pop(sheetCtx);
+                  final allowed = await _askMediaPermissionDialog(
+                    prefKey: 'chat_perm_ack_gallery',
+                    palette: palette,
+                    icon: Icons.photo_library_outlined,
+                    titleEn: 'Allow Photo Access',
+                    titleTa: 'புகைப்பட அணுகலை அனுமதிக்கவும்',
+                    bodyEn:
+                        'MomCare AI needs access to your photos so you can select scan images or lab reports to analyze.',
+                    bodyTa:
+                        'ஸ்கேன் படங்கள் அல்லது மருத்துவ அறிக்கைகளைத் தேர்ந்தெடுத்துப் பகுப்பாய்வு செய்ய புகைப்பட அணுகல் தேவை.',
+                  );
+                  if (allowed && mounted) {
+                    await _pickImageForChat(ImageSource.gallery);
+                  }
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.photo_camera_outlined,
+                    color: palette.accentColor),
+                title: Text(
+                  isTamil ? 'புகைப்படம் எடு' : 'Take a Photo',
+                  style: TextStyle(
+                    color: palette.titleColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: () async {
+                  Navigator.pop(sheetCtx);
+                  final allowed = await _askMediaPermissionDialog(
+                    prefKey: 'chat_perm_ack_camera',
+                    palette: palette,
+                    icon: Icons.photo_camera_outlined,
+                    titleEn: 'Allow Camera Access',
+                    titleTa: 'கேமரா அணுகலை அனுமதிக்கவும்',
+                    bodyEn:
+                        'MomCare AI needs camera access so you can capture a photo of a report or prescription.',
+                    bodyTa:
+                        'மருத்துவ அறிக்கை அல்லது மருந்துச் சீட்டைப் புகைப்படம் எடுக்க கேமரா அணுகல் தேவை.',
+                  );
+                  if (allowed && mounted) {
+                    await _pickImageForChat(ImageSource.camera);
+                  }
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.picture_as_pdf_outlined,
+                    color: palette.accentColor),
+                title: Text(
+                  isTamil ? 'PDF அறிக்கை' : 'PDF Report',
+                  style: TextStyle(
+                    color: palette.titleColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: () async {
+                  Navigator.pop(sheetCtx);
+                  final allowed = await _askMediaPermissionDialog(
+                    prefKey: 'chat_perm_ack_files',
+                    palette: palette,
+                    icon: Icons.folder_open_outlined,
+                    titleEn: 'Allow File Access',
+                    titleTa: 'கோப்பு அணுகலை அனுமதிக்கவும்',
+                    bodyEn:
+                        'MomCare AI needs file access so you can pick a PDF medical report to explain.',
+                    bodyTa:
+                        'PDF மருத்துவ அறிக்கையைத் தேர்ந்தெடுத்துப் பகுப்பாய்வு செய்ய கோப்பு அணுகல் தேவை.',
+                  );
+                  if (allowed && mounted) {
+                    await _pickPdfForChat();
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickImageForChat(ImageSource source) async {
+    final isTamil = AppLanguageController.language.value == AppLanguage.tamil;
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+      final lower = picked.name.toLowerCase();
+      final contentType = lower.endsWith('.png')
+          ? 'image/png'
+          : (lower.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+      setState(() {
+        _pendingAttachment = (
+          fileName: picked.name,
+          fileType: 'IMAGE',
+          path: picked.path,
+          contentType: contentType,
+        );
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isTamil
+                ? 'புகைப்படத்தைத் தேர்ந்தெடுக்க முடியவில்லை.'
+                : 'Unable to pick an image on this device.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _pickPdfForChat() async {
+    final isTamil = AppLanguageController.language.value == AppLanguage.tamil;
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['pdf'],
+      );
+      if (result.isEmpty || !mounted) return;
+      final file = result.first;
+      final path = file.path;
+      if (path == null || path.isEmpty) return;
+      setState(() {
+        _pendingAttachment = (
+          fileName: file.name,
+          fileType: 'PDF',
+          path: path,
+          contentType: 'application/pdf',
+        );
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isTamil
+                ? 'PDF கோப்பைத் தேர்ந்தெடுக்க முடியவில்லை.'
+                : 'Unable to pick a PDF file on this device.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _analyzeAndSaveAttachment({
+    required ({
+      String fileName,
+      String fileType,
+      String path,
+      String contentType,
+    }) attachment,
+    required String userText,
+    required String promptText,
+    required bool isTamil,
+  }) async {
+    if (AuthController.instance.currentUser == null) {
+      _typingController.stop();
+      setState(() {
+        _isSending = false;
+        _errorMessage = isTamil
+            ? 'கோப்பைப் பகுப்பாய்வு செய்ய உள்நுழையவும்.'
+            : 'Please sign in to upload and analyze reports.';
+      });
+      _scrollToBottom();
+      return;
+    }
+
+    final langCode = isTamil ? 'ta' : 'en';
+    final baseName = attachment.fileName
+        .replaceAll(RegExp(r'\.[^.]+$'), '')
+        .replaceAll(RegExp(r'[_-]+'), ' ')
+        .trim();
+    final recordTitle = baseName.isEmpty
+        ? (isTamil ? 'பகிரப்பட்ட அறிக்கை' : 'Shared Report')
+        : (baseName.length > 120 ? baseName.substring(0, 120) : baseName);
+
+    final api = AuthenticatedApiClient();
+    String formatted;
+    var hasUrgent = false;
+
+    try {
+      final bytes = await File(attachment.path).readAsBytes();
+      final res = await api.postMultipart(
+        path:
+            '/ai/analyze-upload?language=${Uri.encodeQueryComponent(langCode)}&prompt=${Uri.encodeQueryComponent(promptText)}',
+        fieldName: 'file',
+        fileName: attachment.fileName,
+        contentType: attachment.contentType,
+        bytes: bytes,
+      );
+      final analysis = res['analysis'];
+      if (analysis is Map<String, dynamic>) {
+        hasUrgent = analysis['has_urgent_warning'] == true;
+        formatted = _formatAnalysisMap(analysis, attachment.fileName, isTamil);
+      } else {
+        formatted = isTamil
+            ? 'இந்த அறிக்கைக்குச் சுருக்கத்தை உருவாக்க முடியவில்லை (${attachment.fileName}).'
+            : 'Could not generate a summary for this report (${attachment.fileName}).';
+      }
+    } catch (e) {
+      debugPrint('Dad analyze-upload failed: $e');
+      formatted = isTamil
+          ? 'AI சேவை இப்போது பிசியாக உள்ளது. தயவுசெய்து சில வினாடிகளில் மீண்டும் முயற்சிக்கவும்.'
+          : 'AI service is busy right now. Please try attaching and sending again in a few seconds.';
+    }
+
+    DadConversation? persistedConv;
+    try {
+      final existingId = _activeConversation?.id;
+      final persistRes = await api.postJson(
+        '/ai/conversations/record-summary',
+        body: {
+          if (existingId != null &&
+              existingId.isNotEmpty &&
+              !existingId.startsWith('dad_conv_'))
+            'conversation_id': existingId,
+          'user_message': userText.length > 2000
+              ? userText.substring(0, 2000)
+              : userText,
+          'assistant_message': formatted.length > 8000
+              ? formatted.substring(0, 8000)
+              : formatted,
+          'language': langCode,
+          'title': recordTitle,
+        },
+      );
+      final convJson = persistRes['conversation'];
+      if (convJson is Map<String, dynamic>) {
+        persistedConv = DadConversation(
+          id: convJson['conversation_id'] as String? ?? '',
+          title: convJson['title'] as String? ?? recordTitle,
+          updatedAt:
+              DateTime.tryParse(convJson['updated_at'] as String? ?? '') ??
+                  DateTime.now(),
+          messages: List<DadChatMessage>.from(_messages),
+        );
+      }
+    } catch (e) {
+      debugPrint('Dad record-summary persist failed: $e');
+    }
+
+    if (!mounted) return;
+    _typingController.stop();
+    setState(() {
+      if (hasUrgent) _showUrgentNotice = true;
+      _messages.add(
+        DadChatMessage(
+          id: DateTime.now().microsecondsSinceEpoch.toString(),
+          isUser: false,
+          content: formatted,
+          timestamp: DateTime.now(),
+        ),
+      );
+      if (persistedConv != null) {
+        final next = persistedConv.copyWith(
+          messages: List<DadChatMessage>.from(_messages),
+        );
+        _activeConversation = next;
+        _history.removeWhere((c) => c.id == next.id);
+        _history.insert(0, next);
+      } else {
+        _saveActiveConversation(formatted);
+      }
+      _isSending = false;
+    });
+    _scrollToBottom();
+  }
+
+  String _formatAnalysisMap(
+    Map<String, dynamic> ai,
+    String fileName,
+    bool isTamil,
+  ) {
+    final buf = StringBuffer();
+    buf.writeln(
+      isTamil
+          ? '### 📄 அறிக்கை சுருக்கம் ($fileName)'
+          : '### 📄 Report Summary ($fileName)',
+    );
+    final summary = (ai['summary'] as String? ?? '').trim();
+    if (summary.isNotEmpty) buf.writeln(summary);
+    final keyValues = ai['key_values'];
+    if (keyValues is List && keyValues.isNotEmpty) {
+      buf.writeln();
+      buf.writeln(isTamil ? '**முக்கிய மதிப்புகள்:**' : '**Key values:**');
+      for (final raw in keyValues.take(6)) {
+        if (raw is! Map) continue;
+        final label = (raw['label'] as String? ?? '').trim();
+        final value = (raw['value'] as String? ?? '').trim();
+        final unit = (raw['unit'] as String? ?? '').trim();
+        if (label.isEmpty) continue;
+        buf.writeln('- **$label:** $value${unit.isNotEmpty ? ' $unit' : ''}');
+      }
+    }
+    final flags = ai['flags_to_discuss'];
+    if (flags is List && flags.isNotEmpty) {
+      buf.writeln();
+      buf.writeln(
+        isTamil
+            ? '**மருத்துவரிடம் பேச வேண்டியவை:**'
+            : '**Points to discuss with your doctor:**',
+      );
+      for (final flag in flags.take(4)) {
+        buf.writeln('- $flag');
+      }
+    }
+    final qs = ai['suggested_questions'];
+    if (qs is List && qs.isNotEmpty) {
+      buf.writeln();
+      buf.writeln(
+        isTamil ? '**கேட்க வேண்டிய கேள்விகள்:**' : '**Suggested questions:**',
+      );
+      for (final q in qs.take(3)) {
+        buf.writeln('- $q');
+      }
+    }
+    buf.writeln();
+    buf.writeln(
+      isTamil
+          ? '*கல்வித் தகவலுக்காக மட்டுமே — மருத்துவரிடம் கலந்து ஆலோசிக்கவும்.*'
+          : '*For educational guidance only — please confirm with your doctor.*',
+    );
+    return buf.toString().trim();
   }
 
   Future<void> _fetchAssistantReply() async {
@@ -299,8 +787,16 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
+        var didRefresh = false;
         return StatefulBuilder(
           builder: (context, setSheetState) {
+            if (!didRefresh && widget.service is BackendDadAssistantService) {
+              didRefresh = true;
+              Future.microtask(() async {
+                await _loadBackendConversations();
+                if (sheetContext.mounted) setSheetState(() {});
+              });
+            }
             return FractionallySizedBox(
               heightFactor: 0.70,
               child: Padding(
@@ -599,11 +1095,25 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
                     ),
                   ),
                 Expanded(
-                  child: _messages.isEmpty &&
-                          !_isSending &&
-                          _errorMessage == null
-                      ? _buildWelcomeScreen(palette, lang)
-                      : _buildChatList(palette, isDark, lang),
+                  child: ShaderMask(
+                    shaderCallback: (bounds) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        Colors.white,
+                        Colors.white,
+                        Colors.transparent,
+                      ],
+                      stops: [0.0, 0.035, 0.96, 1.0],
+                    ).createShader(bounds),
+                    blendMode: BlendMode.dstIn,
+                    child: _messages.isEmpty &&
+                            !_isSending &&
+                            _errorMessage == null
+                        ? _buildWelcomeScreen(palette, lang)
+                        : _buildChatList(palette, isDark, lang),
+                  ),
                 ),
                 Padding(
                   padding: EdgeInsets.fromLTRB(16, 6, 16, navClearance),
@@ -617,50 +1127,101 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
     );
   }
 
+  Widget _chatGlassCard({
+    required DadDashboardPalette palette,
+    required bool isDark,
+    required double borderRadius,
+    required EdgeInsetsGeometry padding,
+    required Widget child,
+    VoidCallback? onTap,
+  }) {
+    final radius = BorderRadius.circular(borderRadius);
+    final fill = isDark
+        ? Colors.black.withValues(alpha: 0.54)
+        : Colors.white.withValues(alpha: 0.78);
+    final border = isDark
+        ? Colors.white.withValues(alpha: 0.16)
+        : Colors.white.withValues(alpha: 0.88);
+    final content = ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: fill,
+            borderRadius: radius,
+            border: Border.all(color: border, width: 0.9),
+          ),
+          child: child,
+        ),
+      ),
+    );
+    if (onTap == null) return content;
+    return Material(
+      color: Colors.transparent,
+      borderRadius: radius,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onTap,
+        child: content,
+      ),
+    );
+  }
+
   Widget _buildWelcomeScreen(
     DadDashboardPalette palette,
     AppLanguage lang,
   ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final categories = DadAssistantStrings.categories(lang);
+    final innerTint = isDark
+        ? Colors.black.withValues(alpha: 0.36)
+        : palette.trackColor;
+    final innerBorder = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.transparent;
 
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DadGlassCard(
+          _chatGlassCard(
             palette: palette,
+            isDark: isDark,
             borderRadius: 24,
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(16),
             child: Column(
               children: [
                 Text(
                   DadAssistantStrings.welcomeMessage(lang),
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 14.5,
                     fontWeight: FontWeight.w600,
-                    height: 1.45,
+                    height: 1.42,
                     color: palette.titleColor,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 7,
                   ),
                   decoration: BoxDecoration(
-                    color: palette.trackColor,
+                    color: innerTint,
                     borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: innerBorder, width: 0.8),
                   ),
                   child: Text(
                     DadAssistantStrings.disclaimer(lang),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 11,
-                      height: 1.35,
+                      height: 1.32,
                       color: palette.subtitleColor,
                     ),
                   ),
@@ -668,10 +1229,10 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           ...categories.map(
             (cat) => Padding(
-              padding: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.only(bottom: 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -682,19 +1243,20 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
                       Text(
                         cat.title,
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 13.5,
                           fontWeight: FontWeight.w700,
                           color: palette.titleColor,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 7),
                   ...cat.prompts.map(
                     (prompt) => Padding(
                       padding: const EdgeInsets.only(bottom: 7),
-                      child: DadGlassCard(
+                      child: _chatGlassCard(
                         palette: palette,
+                        isDark: isDark,
                         borderRadius: 16,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -985,51 +1547,138 @@ class _DadAiAssistantViewState extends State<DadAiAssistantView>
   }
 
   Widget _buildInputBar(DadDashboardPalette palette, AppLanguage lang) {
-    return DadGlassCard(
-      palette: palette,
-      borderRadius: 26,
-      padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _inputController,
-              minLines: 1,
-              maxLines: 4,
-              textCapitalization: TextCapitalization.sentences,
-              style: TextStyle(fontSize: 14.5, color: palette.titleColor),
-              decoration: InputDecoration(
-                hintText: DadAssistantStrings.inputHint(lang),
-                hintStyle:
-                    TextStyle(fontSize: 13.5, color: palette.subtitleColor),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 8),
-              ),
-              onSubmitted: (_) => _sendMessage(),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Material(
-            color: _isSending ? palette.trackColor : palette.accentColor,
-            shape: const CircleBorder(),
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: _isSending ? null : () => _sendMessage(),
-              child: const SizedBox(
-                width: 38,
-                height: 38,
-                child: Icon(
-                  Icons.arrow_upward_rounded,
-                  size: 20,
-                  color: Colors.white,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final attachment = _pendingAttachment;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (attachment != null) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? Colors.black.withValues(alpha: 0.60)
+                    : Colors.white.withValues(alpha: 0.92),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: palette.accentColor.withValues(alpha: 0.4),
+                  width: 0.9,
                 ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    attachment.fileType == 'PDF'
+                        ? Icons.picture_as_pdf_rounded
+                        : Icons.image_rounded,
+                    size: 16,
+                    color: palette.accentColor,
+                  ),
+                  const SizedBox(width: 6),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 210),
+                    child: Text(
+                      attachment.fileName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: palette.titleColor,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(99),
+                    onTap: _isSending
+                        ? null
+                        : () => setState(() => _pendingAttachment = null),
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 15,
+                        color: palette.subtitleColor,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ],
-      ),
+        _chatGlassCard(
+          palette: palette,
+          isDark: isDark,
+          borderRadius: 26,
+          padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              IconButton(
+                tooltip: lang == AppLanguage.tamil
+                    ? 'கோப்பு இணை'
+                    : 'Attach file',
+                onPressed:
+                    _isSending ? null : () => _showAttachmentPicker(palette),
+                icon: Icon(
+                  Icons.attach_file_rounded,
+                  size: 20,
+                  color: attachment != null
+                      ? palette.accentColor
+                      : palette.subtitleColor,
+                ),
+                constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                padding: EdgeInsets.zero,
+              ),
+              Expanded(
+                child: TextField(
+                  controller: _inputController,
+                  minLines: 1,
+                  maxLines: 4,
+                  textCapitalization: TextCapitalization.sentences,
+                  style: TextStyle(fontSize: 14.5, color: palette.titleColor),
+                  decoration: InputDecoration(
+                    hintText: DadAssistantStrings.inputHint(lang),
+                    hintStyle: TextStyle(
+                      fontSize: 13.5,
+                      color: palette.subtitleColor,
+                    ),
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                  ),
+                  onSubmitted: (_) => _sendMessage(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Material(
+                color: _isSending ? palette.trackColor : palette.accentColor,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: _isSending ? null : () => _sendMessage(),
+                  child: const SizedBox(
+                    width: 38,
+                    height: 38,
+                    child: Icon(
+                      Icons.arrow_upward_rounded,
+                      size: 20,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1049,11 +1698,19 @@ class _DadHeaderActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: palette.trackColor,
-        shape: const CircleBorder(),
+        color: isDark
+            ? Colors.black.withValues(alpha: 0.28)
+            : palette.trackColor,
+        shape: CircleBorder(
+          side: BorderSide(
+            color: palette.glassBorder.withValues(alpha: isDark ? 0.32 : 0.45),
+            width: 0.7,
+          ),
+        ),
         child: InkWell(
           onTap: onTap,
           customBorder: const CircleBorder(),

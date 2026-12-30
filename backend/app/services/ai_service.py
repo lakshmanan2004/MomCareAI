@@ -1,4 +1,5 @@
 import logging
+import time
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 from datetime import datetime, timezone
 
@@ -120,7 +121,10 @@ class AIService:
         if language == "ta":
             lang_instruction = (
                 "Language Requirement:\n"
-                "- Respond in natural, warm, conversational Tamil (தமிழ்).\n"
+                "- Respond in natural, warm, grammatically accurate Tamil (தமிழ்).\n"
+                "- Use strictly standard Tamil Unicode script for all Tamil words — never mix "
+                "characters from other Indic scripts (such as Odia, Telugu, Kannada, Malayalam, or Devanagari) "
+                "into Tamil words.\n"
                 "- Keep essential medical terms or standard abbreviations (such as BP, EDD, LMP) "
                 "clear in brackets where helpful."
             )
@@ -221,11 +225,23 @@ class AIService:
         )
 
         def _invoke():
-            return client.models.generate_content(
-                model=model_name,
-                contents=contents,
-                config=config,
-            )
+            for attempt in range(2):
+                try:
+                    return client.models.generate_content(
+                        model=model_name,
+                        contents=contents,
+                        config=config,
+                    )
+                except Exception as exc:
+                    msg = str(exc).lower()
+                    is_transient_503 = any(
+                        marker in msg
+                        for marker in ("503", "unavailable", "high demand", "overloaded")
+                    )
+                    if attempt == 0 and is_transient_503:
+                        time.sleep(1.5)
+                        continue
+                    raise
 
         executor = ThreadPoolExecutor(max_workers=1)
         future = executor.submit(_invoke)
@@ -817,11 +833,23 @@ class AIService:
         )
 
         def _invoke():
-            return client.models.generate_content(
-                model=model_name,
-                contents=contents,
-                config=config,
-            )
+            for attempt in range(2):
+                try:
+                    return client.models.generate_content(
+                        model=model_name,
+                        contents=contents,
+                        config=config,
+                    )
+                except Exception as exc:
+                    msg = str(exc).lower()
+                    is_transient_503 = any(
+                        marker in msg
+                        for marker in ("503", "unavailable", "high demand", "overloaded")
+                    )
+                    if attempt == 0 and is_transient_503:
+                        time.sleep(1.5)
+                        continue
+                    raise
 
         executor = ThreadPoolExecutor(max_workers=1)
         future = executor.submit(_invoke)
@@ -863,6 +891,14 @@ class AIService:
                 raise HTTPException(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                     detail="The configured AI model is temporarily unavailable.",
+                )
+            if any(
+                marker in error_text
+                for marker in ("503", "unavailable", "high demand", "overloaded")
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="AI service is busy right now. Please try again in a few seconds.",
                 )
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,

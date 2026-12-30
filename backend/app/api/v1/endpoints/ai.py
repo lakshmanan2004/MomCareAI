@@ -2,7 +2,7 @@ from collections import defaultdict, deque
 from threading import Lock
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import settings
@@ -108,7 +108,7 @@ class RecordSummaryPersistRequest(BaseModel):
 @router.post("/conversations/record-summary")
 def persist_record_summary_to_chat(
     request: RecordSummaryPersistRequest,
-    current_user: dict = Depends(require_role("mom")),
+    current_user: dict = Depends(require_role("mom", "dad")),
 ):
     uid = current_user["uid"]
     portal_role = current_user["role"]
@@ -176,6 +176,76 @@ def persist_record_summary_to_chat(
     return {
         "success": True,
         "conversation": result["conversation"],
+    }
+
+
+_ALLOWED_CHAT_UPLOAD_TYPES = {
+    "application/pdf",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+}
+_MAX_CHAT_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
+@router.post("/analyze-upload")
+async def analyze_chat_upload(
+    file: UploadFile = File(...),
+    language: str = Query("en"),
+    prompt: str = Query(""),
+    current_user: dict = Depends(require_role("mom", "dad")),
+):
+    _enforce_rate_limit(current_user["uid"])
+    resolved_lang = "ta" if language == "ta" else "en"
+    file_name = (file.filename or "report").strip()
+    content_type = (file.content_type or "").lower().strip()
+    if content_type == "image/jpg":
+        content_type = "image/jpeg"
+    if not content_type:
+        lower = file_name.lower()
+        if lower.endswith(".pdf"):
+            content_type = "application/pdf"
+        elif lower.endswith((".jpg", ".jpeg")):
+            content_type = "image/jpeg"
+        elif lower.endswith(".png"):
+            content_type = "image/png"
+        elif lower.endswith(".webp"):
+            content_type = "image/webp"
+
+    if content_type not in _ALLOWED_CHAT_UPLOAD_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only PDF, JPG, PNG, and WEBP files are supported.",
+        )
+
+    data = await file.read(_MAX_CHAT_UPLOAD_BYTES + 1)
+    if not data:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The uploaded file is empty.",
+        )
+    if len(data) > _MAX_CHAT_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="File size exceeds the 10 MB limit.",
+        )
+
+    _, pregnancy_context = AIService.get_verified_pregnancy_context(
+        current_user["uid"], current_user["role"]
+    )
+    analysis = AIService.analyze_health_record_document(
+        record_title=file_name,
+        category="lab_reports",
+        record_date="",
+        description=(prompt or "").strip()[:500],
+        file_bytes=data,
+        mime_type=content_type,
+        language=resolved_lang,
+        pregnancy_context=pregnancy_context,
+    )
+    return {
+        "success": True,
+        "analysis": analysis,
     }
 
 

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/localization/app_localizations.dart';
 import '../../../core/data/family_context_store.dart';
 import '../../../core/network/authenticated_api_client.dart';
+import '../../../core/widgets/ios_cupertino_date_picker.dart';
 import '../home/dad_dashboard_palette.dart';
 import '../home/widgets/dad_glass_card.dart';
 
@@ -24,6 +25,46 @@ class _DadSharedWellnessViewState extends State<DadSharedWellnessView> {
   final _api = AuthenticatedApiClient();
   Future<Map<String, dynamic>>? _future;
   String? _loadedKey;
+  late DateTime _selectedDate = _dateOnly(DateTime.now());
+
+  static DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  bool _matchesSelectedDay(dynamic raw) {
+    if (raw is! String || raw.isEmpty) return false;
+    final dt = DateTime.tryParse(raw)?.toLocal();
+    if (dt == null) return false;
+    return _isSameDay(dt, _selectedDate);
+  }
+
+  String _formatSelectedDayLabel(BuildContext context, bool isTamil) {
+    final today = _dateOnly(DateTime.now());
+    if (_isSameDay(_selectedDate, today)) {
+      return isTamil ? 'இன்று' : 'Today';
+    }
+    final yesterday = today.subtract(const Duration(days: 1));
+    if (_isSameDay(_selectedDate, yesterday)) {
+      return isTamil ? 'நேற்று' : 'Yesterday';
+    }
+    return MaterialLocalizations.of(context).formatShortDate(_selectedDate);
+  }
+
+  Future<void> _pickDate(DadDashboardPalette palette) async {
+    final today = _dateOnly(DateTime.now());
+    final picked = await showIosCupertinoDatePicker(
+      context: context,
+      initialDate: _selectedDate.isAfter(today) ? today : _selectedDate,
+      minimumDate: today.subtract(const Duration(days: 365)),
+      maximumDate: today,
+      accentColor: palette.accentColor,
+      textSecondaryColor: palette.subtitleColor,
+      borderColor: palette.glassBorder,
+    );
+    if (!mounted || picked == null) return;
+    setState(() => _selectedDate = _dateOnly(picked));
+  }
 
   String get _accountKey {
     final s = widget.familyContextStore;
@@ -144,22 +185,35 @@ class _DadSharedWellnessViewState extends State<DadSharedWellnessView> {
           );
         }
 
-        final moods = (data['mood_entries'] is List)
+        final allMoods = (data['mood_entries'] is List)
             ? (data['mood_entries'] as List).whereType<Map>().toList()
             : const <Map>[];
-        final kicks = (data['kick_sessions'] is List)
+        final allKicks = (data['kick_sessions'] is List)
             ? (data['kick_sessions'] as List).whereType<Map>().toList()
             : const <Map>[];
         final nutrition = (data['nutrition'] is Map)
             ? data['nutrition'] as Map
             : const {};
-        final meals = (nutrition['meal_entries'] is List)
+        final allMeals = (nutrition['meal_entries'] is List)
             ? (nutrition['meal_entries'] as List).whereType<Map>().toList()
             : const <Map>[];
-        final water = (nutrition['water_entries'] is List)
+        final allWater = (nutrition['water_entries'] is List)
             ? (nutrition['water_entries'] as List).whereType<Map>().toList()
             : const <Map>[];
         final waterTarget = (nutrition['water_target'] as num?)?.toInt() ?? 8;
+
+        final moods =
+            allMoods.where((m) => _matchesSelectedDay(m['recordedAt'])).toList();
+        final kicks =
+            allKicks.where((k) => _matchesSelectedDay(k['endedAt'])).toList();
+        final meals =
+            allMeals.where((m) => _matchesSelectedDay(m['mealTime'])).toList();
+        final water =
+            allWater.where((w) => _matchesSelectedDay(w['recordedAt'])).toList();
+        final isToday = _isSameDay(_selectedDate, _dateOnly(DateTime.now()));
+        final dayLabel = _formatSelectedDayLabel(context, isTamil);
+        final dayPhraseEn = isToday ? 'today' : 'on $dayLabel';
+        final dayPhraseTa = isToday ? 'இன்று' : '$dayLabel அன்று';
 
         return RefreshIndicator(
           color: palette.accentColor,
@@ -175,6 +229,81 @@ class _DadSharedWellnessViewState extends State<DadSharedWellnessView> {
             ),
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 112),
             children: [
+              DadGlassCard(
+                palette: palette,
+                borderRadius: 18,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Row(
+                  children: [
+                    IconButton(
+                      onPressed: () => setState(
+                        () => _selectedDate =
+                            _selectedDate.subtract(const Duration(days: 1)),
+                      ),
+                      icon: Icon(
+                        Icons.chevron_left_rounded,
+                        color: palette.titleColor,
+                      ),
+                      tooltip: isTamil ? 'முந்தைய நாள்' : 'Previous day',
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => _pickDate(palette),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.calendar_today_rounded,
+                                size: 15,
+                                color: palette.accentColor,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                dayLabel,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: palette.titleColor,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.arrow_drop_down_rounded,
+                                size: 18,
+                                color: palette.subtitleColor,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: isToday
+                          ? null
+                          : () => setState(
+                                () => _selectedDate =
+                                    _selectedDate.add(const Duration(days: 1)),
+                              ),
+                      icon: Icon(
+                        Icons.chevron_right_rounded,
+                        color: isToday
+                            ? palette.subtitleColor.withValues(alpha: 0.35)
+                            : palette.titleColor,
+                      ),
+                      tooltip: isTamil ? 'அடுத்த நாள்' : 'Next day',
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
               if (allowMood) ...[
                 _sectionCard(
                   context: context,
@@ -182,9 +311,9 @@ class _DadSharedWellnessViewState extends State<DadSharedWellnessView> {
                   icon: Icons.mood_rounded,
                   title: isTamil ? 'மனநிலை பதிவுகள்' : 'Mood Updates',
                   emptyText: isTamil
-                      ? 'இன்னும் மனநிலை பதிவுகள் இல்லை.'
-                      : 'No mood entries shared yet.',
-                  items: moods.take(5).map((m) {
+                      ? '$dayPhraseTa மனநிலை பதிவுகள் இல்லை.'
+                      : 'No mood entries shared $dayPhraseEn.',
+                  items: moods.map((m) {
                     final emoji = (m['emoji'] as String?)?.trim() ?? '';
                     final label = (m['label'] as String?)?.trim() ?? '';
                     final notes = (m['notes'] as String?)?.trim() ?? '';
@@ -205,9 +334,9 @@ class _DadSharedWellnessViewState extends State<DadSharedWellnessView> {
                   icon: Icons.touch_app_rounded,
                   title: isTamil ? 'குழந்தை அசைவுகள்' : 'Baby Movement (Kicks)',
                   emptyText: isTamil
-                      ? 'இன்னும் அசைவுப் பதிவுகள் இல்லை.'
-                      : 'No movement sessions shared yet.',
-                  items: kicks.take(5).map((k) {
+                      ? '$dayPhraseTa அசைவுப் பதிவுகள் இல்லை.'
+                      : 'No movement sessions shared $dayPhraseEn.',
+                  items: kicks.map((k) {
                     final count = (k['kickCount'] as num?)?.toInt() ?? 0;
                     return _ItemRow(
                       title: isTamil ? '$count அசைவுகள்' : '$count kicks',
@@ -226,18 +355,18 @@ class _DadSharedWellnessViewState extends State<DadSharedWellnessView> {
                       ? 'ஊட்டச்சத்து & தண்ணீர்'
                       : 'Nutrition & Hydration',
                   emptyText: isTamil
-                      ? 'இன்னும் உணவுப் பதிவுகள் இல்லை.'
-                      : 'No meal or water entries shared yet.',
+                      ? '$dayPhraseTa உணவுப் பதிவுகள் இல்லை.'
+                      : 'No meal or water entries shared $dayPhraseEn.',
                   items: [
                     if (water.isNotEmpty)
                       _ItemRow(
                         title: isTamil
-                            ? 'சமீபத்திய தண்ணீர்: ${water.first['glasses'] ?? 0} / $waterTarget கிளாஸ்'
-                            : 'Latest water: ${water.first['glasses'] ?? 0} / $waterTarget glasses',
+                            ? 'தண்ணீர்: ${water.first['glasses'] ?? 0} / $waterTarget கிளாஸ்'
+                            : 'Water: ${water.first['glasses'] ?? 0} / $waterTarget glasses',
                         subtitle:
                             _formatDateTime(context, water.first['recordedAt']),
                       ),
-                    ...meals.take(4).map((meal) {
+                    ...meals.map((meal) {
                       final title = (meal['title'] as String?)?.trim() ?? '';
                       final done = meal['isCompleted'] == true;
                       return _ItemRow(

@@ -347,6 +347,7 @@ class _MomAssistantViewState extends State<MomAssistantView>
     if (attachment != null) {
       await _uploadAndAnalyzeAttachment(
         attachment: attachment,
+        userText: displayContent,
         langCode: langCode,
         convId: convId,
       );
@@ -394,8 +395,8 @@ class _MomAssistantViewState extends State<MomAssistantView>
               const SizedBox(height: 4),
               Text(
                 isTamil
-                    ? 'இது உங்கள் மருத்துவப் பதிவுகளிலும் சேமிக்கப்படும்.'
-                    : 'It will also be saved to your Health Records.',
+                    ? 'இது மருத்துவப் பதிவுகளில் தானாகச் சேமிக்கப்படாது.'
+                    : 'Used only for this chat — not saved to Health Records.',
                 style: TextStyle(fontSize: 12, color: palette.subtitleColor),
               ),
               const SizedBox(height: 12),
@@ -623,6 +624,7 @@ class _MomAssistantViewState extends State<MomAssistantView>
 
   Future<void> _uploadAndAnalyzeAttachment({
     required RecordAttachment attachment,
+    required String userText,
     required String langCode,
     required String convId,
   }) async {
@@ -661,21 +663,39 @@ class _MomAssistantViewState extends State<MomAssistantView>
       );
 
       final saved = await repo.createRecord(draftRecord);
-      final analyzed = await repo.analyzeRecord(saved.id, language: langCode);
-      final ai = analyzed.aiAnalysis;
+      HealthRecordAIAnalysis? ai;
+      String? analyzeError;
+      try {
+        final analyzed = await repo.analyzeRecord(saved.id, language: langCode);
+        ai = analyzed.aiAnalysis;
+      } catch (e) {
+        debugPrint('analyzeRecord failed (still saving to chat): $e');
+        analyzeError = isTamil
+            ? 'AI சேவை இப்போது பிசியாக உள்ளது. தயவுசெய்து சில வினாடிகளில் மீண்டும் முயற்சிக்கவும்.'
+            : 'AI service is busy right now. Please try attaching and sending again in a few seconds.';
+      } finally {
+        try {
+          await repo.deleteRecord(saved.id);
+        } catch (e) {
+          debugPrint('Temp chat record cleanup failed: $e');
+        }
+      }
 
-      final formatted = ai == null
-          ? (isTamil
-              ? 'அறிக்கை உங்கள் **மருத்துவப் பதிவுகளில்** சேமிக்கப்பட்டது (${attachment.fileName}).'
-              : 'Your report has been saved to **Health Records** (${attachment.fileName}).')
-          : _formatAnalysisMarkdown(ai, attachment.fileName, isTamil);
+      final formatted = ai != null
+          ? _formatAnalysisMarkdown(ai, attachment.fileName, isTamil)
+          : (analyzeError ??
+              (isTamil
+                  ? 'இந்த அறிக்கைக்குச் சுருக்கத்தை உருவாக்க முடியவில்லை (${attachment.fileName}).'
+                  : 'Could not generate a summary for this report (${attachment.fileName}).'));
 
       MomConversation? persistedConv;
       try {
         final serverConvId = _activeConversation?.conversationId;
         final safeTitle =
             recordTitle.length > 120 ? recordTitle.substring(0, 120) : recordTitle;
-        final safeUserMsg = '📎 ${attachment.fileName}';
+        final safeUserMsg = userText.trim().isNotEmpty
+            ? userText.trim()
+            : '📎 ${attachment.fileName}';
         final safeAssistantMsg = formatted.length > 8000
             ? formatted.substring(0, 8000)
             : formatted;
@@ -720,8 +740,8 @@ class _MomAssistantViewState extends State<MomAssistantView>
             SnackBar(
               content: Text(
                 isTamil
-                    ? 'அறிக்கை மருத்துவப் பதிவுகளில் சேமிக்கப்பட்டது, ஆனால் அரட்டை வரலாற்றில் சேமிக்க முடியவில்லை. $reason'
-                    : 'Report saved to Health Records, but could not save to chat history. $reason',
+                    ? 'அரட்டை வரலாற்றில் சேமிக்க முடியவில்லை. $reason'
+                    : 'Could not save this message to chat history. $reason',
               ),
             ),
           );
@@ -807,8 +827,8 @@ class _MomAssistantViewState extends State<MomAssistantView>
     buf.writeln();
     buf.writeln(
       isTamil
-          ? '*இந்த அறிக்கை உங்கள் **மருத்துவப் பதிவுகளிலும்** சேமிக்கப்பட்டது.*'
-          : '*Saved automatically to your **Health Records**.*',
+          ? '*கல்வித் தகவலுக்காக மட்டுமே — மருத்துவரிடம் கலந்து ஆலோசிக்கவும்.*'
+          : '*For educational guidance only — please confirm with your doctor.*',
     );
     return buf.toString().trim();
   }

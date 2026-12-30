@@ -1,0 +1,38 @@
+Test ID,Module,Status,Actual Result,Evidence,Source Location,Notes
+QA-CFG-001,Config & API,PASS,200 healthy + security headers present,qa_audit/evidence/backend_audit_pytest.txt,backend/app/main.py:52,Mocked lifespan
+QA-CFG-002,Config & API,PASS (DEFECT CONFIRMED),Confirmed ValidationError bool_parsing when DEBUG=WARN,qa_audit/evidence/backend_audit_pytest.txt,backend/app/core/config.py:10,Logged as DEF-008
+QA-CFG-003,Config & API,PASS,Raises RuntimeError for localhost origin in prod,qa_audit/evidence/backend_audit_pytest.txt,backend/app/core/config.py:58,Unit
+QA-CFG-004,Config & API,PASS,Raises RuntimeError for DEBUG=True in prod,qa_audit/evidence/backend_audit_pytest.txt,backend/app/core/config.py:58,Unit
+QA-CFG-005,Config & API,PASS,Raises RuntimeError for empty project ID in prod,qa_audit/evidence/backend_audit_pytest.txt,backend/app/core/config.py:58,Unit
+QA-AUTH-001,Auth & RBAC,PASS,All 15 protected endpoints returned 401 + WWW-Authenticate,qa_audit/evidence/backend_audit_pytest.txt,backend/app/core/security.py:29,Mocked lifespan
+QA-AUTH-002,Auth & RBAC,PASS,Stale auth_time (>300s) rejected with 403,qa_audit/evidence/backend_audit_pytest.txt,backend/app/api/v1/endpoints/users.py:92,Mocked
+QA-AUTH-003,Auth & RBAC,PASS,Dad received 403 on all 5 Mom-only routes,qa_audit/evidence/backend_audit_pytest.txt,backend/app/core/security.py:137,Mocked
+QA-AUTH-004,Auth & RBAC,PASS,Mom received 403 on all 3 Dad-only routes,qa_audit/evidence/backend_audit_pytest.txt,backend/app/core/security.py:137,Mocked
+QA-PREG-001,Pregnancy Logic,PASS,EDD=2026-10-08 exactly 280 days after LMP,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/pregnancy_service.py:39,Unit
+QA-PREG-002,Pregnancy Logic,PASS,EDD=2028-07-07 across leap day,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/pregnancy_service.py:39,Unit
+QA-PREG-003,Pregnancy Logic,PASS,All 7 boundary points matched expected week/day/trimester,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/pregnancy_service.py:21,Unit
+QA-PREG-004,Pregnancy Logic,PASS,Future LMP returned 400,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/pregnancy_service.py:23,Unit
+QA-PREG-005,Pregnancy Logic,PASS,EDD > 280 days ahead returned 400,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/pregnancy_service.py:28,Unit
+QA-PREG-006,Pregnancy Logic,PASS,Missing dates returned 400,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/pregnancy_service.py:25,Unit
+QA-PREG-007,Pregnancy Logic,PASS (DEFECT CONFIRMED),Confirmed unbounded gestational_days>1000 / week>140,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/pregnancy_service.py:30,Logged as DEF-009
+QA-PREG-008,Pregnancy Logic,PASS (DEFECT CONFIRMED),Confirmed get_profile called with empty kwargs (UTC=0),qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/ai_service.py:73,Logged as DEF-010
+QA-FAM-001,Family Linking,PASS (DEFECT CONFIRMED),Confirmed 404 (no invite) vs 400 (wrong code),qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/family_service.py:310,Logged as DEF-005
+QA-FAM-002,Family Linking,PASS,Returns 429 when code_attempts>=5,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/family_service.py:322,Unit
+QA-STOR-001,File Storage,PASS,All 6 traversal/invalid paths raised ValueError,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/storage_service.py:55,Unit
+QA-STOR-002,File Storage,PASS,All 3 valid path patterns accepted,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/storage_service.py:55,Unit
+QA-STOR-003,File Storage,PASS,Valid signatures accepted; exe/html/sh/empty rejected 400,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/health_record_service.py:224,Unit
+QA-STOR-004,File Storage,PASS (DEFECT CONFIRMED),Confirmed http:// URL accepted without prod guard,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/storage_service.py:42,Logged as DEF-012
+QA-AI-001,AI Safety,PASS,All required medical/security guardrail phrases present,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/ai_service.py:19,Unit
+QA-AI-002,AI Safety,PASS,No-guess instruction present when week missing,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/ai_service.py:165,Unit
+QA-AI-003,AI Safety,PASS,Postpartum stage & delivery date injected,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/ai_service.py:152,Unit
+QA-AI-004,AI Safety,PASS,Invalid role rejected with 403,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/ai_service.py:114,Unit
+QA-AI-005,AI Safety,PASS,Chat returned 200; 200; 429 at limit=2,qa_audit/evidence/backend_audit_pytest.txt,backend/app/api/v1/endpoints/ai.py:51,Mocked
+QA-AI-006,AI Safety,PASS (DEFECT CONFIRMED),record-summary returned 200; 200; 200 at limit=1,qa_audit/evidence/backend_audit_pytest.txt,backend/app/api/v1/endpoints/ai.py:109,Logged as DEF-011
+QA-NOTIF-001,Notifications,PASS,Oversized title/body rejected with ValueError,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/fcm_sender.py:32,Unit
+QA-NOTIF-002,Notifications,PASS,Unsupported category rejected with ValueError,qa_audit/evidence/backend_audit_pytest.txt,backend/app/services/fcm_sender.py:30,Unit
+QA-FLT-PREG-001..004,Flutter Pregnancy,BLOCKED,Flutter CLI hung in sandbox,N/A,qa_audit/automated_tests/flutter/pregnancy_and_baby_audit_test.dart,Run in local terminal
+QA-FLT-BABY-001..002,Baby Development,BLOCKED,Flutter CLI hung in sandbox,N/A,lib/features/mom/baby/baby_development_data.dart,Static mismatch logged as DEF-004
+QA-LIVE-001,E2E Live,BLOCKED,No network / approved live test run in sandbox,N/A,backend/tests/phase2_live.py,Requires isolated live approval
+QA-LIVE-002,AI Live,BLOCKED,No network / approved Gemini quota in sandbox,N/A,backend/app/services/ai_service.py,Requires clinical + live review
+QA-LIVE-003,Notifications Live,BLOCKED,No physical device / adb in sandbox,N/A,lib/core/notifications/firebase_messaging_service.dart,Manual device test required
+QA-BLD-001,Build & Release,FAIL (STATIC),Debug signing & com.example.momcareai in release block,android/app/build.gradle.kts,android/app/build.gradle.kts:45,Logged as DEF-001 & DEF-002

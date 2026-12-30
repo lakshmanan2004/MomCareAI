@@ -49,14 +49,19 @@ class DartIoHttpJsonClient implements HttpJsonClient {
   }) async {
     try {
       final request = await _httpClient.openUrl(method, uri).timeout(timeout);
-      request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+      request.headers.set(
+        HttpHeaders.contentTypeHeader,
+        'application/json; charset=utf-8',
+      );
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
       headers?.forEach((key, value) {
         request.headers.set(key, value);
       });
 
       if (body != null) {
-        request.write(jsonEncode(body));
+        final encoded = utf8.encode(jsonEncode(body));
+        request.contentLength = encoded.length;
+        request.add(encoded);
       }
 
       final response = await request.close().timeout(timeout);
