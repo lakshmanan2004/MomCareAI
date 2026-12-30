@@ -1,0 +1,9 @@
+# Copy this file to android/key.properties (NEVER commit key.properties or any .jks/.keystore file).
+# Generate a production upload keystore locally or via your CI secret manager:
+#   keytool -genkey -v -keystore android/app/upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+#
+# Reference paths relative to android/ (e.g. app/upload-keystore.jks) or an absolute path outside the repo.
+storePassword=REPLACE_WITH_STORE_PASSWORD
+keyPassword=REPLACE_WITH_KEY_PASSWORD
+keyAlias=upload
+storeFile=app/upload-keystore.jks

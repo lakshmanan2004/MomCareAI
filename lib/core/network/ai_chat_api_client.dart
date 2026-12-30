@@ -96,9 +96,11 @@ class AiChatApiClient {
     required String language,
     int? pregnancyWeek,
   }) async {
+    final utcOffsetMinutes = DateTime.now().timeZoneOffset.inMinutes.clamp(-720, 840);
     final payload = <String, dynamic>{
       'message': message.trim(),
       'language': language == 'ta' ? 'ta' : 'en',
+      'utc_offset': utcOffsetMinutes,
       if (conversationId != null && conversationId.trim().isNotEmpty)
         'conversation_id': conversationId.trim(),
       if (pregnancyWeek != null && pregnancyWeek >= 1 && pregnancyWeek <= 45)

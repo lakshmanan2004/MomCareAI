@@ -3,6 +3,8 @@ services:
     name: momcareai-api
     runtime: docker
     rootDir: backend
+    # DEF-017: Free tier sleeps after inactivity (30-60s+ cold starts, no SLA).
+    # Upgrade only after explicit approval before public production launch.
     plan: free
     healthCheckPath: /health
     autoDeploy: true

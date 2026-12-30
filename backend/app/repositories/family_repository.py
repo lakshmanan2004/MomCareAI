@@ -146,16 +146,36 @@ class FamilyRepository:
         })
 
     @staticmethod
-    def increment_code_attempts(invitation_id: str) -> int:
+    def increment_code_attempts(invitation_id: str, max_attempts: int = 5) -> int:
+        """Atomically increment failed invite-code attempts inside a Firestore transaction."""
         db = get_firestore_client()
         ref = db.collection("family_invitations").document(invitation_id)
-        snap = ref.get().to_dict() or {}
-        next_count = int(snap.get("code_attempts") or 0) + 1
-        ref.update({
-            "code_attempts": next_count,
-            "updated_at": datetime.now(timezone.utc),
-        })
-        return next_count
+
+        @firestore.transactional
+        def _bump(tx):
+            snap = ref.get(transaction=tx)
+            data = snap.to_dict() if snap.exists else None
+            if not data or data.get("status") != "pending":
+                return max_attempts
+            now = datetime.now(timezone.utc)
+            if FamilyRepository._expired(data, now):
+                tx.update(ref, {"status": "expired", "expired_at": now})
+                return max_attempts
+            current = int(data.get("code_attempts") or 0)
+            if current >= max_attempts:
+                return current
+            next_count = current + 1
+            updates = {
+                "code_attempts": next_count,
+                "updated_at": now,
+            }
+            if next_count >= max_attempts:
+                updates["status"] = "locked"
+                updates["locked_at"] = now
+            tx.update(ref, updates)
+            return next_count
+
+        return _bump(db.transaction())
 
     @staticmethod
     def cancel_pending_invitation(mom_uid: str):

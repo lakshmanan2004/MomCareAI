@@ -19,7 +19,9 @@ def test_leap_and_trimester_boundaries(days):
     assert result == dict(gestational_days=days, pregnancy_week=days // 7, day_in_week=days % 7,
                           remaining_days=max(0, 280 - days), progress=min(1, days / 280),
                           trimester=1 if days < 98 else 2 if days < 196 else 3,
-                          days_past_due=max(0, days - 280))
+                          days_past_due=max(0, days - 280),
+                          is_overdue=days > 280,
+                          needs_date_review=days > 315)
 
 
 def test_due_only_and_override():

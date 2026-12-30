@@ -129,7 +129,7 @@ def test_claim_invitation_too_many_attempts_returns_429(monkeypatch):
     assert resp.status_code == 429
 
 
-def test_claim_invitation_missing_returns_404(monkeypatch):
+def test_claim_invitation_missing_returns_uniform_400(monkeypatch):
     monkeypatch.setattr(
         family_service.FamilyRepository,
         "get_pending_invitation_by_email",
@@ -143,4 +143,5 @@ def test_claim_invitation_missing_returns_404(monkeypatch):
             "password": "StrongPassword123",
         },
     )
-    assert resp.status_code == 404
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == FamilyService._GENERIC_CLAIM_ERROR

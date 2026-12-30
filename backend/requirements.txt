@@ -1,26 +1,27 @@
+# Production direct dependencies for MomCare AI backend.
+# Exact versions verified against Python 3.14.3 (local venv) and pip check.
+# Install reproducibly with:
+#   pip install -r requirements.txt -c constraints.txt
+# Development/test dependencies live in requirements-dev.txt.
 
-fastapi
-uvicorn[standard]
+fastapi==0.168.1
+uvicorn[standard]==0.57.0
 
-# Firebase
-firebase-admin
+# Firebase Admin SDK (Auth, Firestore, FCM)
+firebase-admin==7.8.0
 
 # Google Gemini AI
-google-genai
+google-genai==3.10.0
 
 # Configuration and Environment
-pydantic-settings
-python-dotenv
+pydantic-settings==2.16.4
+python-dotenv==1.2.4
 
-# HTTP Requests
-httpx
+# HTTP Requests (Supabase Storage, Brevo email)
+httpx==0.28.1
 
 # File Uploads
-python-multipart
+python-multipart==0.0.34
 
-# Email Validation
-email-validator
-
-# Testing
-pytest
-pytest-asyncio
+# Email Validation (Pydantic EmailStr)
+email-validator==2.4.0

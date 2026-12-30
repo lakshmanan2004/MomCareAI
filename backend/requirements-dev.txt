@@ -1,0 +1,9 @@
+# Development and testing dependencies for MomCare AI backend.
+# Install with:
+#   pip install -r requirements-dev.txt -c constraints.txt
+
+-r requirements.txt
+
+# Testing
+pytest==9.2.0
+pytest-asyncio==1.5.0

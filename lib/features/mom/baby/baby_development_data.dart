@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/data/baby_development_reference.dart';
+
 enum BabyDevelopmentLoadStatus { loading, ready, empty, error }
 
 class BabyDevelopmentTopic {
@@ -57,15 +59,17 @@ class BabyDevelopmentDataSource {
   }
 
   static BabyWeekReference referenceForWeek(int week) {
-    final safeWeek = week.clamp(minWeek, maxWeek);
+    final safeWeek = BabyDevelopmentReference.normalizeWeek(week);
     final trimester = safeWeek <= 13
         ? '1st Trimester'
         : (safeWeek <= 27 ? '2nd Trimester' : '3rd Trimester');
 
-    final snapshot = _weekSnapshots[safeWeek];
-    final size = snapshot?.size ?? _fallbackSize(safeWeek);
-    final length = snapshot?.length ?? _fallbackLength(safeWeek);
-    final weight = snapshot?.weight ?? _fallbackWeight(safeWeek);
+    final size = BabyDevelopmentReference.sizeComparisonForWeek(safeWeek);
+    final milestone = BabyDevelopmentReference.milestoneForWeek(safeWeek);
+    final length =
+        milestone?.formattedLength ?? BabyDevelopmentReference.unavailableLabel;
+    final weight =
+        milestone?.formattedWeight ?? BabyDevelopmentReference.unavailableLabel;
 
     return BabyWeekReference(
       week: safeWeek,
@@ -201,46 +205,4 @@ class BabyDevelopmentDataSource {
     }
     return 'During the 3rd Trimester, extra weight and baby growth can cause pelvic pressure, shortness of breath, or sleep discomfort. Side-lying rest and regular prenatal checkups are important.';
   }
-
-  static String _fallbackSize(int week) {
-    if (week <= 6) return 'Tiny seed';
-    if (week <= 10) return 'Strawberry';
-    if (week <= 14) return 'Peach';
-    if (week <= 18) return 'Sweet pepper';
-    if (week <= 22) return 'Papaya';
-    if (week <= 26) return 'Ear of corn';
-    if (week <= 30) return 'Cabbage';
-    if (week <= 34) return 'Cantaloupe';
-    if (week <= 37) return 'Honeydew';
-    return 'Small watermelon';
-  }
-
-  static String _fallbackLength(int week) {
-    if (week < 8) return 'Under 2 cm (est.)';
-    final approxCm = ((week - 6) * 1.45).round().clamp(2, 52);
-    return '~$approxCm cm (est.)';
-  }
-
-  static String _fallbackWeight(int week) {
-    if (week < 12) return 'Under 15 g (est.)';
-    if (week <= 20) return '~${(week - 10) * 30} g (est.)';
-    if (week <= 30) return '~${300 + ((week - 20) * 110)} g (est.)';
-    return '~${1400 + ((week - 30) * 210)} g (est.)';
-  }
-
-  static const Map<int, ({String size, String length, String weight})>
-      _weekSnapshots = {
-    12: (size: 'Plum', length: '~5.4 cm (est.)', weight: '~14 g (est.)'),
-    16: (size: 'Avocado', length: '~11.6 cm (est.)', weight: '~100 g (est.)'),
-    20: (size: 'Banana', length: '~25.6 cm (est.)', weight: '~300 g (est.)'),
-    24: (size: 'Ear of corn', length: '~30 cm (est.)', weight: '~600 g (est.)'),
-    28: (size: 'Eggplant', length: '~37.6 cm (est.)', weight: '~1.0 kg (est.)'),
-    32: (size: 'Squash', length: '~42.4 cm (est.)', weight: '~1.7 kg (est.)'),
-    36: (size: 'Romaine', length: '~47.4 cm (est.)', weight: '~2.6 kg (est.)'),
-    40: (
-      size: 'Small watermelon',
-      length: '~51 cm (est.)',
-      weight: '~3.4 kg (est.)',
-    ),
-  };
 }

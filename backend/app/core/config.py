@@ -1,7 +1,14 @@
 
 from functools import lru_cache
+import logging
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
+
+_TRUTHY_BOOL_VALUES = {"1", "true", "yes", "on"}
+_FALSY_BOOL_VALUES = {"0", "false", "no", "off", ""}
 
 
 class Settings(BaseSettings):
@@ -10,12 +17,40 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     API_V1_PREFIX: str = "/api/v1"
 
+    @field_validator("DEBUG", mode="before")
+    @classmethod
+    def _parse_debug_safely(cls, value: object) -> bool:
+        """DEF-008: Coerce unrelated host env values (e.g. DEBUG=WARN) safely to False."""
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, int):
+            return value == 1
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            if normalized in _TRUTHY_BOOL_VALUES:
+                return True
+            if normalized in _FALSY_BOOL_VALUES:
+                return False
+            logger.warning(
+                "Unrecognized DEBUG environment value; defaulting DEBUG to False."
+            )
+            return False
+        logger.warning("Invalid DEBUG environment value type; defaulting DEBUG to False.")
+        return False
+
     ALLOWED_ORIGINS: str = "http://localhost:3000,http://localhost:8080"
 
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     AI_RATE_LIMIT_MAX_REQUESTS: int = 20
     AI_RATE_LIMIT_WINDOW_SECONDS: int = 60
+
+    INVITE_CODE_SECRET: str = ""
+    INVITE_CLAIM_RATE_LIMIT_MAX_REQUESTS: int = 10
+    INVITE_CLAIM_RATE_LIMIT_WINDOW_SECONDS: int = 300
+
+    TRUST_PROXY_HEADERS: bool = False
+    TRUSTED_PROXY_COUNT: int = 0
 
     FIREBASE_PROJECT_ID: str = ""
     FIREBASE_CREDENTIALS_PATH: str = ""
@@ -69,6 +104,10 @@ class Settings(BaseSettings):
             )
         if not self.FIREBASE_PROJECT_ID.strip():
             raise RuntimeError("FIREBASE_PROJECT_ID must be configured in production.")
+        if len(self.INVITE_CODE_SECRET.strip()) < 32:
+            raise RuntimeError(
+                "INVITE_CODE_SECRET must be at least 32 characters in production."
+            )
 
 
 @lru_cache

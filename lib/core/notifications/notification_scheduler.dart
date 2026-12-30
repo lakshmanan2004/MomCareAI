@@ -14,8 +14,13 @@ import '../../features/authentication/auth_models.dart';
 import '../../features/mom/health/appointments_screen.dart';
 import '../../features/mom/notifications/family_activity_screen.dart';
 
-/// Device-local scheduling for non-urgent reminders. Server inbox/push state
-/// remains authoritative; this layer only mirrors authorized local reminders.
+/// Device-local scheduling for non-urgent, best-effort reminders.
+///
+/// Server inbox/push state remains authoritative; this layer only mirrors
+/// authorized local reminders. Delivery timing is subject to Android Doze mode,
+/// battery optimization, denied/revoked permissions, device restarts, and OEM
+/// background restrictions. Never represent these reminders as guaranteed
+/// emergency or critical medical alerts.
 class NotificationScheduler {
   NotificationScheduler._();
   static final instance = NotificationScheduler._();
@@ -212,18 +217,44 @@ class NotificationScheduler {
         playSound: true,
       ),
     );
+    // DEF-006: Check exact-alarm capability before requesting exact scheduling.
+    // Never request exact alarms automatically or fail when denied/revoked.
+    final androidPlugin = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    bool canScheduleExact = false;
     try {
-      await _plugin.zonedSchedule(
-        id: _id(scope, key),
-        title: title,
-        body: body,
-        scheduledDate: when,
-        notificationDetails: details,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        payload: '$payloadPrefix:$key',
-      );
+      canScheduleExact =
+          await androidPlugin?.canScheduleExactNotifications() ?? false;
     } catch (_) {
-      // Fallback cleanly when exact alarms are restricted on the device.
+      canScheduleExact = false;
+    }
+
+    if (canScheduleExact) {
+      try {
+        await _plugin.zonedSchedule(
+          id: _id(scope, key),
+          title: title,
+          body: body,
+          scheduledDate: when,
+          notificationDetails: details,
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+          payload: '$payloadPrefix:$key',
+        );
+      } catch (_) {
+        // Fallback cleanly if permission is revoked between check and schedule.
+        await _plugin.zonedSchedule(
+          id: _id(scope, key),
+          title: title,
+          body: body,
+          scheduledDate: when,
+          notificationDetails: details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          payload: '$payloadPrefix:$key',
+        );
+      }
+    } else {
       await _plugin.zonedSchedule(
         id: _id(scope, key),
         title: title,

@@ -1,6 +1,9 @@
 import json
+import logging
 
 from fastapi import Response, APIRouter, Depends, HTTPException
+
+logger = logging.getLogger(__name__)
 from google.cloud import firestore
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -235,7 +238,12 @@ def update(module: str, change: Change, user: dict = Depends(require_role("mom")
             memory_media.remove(parent, key)
         raise
     for key in removed:
-        memory_media.remove(parent, key)
+        try:
+            memory_media.remove(parent, key)
+        except Exception as exc:
+            # DEF-017: Do not fail an already-committed Firestore update if
+            # storage cleanup hits a transient error; key stays tracked as retired.
+            logger.warning("Retired memory photo cleanup deferred: %s", type(exc).__name__)
     return {"revision": revision}
 
 

@@ -162,16 +162,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Kick Counter'));
-    await tester.tap(find.text('Kick Counter'));
+    await tester.ensureVisible(find.text('View All Features'));
+    await tester.tap(find.text('View All Features'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('Count Baby Movements'));
+    await tester.tap(find.text('Count Baby Movements'));
     await tester.pumpAndSettle();
     expect(find.byType(KickCounterScreen), findsOneWidget);
 
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Mood Tracker'));
-    await tester.tap(find.text('Mood Tracker'));
+    await tester.ensureVisible(find.text('How are you feeling?'));
+    await tester.tap(find.text('How are you feeling?'));
     await tester.pumpAndSettle();
     expect(find.byType(MoodTrackerScreen), findsOneWidget);
   });

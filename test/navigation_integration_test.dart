@@ -81,13 +81,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
 
-    // Baby Development -> Baby tab
-    await tester.ensureVisible(find.text('Baby Development'));
-    await tester.tap(find.text('Baby Development'));
+    // Baby’s Weekly Growth -> Baby tab
+    await tester.ensureVisible(find.text('Baby’s Weekly Growth'));
+    await tester.tap(find.text('Baby’s Weekly Growth'));
     await tester.pumpAndSettle();
     expect(find.byType(BabyDevelopmentView), findsOneWidget);
 
-    // Return Home -> Nutrition & Diet -> NutritionDashboardScreen
+    // Return Home -> Food & Nutrition -> NutritionDashboardScreen
     await tester.tap(
       find.descendant(
         of: find.byType(LiquidGlassBottomNavBar),
@@ -95,8 +95,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Nutrition & Diet'));
-    await tester.tap(find.text('Nutrition & Diet'));
+    await tester.ensureVisible(find.text('Food & Nutrition'));
+    await tester.tap(find.text('Food & Nutrition'));
     await tester.pumpAndSettle();
     expect(find.byType(NutritionDashboardScreen), findsOneWidget);
     Navigator.of(
@@ -104,9 +104,9 @@ void main() {
     ).pop();
     await tester.pumpAndSettle();
 
-    // Return Home -> Appointments -> AppointmentsDashboardScreen
-    await tester.ensureVisible(find.text('Appointments'));
-    await tester.tap(find.text('Appointments'));
+    // Return Home -> Doctor Appointments -> AppointmentsDashboardScreen
+    await tester.ensureVisible(find.text('Doctor Appointments'));
+    await tester.tap(find.text('Doctor Appointments'));
     await tester.pumpAndSettle();
     expect(find.byType(AppointmentsDashboardScreen), findsOneWidget);
   });

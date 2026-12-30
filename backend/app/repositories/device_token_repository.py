@@ -28,7 +28,7 @@ class DeviceTokenRepository:
             "token": token,
             "platform": platform,
             "updated_at": now,
-            "created_at": (ref.get().to_dict() or {}).get("created_at", now),
+            "created_at": existing.get("created_at", now),
         })
 
     @classmethod

@@ -57,6 +57,7 @@ class AIService:
     def get_verified_pregnancy_context(
         uid: str,
         portal_role: str,
+        utc_offset: int = 0,
     ) -> tuple[int | None, dict | None]:
         """Return only pregnancy context the authenticated user may access."""
         user = UserRepository.get_user(uid)
@@ -64,10 +65,13 @@ class AIService:
         if not isinstance(family_id, str) or not family_id.strip():
             return None, None
 
+        safe_offset = max(-720, min(840, int(utc_offset or 0)))
         try:
+            profile_kwargs = {"offset": safe_offset} if safe_offset else {}
             profile = PregnancyService.get_profile(
                 family_id.strip(),
                 {"uid": uid, "role": portal_role},
+                **profile_kwargs,
             )
         except HTTPException as exc:
             if exc.status_code in (status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND):

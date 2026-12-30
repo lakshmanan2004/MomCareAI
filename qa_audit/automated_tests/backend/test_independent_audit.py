@@ -61,11 +61,10 @@ def test_qa_cfg_001_health_and_security_headers(client):
 
 
 def test_qa_cfg_002_debug_env_non_boolean_crashes_settings(monkeypatch):
-    """DEFECT CHECK: On Windows hosts where DEBUG=WARN is set in env, Settings() fails."""
+    """Phase 06 (DEF-008): Non-boolean DEBUG=WARN safely coerces to False."""
     monkeypatch.setenv("DEBUG", "WARN")
-    with pytest.raises(Exception) as exc_info:
-        Settings(_env_file=None)
-    assert "bool_parsing" in str(exc_info.value)
+    s = Settings(_env_file=None)
+    assert s.DEBUG is False
 
 
 def test_qa_cfg_003_production_rejects_wildcard_or_localhost_origins():
@@ -250,25 +249,23 @@ def test_qa_preg_006_no_dates_rejected():
 
 
 def test_qa_preg_007_extreme_past_due_not_bounded():
-    """DEFECT CHARACTERIZATION: EDD 2 years in the past produces Week 144+ silently."""
+    """Phase 06 (DEF-009): Extreme past-due EDD flagged with needs_date_review without mutating dates."""
     today = date(2026, 12, 30)
     old_edd = date(2024, 12, 30)
     progress = PregnancyService.calculate_pregnancy_progress(
         expected_due_date=old_edd, today=today
     )
-    # Documenting actual current behavior: unbounded gestational_days / week
-    assert progress["gestational_days"] > 1000
-    assert progress["pregnancy_week"] > 140
+    assert progress["is_overdue"] is True
+    assert progress["needs_date_review"] is True
     assert progress["progress"] == 1.0
 
 
 def test_qa_preg_008_ai_context_drops_timezone_offset():
-    """DEFECT CHECK: AIService.get_verified_pregnancy_context does not pass user utc_offset."""
+    """Phase 06 (DEF-010): AIService.get_verified_pregnancy_context propagates utc_offset."""
     with patch("app.services.ai_service.UserRepository.get_user", return_value={"family_id": "fam_1"}), \
          patch("app.services.ai_service.PregnancyService.get_profile", return_value={"pregnancy_progress": {"pregnancy_week": 20}}) as mock_get:
-        AIService.get_verified_pregnancy_context("mom_1", "mom")
-        # Called without offset kwarg -> defaults to UTC (0)
-        assert mock_get.call_args.kwargs == {}
+        AIService.get_verified_pregnancy_context("mom_1", "mom", utc_offset=330)
+        assert mock_get.call_args.kwargs == {"offset": 330}
 
 
 # ---------------------------------------------------------------------------
@@ -276,7 +273,7 @@ def test_qa_preg_008_ai_context_drops_timezone_offset():
 # ---------------------------------------------------------------------------
 
 def test_qa_fam_001_invite_claim_enumerates_email_existence():
-    """DEFECT CHARACTERIZATION: returns 404 when no invite vs 400 when invite exists."""
+    """Phase 04 (DEF-005): Missing invite and wrong code return uniform 400 + identical detail."""
     with patch("app.services.family_service.FamilyRepository.get_pending_invitation_by_email", return_value=None):
         with pytest.raises(HTTPException) as exc_missing:
             FamilyService.claim_invitation_with_code(
@@ -284,7 +281,6 @@ def test_qa_fam_001_invite_claim_enumerates_email_existence():
                 invite_code="123456",
                 password="StrongPassword123!",
             )
-    assert exc_missing.value.status_code == 404
 
     _, code_hash = FamilyService._generate_invite_code()
     with patch(
@@ -297,7 +293,10 @@ def test_qa_fam_001_invite_claim_enumerates_email_existence():
                 invite_code="000000",
                 password="StrongPassword123!",
             )
+
+    assert exc_missing.value.status_code == 400
     assert exc_wrong.value.status_code == 400
+    assert exc_missing.value.detail == exc_wrong.value.detail
 
 
 def test_qa_fam_002_invite_claim_blocks_after_max_attempts():
@@ -352,12 +351,15 @@ def test_qa_stor_003_magic_byte_validation():
 
 
 def test_qa_stor_004_http_supabase_url_allowed_by_config():
-    """DEFECT CHARACTERIZATION: StorageService._get_config accepts plain http:// URL."""
-    with patch("app.services.storage_service.settings.SUPABASE_URL", "http://insecure.example.test"), \
+    """Phase 06 (DEF-012): http:// Supabase URL rejected in production."""
+    from app.services.storage_service import StorageConfigurationError
+
+    with patch("app.services.storage_service.settings.APP_ENV", "production"), \
+         patch("app.services.storage_service.settings.SUPABASE_URL", "http://insecure.example.test"), \
          patch("app.services.storage_service.settings.SUPABASE_SERVICE_ROLE_KEY", "dummy-key"), \
          patch("app.services.storage_service.settings.SUPABASE_STORAGE_BUCKET", "health-records"):
-        url, _, _ = StorageService._get_config()
-    assert url.startswith("http://")
+        with pytest.raises(StorageConfigurationError, match="HTTPS"):
+            StorageService._get_config()
 
 
 # ---------------------------------------------------------------------------
@@ -446,7 +448,7 @@ def test_qa_ai_005_rate_limit_enforced_on_chat(client):
 
 
 def test_qa_ai_006_record_summary_endpoint_has_no_rate_limit(client):
-    """DEFECT CHARACTERIZATION: POST /ai/conversations/record-summary bypasses _enforce_rate_limit."""
+    """Phase 06 (DEF-011): POST /ai/conversations/record-summary now enforces rate limit."""
     def fake_mom_profile(uid):
         return {"uid": uid, "role": "mom", "family_id": "fam_1", "deletion_status": "active"}
 
@@ -467,7 +469,7 @@ def test_qa_ai_006_record_summary_endpoint_has_no_rate_limit(client):
             ).status_code
             for _ in range(3)
         ]
-    assert statuses == [200, 200, 200]
+    assert statuses == [200, 429, 429]
 
 
 # ---------------------------------------------------------------------------

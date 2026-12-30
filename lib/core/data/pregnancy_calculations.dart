@@ -1,3 +1,5 @@
+import 'baby_development_reference.dart';
+
 class CalculatedPregnancyStats {
   const CalculatedPregnancyStats({
     required this.lastMenstrualPeriod,
@@ -79,16 +81,6 @@ class PregnancyCalculations {
     );
   }
 
-  static String _babySizeForWeek(int week) {
-    if (week <= 6) return 'About the size of a tiny seed';
-    if (week <= 10) return 'About the size of a strawberry';
-    if (week <= 14) return 'About the size of a peach';
-    if (week <= 18) return 'About the size of a sweet pepper';
-    if (week <= 22) return 'About the size of a papaya';
-    if (week <= 26) return 'About the size of an ear of corn';
-    if (week <= 30) return 'About the size of a cabbage';
-    if (week <= 34) return 'About the size of a cantaloupe';
-    if (week <= 37) return 'About the size of a honeydew';
-    return 'About the size of a small watermelon';
-  }
+  static String _babySizeForWeek(int week) =>
+      BabyDevelopmentReference.dashboardSizeComparison(week);
 }

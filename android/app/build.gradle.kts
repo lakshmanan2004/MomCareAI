@@ -1,3 +1,7 @@
+import java.io.FileInputStream
+import java.util.Properties
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     id("com.google.gms.google-services")
@@ -5,8 +9,54 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// DEF-001: Load release signing credentials from ignored android/key.properties.
+// Never fall back to debug signing for release builds.
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties()
+val hasKeystoreProperties = keystorePropertiesFile.exists()
+if (hasKeystoreProperties) {
+    FileInputStream(keystorePropertiesFile).use { stream ->
+        keystoreProperties.load(stream)
+    }
+}
+
+val requiredSigningKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+val isReleaseBuildRequested = gradle.startParameter.taskNames.any { task ->
+    task.contains("release", ignoreCase = true)
+}
+
+if (isReleaseBuildRequested) {
+    if (!hasKeystoreProperties) {
+        throw GradleException(
+            "DEF-001 guard: Missing android/key.properties for release signing. " +
+                "Copy android/key.properties.example to android/key.properties and configure your upload keystore."
+        )
+    }
+    val missingKeys = requiredSigningKeys.filter { key ->
+        keystoreProperties.getProperty(key)?.trim().isNullOrEmpty()
+    }
+    if (missingKeys.isNotEmpty()) {
+        throw GradleException(
+            "DEF-001 guard: Incomplete android/key.properties. Missing: ${missingKeys.joinToString(", ")}"
+        )
+    }
+    val configuredStoreFile = rootProject.file(keystoreProperties.getProperty("storeFile")!!.trim())
+    if (!configuredStoreFile.exists()) {
+        throw GradleException(
+            "DEF-001 guard: Release keystore file not found at ${configuredStoreFile.path}."
+        )
+    }
+}
+
+// DEF-002: Production reverse-domain Android application ID.
+// Override temporarily with -PAPP_ID=<id> only when testing against legacy Firebase config.
+val resolvedApplicationId = (project.findProperty("APP_ID") as String?)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: "com.momcareai.app"
+
 android {
-    namespace = "com.example.momcareai"
+    namespace = "com.momcareai.app"
     // flutter_local_notifications 23 requires Android API 37 at compile time;
     // runtime support remains governed by minSdk/targetSdk below.
     compileSdk = 37
@@ -19,8 +69,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.momcareai"
+        applicationId = resolvedApplicationId
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -33,6 +82,19 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasKeystoreProperties &&
+            requiredSigningKeys.all { !keystoreProperties.getProperty(it)?.trim().isNullOrEmpty() }
+        ) {
+            create("release") {
+                keyAlias = keystoreProperties.getProperty("keyAlias")!!.trim()
+                keyPassword = keystoreProperties.getProperty("keyPassword")!!.trim()
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile")!!.trim())
+                storePassword = keystoreProperties.getProperty("storePassword")!!.trim()
+            }
+        }
+    }
+
     buildTypes {
         debug {
             if (System.getenv("MOMCARE_ISOLATED_QA") == "1") {
@@ -40,9 +102,7 @@ android {
             }
         }
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 }

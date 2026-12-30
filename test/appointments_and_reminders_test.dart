@@ -174,7 +174,7 @@ void main() {
       expect(find.text('Next Appointment'), findsOneWidget);
       expect(find.text('Dr. Priya · Sunrise Hospital'), findsOneWidget);
 
-      final apptsCard = find.text('Appointments').first;
+      final apptsCard = find.text('Doctor Appointments').first;
       await tester.ensureVisible(apptsCard);
       await tester.tap(apptsCard);
       await tester.pumpAndSettle();

@@ -17,21 +17,19 @@ void main() {
 
     expect(find.text('Welcome to MomCare AI'), findsOneWidget);
     expect(
-      find.text('Choose your space for a more connected pregnancy journey.'),
+      find.text(
+        'Choose your space. You can switch accounts or portals anytime from Profile.',
+      ),
       findsOneWidget,
     );
     expect(find.text('Mom Portal'), findsOneWidget);
     expect(
-      find.text(
-        'Your personal space for pregnancy care, health tracking and baby development.',
-      ),
+      find.text('Health, baby growth, appointments, and personal care.'),
       findsOneWidget,
     );
     expect(find.text('Dad Portal'), findsOneWidget);
     expect(
-      find.text(
-        'Stay connected, support your partner and follow every special milestone.',
-      ),
+      find.text('Shared updates and ways to support Mom.'),
       findsOneWidget,
     );
   });

@@ -42,12 +42,16 @@ void main() {
     expect(find.text('Week 24'), findsOneWidget);
     expect(find.text('Sample Preview'), findsNWidgets(2));
 
-    expect(find.text('Baby Development'), findsOneWidget);
-    expect(find.text('Health Records'), findsOneWidget);
-    expect(find.text('Nutrition & Diet'), findsOneWidget);
-    expect(find.text('Appointments'), findsOneWidget);
-    expect(find.text('Mood Tracker'), findsOneWidget);
-    expect(find.text('Kick Counter'), findsOneWidget);
+    expect(find.text('Baby’s Weekly Growth'), findsOneWidget);
+    expect(find.text('Reports & Medical Records'), findsOneWidget);
+    expect(find.text('Doctor Appointments'), findsOneWidget);
+    expect(find.text('Food & Nutrition'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('View All Features'));
+    await tester.tap(find.text('View All Features'));
+    await tester.pumpAndSettle();
+    expect(find.text('How are you feeling?'), findsOneWidget);
+    expect(find.text('Count Baby Movements'), findsOneWidget);
 
     expect(find.text('Water Intake'), findsOneWidget);
     expect(find.text('5 / 8 glasses'), findsOneWidget);
@@ -118,7 +122,7 @@ void main() {
       find.descendant(of: nav, matching: find.byIcon(Icons.home_rounded)),
     );
     await tester.pumpAndSettle();
-    final appointmentsCard = find.text('Appointments');
+    final appointmentsCard = find.text('Doctor Appointments');
     await tester.ensureVisible(appointmentsCard);
     await tester.tap(appointmentsCard);
     await tester.pumpAndSettle();

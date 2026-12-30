@@ -40,6 +40,11 @@ class StorageService:
             raise StorageConfigurationError(
                 "Supabase attachment storage is not configured."
             )
+        is_prod = settings.APP_ENV.strip().lower() == "production"
+        if is_prod and not url.startswith("https://"):
+            raise StorageConfigurationError(
+                "Supabase storage URL must use HTTPS in production."
+            )
         if not (url.startswith("https://") or url.startswith("http://")):
             raise StorageConfigurationError(
                 "Supabase storage URL configuration is invalid."

@@ -200,7 +200,7 @@ void main() {
 
       await tester.pumpWidget(_wrapTestApp(const MomHomeScreen()));
       await tester.pumpAndSettle();
-      final nutritionCard = find.text('Nutrition & Diet').first;
+      final nutritionCard = find.text('Food & Nutrition').first;
       await tester.ensureVisible(nutritionCard);
       await tester.tap(nutritionCard);
       await tester.pumpAndSettle();

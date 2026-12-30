@@ -1,11 +1,8 @@
-from collections import defaultdict, deque
-from threading import Lock
-import time
-
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import settings
+from app.core.rate_limiter import RateLimiter, reset_rate_limit_backend_for_tests
 from app.core.security import require_role
 from app.repositories.ai_repository import AIRepository
 from app.schemas.ai import (
@@ -39,38 +36,21 @@ router = APIRouter(
     tags=["AI Assistant"],
 )
 
-_rate_limit_lock = Lock()
-_user_request_timestamps: dict[str, deque[float]] = defaultdict(deque)
+_ai_rate_limiter = RateLimiter()
 
 
 def reset_rate_limiter() -> None:
-    with _rate_limit_lock:
-        _user_request_timestamps.clear()
+    reset_rate_limit_backend_for_tests()
 
 
 def _enforce_rate_limit(uid: str) -> None:
-    max_requests = max(1, settings.AI_RATE_LIMIT_MAX_REQUESTS)
-    window_seconds = max(1, settings.AI_RATE_LIMIT_WINDOW_SECONDS)
-    now = time.monotonic()
-    cutoff = now - window_seconds
-
-    with _rate_limit_lock:
-        if len(_user_request_timestamps) > 1000:
-            stale_uids = [
-                k for k, v in _user_request_timestamps.items()
-                if not v or v[-1] <= cutoff
-            ]
-            for stale_uid in stale_uids:
-                del _user_request_timestamps[stale_uid]
-        timestamps = _user_request_timestamps[uid]
-        while timestamps and timestamps[0] <= cutoff:
-            timestamps.popleft()
-        if len(timestamps) >= max_requests:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many AI requests. Please wait a moment and try again.",
-            )
-        timestamps.append(now)
+    _ai_rate_limiter.enforce(
+        bucket="ai_chat",
+        subject=uid,
+        max_requests=settings.AI_RATE_LIMIT_MAX_REQUESTS,
+        window_seconds=settings.AI_RATE_LIMIT_WINDOW_SECONDS,
+        detail="Too many AI requests. Please wait a moment and try again.",
+    )
 
 
 @router.post(
@@ -82,8 +62,15 @@ def chat_with_assistant(
     current_user: dict = Depends(require_role("mom", "dad")),
 ):
     _enforce_rate_limit(current_user["uid"])
-    pregnancy_week, pregnancy_context = AIService.get_verified_pregnancy_context(
-        current_user["uid"], current_user["role"]
+    _utc_offset = getattr(request, "utc_offset", None) or 0
+    pregnancy_week, pregnancy_context = (
+        AIService.get_verified_pregnancy_context(
+            current_user["uid"], current_user["role"], utc_offset=_utc_offset
+        )
+        if _utc_offset
+        else AIService.get_verified_pregnancy_context(
+            current_user["uid"], current_user["role"]
+        )
     )
     # Do not let a client-supplied week masquerade as verified profile data.
     trusted_request = request.model_copy(update={"pregnancy_week": pregnancy_week})
@@ -110,6 +97,7 @@ def persist_record_summary_to_chat(
     request: RecordSummaryPersistRequest,
     current_user: dict = Depends(require_role("mom", "dad")),
 ):
+    _enforce_rate_limit(current_user["uid"])
     uid = current_user["uid"]
     portal_role = current_user["role"]
     conv_id = (request.conversation_id or "").strip() or None
@@ -367,8 +355,15 @@ def generate_diet_review(
     current_user: dict = Depends(require_role("mom")),
 ):
     _enforce_rate_limit(current_user["uid"])
-    pregnancy_week, pregnancy_context = AIService.get_verified_pregnancy_context(
-        current_user["uid"], current_user["role"]
+    _utc_offset = getattr(request, "utc_offset", None) or 0
+    pregnancy_week, pregnancy_context = (
+        AIService.get_verified_pregnancy_context(
+            current_user["uid"], current_user["role"], utc_offset=_utc_offset
+        )
+        if _utc_offset
+        else AIService.get_verified_pregnancy_context(
+            current_user["uid"], current_user["role"]
+        )
     )
     enriched_context = {
         **(pregnancy_context or {}),
@@ -390,8 +385,15 @@ def generate_doctor_questions(
     current_user: dict = Depends(require_role("mom")),
 ):
     _enforce_rate_limit(current_user["uid"])
-    pregnancy_week, pregnancy_context = AIService.get_verified_pregnancy_context(
-        current_user["uid"], current_user["role"]
+    _utc_offset = getattr(request, "utc_offset", None) or 0
+    pregnancy_week, pregnancy_context = (
+        AIService.get_verified_pregnancy_context(
+            current_user["uid"], current_user["role"], utc_offset=_utc_offset
+        )
+        if _utc_offset
+        else AIService.get_verified_pregnancy_context(
+            current_user["uid"], current_user["role"]
+        )
     )
     enriched_context = {
         **(pregnancy_context or {}),
@@ -454,8 +456,15 @@ def generate_wellness_checkin(
     current_user: dict = Depends(require_role("mom")),
 ):
     _enforce_rate_limit(current_user["uid"])
-    pregnancy_week, pregnancy_context = AIService.get_verified_pregnancy_context(
-        current_user["uid"], current_user["role"]
+    _utc_offset = getattr(request, "utc_offset", None) or 0
+    pregnancy_week, pregnancy_context = (
+        AIService.get_verified_pregnancy_context(
+            current_user["uid"], current_user["role"], utc_offset=_utc_offset
+        )
+        if _utc_offset
+        else AIService.get_verified_pregnancy_context(
+            current_user["uid"], current_user["role"]
+        )
     )
     enriched_context = {
         **(pregnancy_context or {}),
@@ -476,8 +485,15 @@ def generate_vitals_trend(
     current_user: dict = Depends(require_role("mom")),
 ):
     _enforce_rate_limit(current_user["uid"])
-    pregnancy_week, pregnancy_context = AIService.get_verified_pregnancy_context(
-        current_user["uid"], current_user["role"]
+    _utc_offset = getattr(request, "utc_offset", None) or 0
+    pregnancy_week, pregnancy_context = (
+        AIService.get_verified_pregnancy_context(
+            current_user["uid"], current_user["role"], utc_offset=_utc_offset
+        )
+        if _utc_offset
+        else AIService.get_verified_pregnancy_context(
+            current_user["uid"], current_user["role"]
+        )
     )
     enriched_context = {
         **(pregnancy_context or {}),
@@ -498,8 +514,15 @@ def generate_partner_brief(
     current_user: dict = Depends(require_role("dad")),
 ):
     _enforce_rate_limit(current_user["uid"])
-    pregnancy_week, pregnancy_context = AIService.get_verified_pregnancy_context(
-        current_user["uid"], current_user["role"]
+    _utc_offset = getattr(request, "utc_offset", None) or 0
+    pregnancy_week, pregnancy_context = (
+        AIService.get_verified_pregnancy_context(
+            current_user["uid"], current_user["role"], utc_offset=_utc_offset
+        )
+        if _utc_offset
+        else AIService.get_verified_pregnancy_context(
+            current_user["uid"], current_user["role"]
+        )
     )
     enriched_context = {
         **(pregnancy_context or {}),

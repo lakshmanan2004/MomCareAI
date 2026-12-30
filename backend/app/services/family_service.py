@@ -19,16 +19,51 @@ logger = logging.getLogger(__name__)
 
 class FamilyService:
     MAX_INVITE_CODE_ATTEMPTS = 5
+    _HMAC_PREFIX = "hmac-v1:"
+    _GENERIC_CLAIM_ERROR = (
+        "Unable to claim invitation. Please check your email and 6-digit invite code."
+    )
+
+    @staticmethod
+    def _invite_hmac_secret() -> bytes:
+        secret = (settings.INVITE_CODE_SECRET or "").strip()
+        if secret:
+            return secret.encode("utf-8")
+        if settings.APP_ENV.strip().lower() == "production":
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Invitation service is temporarily unavailable.",
+            )
+        # Development/test fallback only; production requires INVITE_CODE_SECRET >= 32 chars.
+        return b"momcare-dev-only-invite-hmac-key"
 
     @staticmethod
     def _generate_invite_code() -> tuple[str, str]:
         code = f"{secrets.randbelow(900000) + 100000:06d}"
-        digest = hashlib.sha256(code.encode("utf-8")).hexdigest()
+        digest = FamilyService._hash_invite_code(code)
         return code, digest
 
     @staticmethod
     def _hash_invite_code(code: str) -> str:
-        return hashlib.sha256(code.strip().encode("utf-8")).hexdigest()
+        mac = hmac.new(
+            FamilyService._invite_hmac_secret(),
+            code.strip().encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        return f"{FamilyService._HMAC_PREFIX}{mac}"
+
+    @staticmethod
+    def _verify_invite_code(code: str, stored_hash: str) -> bool:
+        cleaned_code = code.strip()
+        cleaned_hash = (stored_hash or "").strip()
+        if not cleaned_code or not cleaned_hash:
+            return False
+        if cleaned_hash.startswith(FamilyService._HMAC_PREFIX):
+            expected = FamilyService._hash_invite_code(cleaned_code)
+            return hmac.compare_digest(cleaned_hash, expected)
+        # Bounded backward compatibility for legacy unsalted SHA-256 pending invites (expire <= 7 days).
+        legacy = hashlib.sha256(cleaned_code.encode("utf-8")).hexdigest()
+        return hmac.compare_digest(cleaned_hash, legacy)
 
     @staticmethod
     def _send_invitation_email(
@@ -312,16 +347,17 @@ class FamilyService:
 
         invite = FamilyRepository.get_pending_invitation_by_email(normalized_email)
         if not invite:
+            # Uniform error prevents email/invitation enumeration (DEF-005).
             raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="No pending invitation found for this email.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=FamilyService._GENERIC_CLAIM_ERROR,
             )
 
         stored_hash = invite.get("invite_code_hash")
         if not stored_hash:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Ask Mom to tap Resend to generate a 6-digit invite code.",
+                detail=FamilyService._GENERIC_CLAIM_ERROR,
             )
 
         attempts = int(invite.get("code_attempts") or 0)
@@ -331,12 +367,11 @@ class FamilyService:
                 detail="Too many wrong attempts. Ask Mom to resend a new invite code.",
             )
 
-        provided_hash = FamilyService._hash_invite_code(clean_code)
-        if not hmac.compare_digest(stored_hash, provided_hash):
+        if not FamilyService._verify_invite_code(clean_code, stored_hash):
             FamilyRepository.increment_code_attempts(invite["invitation_id"])
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid invite code. Please check your email and try again.",
+                detail=FamilyService._GENERIC_CLAIM_ERROR,
             )
 
         app = initialize_firebase()
@@ -362,23 +397,32 @@ class FamilyService:
 
         dad_uid = fb_user.uid
         clean_name = (display_name.strip() or "Dad")[:80]
-        UserRepository.create_user(
-            dad_uid,
-            {
-                "email": normalized_email,
-                "role": "dad",
-                "display_name": clean_name,
-                "email_verified": True,
-                "deletion_status": "active",
-            },
-        )
+        try:
+            UserRepository.create_user(
+                dad_uid,
+                {
+                    "email": normalized_email,
+                    "role": "dad",
+                    "display_name": clean_name,
+                    "email_verified": True,
+                    "deletion_status": "active",
+                },
+            )
+        except Exception:
+            # Safe to roll back: accept_invitation has not been attempted yet.
+            FamilyService._rollback_unlinked_dad_account(app, dad_uid)
+            raise
 
+        # Ambiguous exceptions during accept_invitation are NOT rolled back so
+        # we never delete an account whose invitation acceptance may have committed.
         family = FamilyRepository.accept_invitation(
             invitation_id=invite["invitation_id"],
             dad_uid=dad_uid,
             email=normalized_email,
         )
         if not family:
+            # DEF-013: Safe to clean up because accept_invitation definitively returned None.
+            FamilyService._rollback_unlinked_dad_account(app, dad_uid)
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="This invitation is no longer available.",
@@ -391,6 +435,19 @@ class FamilyService:
             "email": normalized_email,
             "family": family,
         }
+
+    @staticmethod
+    def _rollback_unlinked_dad_account(app, dad_uid: str) -> None:
+        """Best-effort cleanup for DEF-013 when invite acceptance fails post-creation."""
+        try:
+            firebase_auth.delete_user(dad_uid, app=app)
+        except Exception as exc:
+            logger.warning("Failed to rollback Firebase Auth user (%s).", type(exc).__name__)
+        if hasattr(UserRepository, "delete_user"):
+            try:
+                UserRepository.delete_user(dad_uid)
+            except Exception as exc:
+                logger.warning("Failed to rollback user profile (%s).", type(exc).__name__)
 
     @staticmethod
     def unlink(family_id: str, uid: str):

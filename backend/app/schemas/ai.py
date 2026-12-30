@@ -40,6 +40,7 @@ class AIChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     language: SupportedLanguage = "en"
     pregnancy_week: int | None = Field(default=None, ge=1, le=45)
+    utc_offset: int | None = Field(default=None, ge=-720, le=840)
 
     @field_validator("conversation_id", mode="before")
     @classmethod

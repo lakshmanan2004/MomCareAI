@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/data/baby_development_reference.dart';
+
 class DadPrepChecklistItem {
   const DadPrepChecklistItem({
     required this.id,
@@ -190,16 +192,6 @@ class DadBabyDataSource {
     );
   }
 
-  static String _sizeForWeek(int week) {
-    if (week <= 6) return 'Tiny seed';
-    if (week <= 10) return 'Strawberry';
-    if (week <= 14) return 'Peach';
-    if (week <= 18) return 'Sweet pepper';
-    if (week <= 22) return 'Papaya';
-    if (week <= 26) return 'Ear of corn';
-    if (week <= 30) return 'Cabbage';
-    if (week <= 34) return 'Cantaloupe';
-    if (week <= 37) return 'Honeydew';
-    return 'Small watermelon';
-  }
+  static String _sizeForWeek(int week) =>
+      BabyDevelopmentReference.sizeComparisonForWeek(week);
 }

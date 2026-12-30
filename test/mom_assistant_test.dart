@@ -49,9 +49,10 @@ void main() {
     expect(find.text('What should I eat this week?'), findsOneWidget);
     expect(find.text('Explain common pregnancy changes.'), findsOneWidget);
     expect(find.text('Give me today\'s pregnancy care tips.'), findsOneWidget);
+    // MomAssistantView intentionally renders the first 4 suggested prompts.
     expect(
       find.text('Help me prepare for my next appointment.'),
-      findsOneWidget,
+      findsNothing,
     );
   });
 

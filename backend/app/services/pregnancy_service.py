@@ -29,11 +29,17 @@ class PregnancyService:
             raise HTTPException(400, "Please check your estimated due date.")
         days = 280 + (today - due).days
         weeks, extra = divmod(days, 7)
+        days_past_due = max(0, (today - due).days)
+        # DEF-009: Preserve legitimate overdue tracking (e.g. 40–45w) without
+        # mutating user dates or auto-transitioning to postpartum. Flag records
+        # beyond 45 completed weeks (315 days) as needing date/delivery review.
         return {
             "gestational_days": days, "pregnancy_week": weeks, "day_in_week": extra,
             "remaining_days": max(0, 280 - days), "progress": min(1.0, days / 280),
             "trimester": 1 if weeks < 14 else 2 if weeks < 28 else 3,
-            "days_past_due": max(0, (today - due).days),
+            "days_past_due": days_past_due,
+            "is_overdue": days_past_due > 0,
+            "needs_date_review": days > 315,
         }
 
     @staticmethod

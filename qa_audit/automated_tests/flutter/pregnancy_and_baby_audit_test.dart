@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:momcareai/core/data/baby_development_reference.dart';
 import 'package:momcareai/core/data/pregnancy_calculations.dart';
+import 'package:momcareai/features/dad/baby/dad_baby_data.dart';
 import 'package:momcareai/features/mom/baby/baby_development_data.dart';
 
 /// Independent QA Audit Tests - Flutter Pregnancy & Baby Development Consistency.
 ///
+/// Updated in Phase 03 (DEF-004) to assert corrected single-source-of-truth behavior.
 /// Run from repo root:
 ///   flutter test qa_audit/automated_tests/flutter/pregnancy_and_baby_audit_test.dart --no-pub
 void main() {
@@ -65,10 +68,7 @@ void main() {
     });
 
     test('QA-FLT-PREG-004: Rejects null dates and future LMP', () {
-      expect(
-        () => PregnancyCalculations.calculate(),
-        throwsArgumentError,
-      );
+      expect(() => PregnancyCalculations.calculate(), throwsArgumentError);
       expect(
         () => PregnancyCalculations.calculate(
           lastMenstrualPeriod: DateTime(2027, 1, 2),
@@ -79,35 +79,76 @@ void main() {
     });
   });
 
-  group('Phase 04 - Baby Development consistency audit', () {
-    test('QA-FLT-BABY-001: Exposes week snapshot vs PregnancyCalculations mismatches', () {
-      // Expected defect characterization: several weeks differ between
-      // PregnancyCalculations._babySizeForWeek and BabyDevelopmentDataSource._weekSnapshots.
-      final mismatches = <int, String>{};
-      for (final week in [12, 16, 20, 24, 28, 32, 36, 40]) {
+  group('Phase 03 (DEF-004) - Single source of truth & measurement safety', () {
+    test('QA-FLT-BABY-001: All 40 weeks match across Dashboard, Mom Baby, and Dad Baby', () {
+      for (var week = 1; week <= 40; week++) {
         final lmp = DateTime(2026, 1, 1);
         final ref = DateTime(2026, 1, 1 + week * 7);
-        final calc = PregnancyCalculations.calculate(
+        final dashboard = PregnancyCalculations.calculate(
           lastMenstrualPeriod: lmp,
           referenceDate: ref,
-        ).babySizeComparison.toLowerCase();
-        final baby = BabyDevelopmentDataSource.referenceForWeek(week)
-            .sizeComparison
-            .toLowerCase();
-        if (!calc.contains(baby)) {
-          mismatches[week] = 'calc="$calc" vs baby="$baby"';
-        }
+        ).babySizeComparison;
+        final momBaby = BabyDevelopmentDataSource.referenceForWeek(week).sizeComparison;
+        final dadBaby = DadBabyDataSource.weekInfo(week).sizeComparison;
+        final canonical = BabyDevelopmentReference.sizeComparisonForWeek(week);
+
+        expect(momBaby, canonical, reason: 'Mom Baby mismatch at week $week');
+        expect(dadBaby, canonical, reason: 'Dad Baby mismatch at week $week');
+        expect(
+          dashboard.toLowerCase(),
+          'about the size of a ${canonical.toLowerCase()}',
+          reason: 'Dashboard mismatch at week $week',
+        );
       }
-      // Documents the exact inconsistency discovered during independent audit.
-      expect(mismatches.isNotEmpty, isTrue, reason: 'Mismatches: $mismatches');
     });
 
-    test('QA-FLT-BABY-002: Educational reference is flagged as estimate', () {
+    test('QA-FLT-BABY-002: Educational estimate flag set for weeks 1..40', () {
       for (var w = 1; w <= 40; w++) {
         final ref = BabyDevelopmentDataSource.referenceForWeek(w);
         expect(ref.isEducationalEstimate, isTrue);
         expect(ref.week, w);
       }
+    });
+
+    test('QA-FLT-BABY-003: Non-milestone weeks show unavailable state (no extrapolation)', () {
+      final w15 = BabyDevelopmentDataSource.referenceForWeek(15);
+      expect(w15.estimatedLength, BabyDevelopmentReference.unavailableLabel);
+      expect(w15.estimatedWeight, BabyDevelopmentReference.unavailableLabel);
+
+      final w16 = BabyDevelopmentDataSource.referenceForWeek(16);
+      expect(w16.estimatedLength, contains('CRL'));
+      expect(w16.estimatedWeight, contains('100 g'));
+    });
+
+    test('QA-FLT-BABY-004: CRL, CHL, and weight milestones are strictly monotonic', () {
+      final milestones = BabyDevelopmentReference.milestoneMeasurements.values.toList()
+        ..sort((a, b) => a.week.compareTo(b.week));
+
+      final crl = milestones
+          .where((m) => m.lengthMethod == FetalLengthMethod.crownRumpLength)
+          .toList();
+      final chl = milestones
+          .where((m) => m.lengthMethod == FetalLengthMethod.crownHeelLength)
+          .toList();
+
+      for (var i = 1; i < crl.length; i++) {
+        expect(crl[i].lengthCm, greaterThan(crl[i - 1].lengthCm));
+      }
+      for (var i = 1; i < chl.length; i++) {
+        expect(chl[i].lengthCm, greaterThan(chl[i - 1].lengthCm));
+      }
+      for (var i = 1; i < milestones.length; i++) {
+        expect(milestones[i].weightGrams, greaterThan(milestones[i - 1].weightGrams));
+      }
+    });
+
+    test('QA-FLT-BABY-005: Invalid weeks handled safely', () {
+      expect(BabyDevelopmentReference.milestoneForWeek(0), isNull);
+      expect(BabyDevelopmentReference.milestoneForWeek(41), isNull);
+      expect(() => BabyDevelopmentReference.normalizeWeek(0, strict: true), throwsArgumentError);
+      expect(() => BabyDevelopmentReference.normalizeWeek(45, strict: true), throwsArgumentError);
+      expect(BabyDevelopmentReference.normalizeWeek(-5), 1);
+      expect(BabyDevelopmentReference.normalizeWeek(99), 40);
     });
   });
 }

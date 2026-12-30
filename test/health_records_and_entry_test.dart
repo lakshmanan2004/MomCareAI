@@ -281,7 +281,7 @@ void main() {
       // Home Dashboard -> Health Records shortcut opens HealthRecordsScreen
       await tester.pumpWidget(_wrapTestApp(const MomHomeScreen()));
       await tester.pumpAndSettle();
-      final recordsCard = find.text('Health Records').first;
+      final recordsCard = find.text('Reports & Medical Records').first;
       await tester.ensureVisible(recordsCard);
       await tester.tap(recordsCard);
       await tester.pumpAndSettle();

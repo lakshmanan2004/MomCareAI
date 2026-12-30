@@ -1,4 +1,4 @@
-package com.example.momcareai
+package com.momcareai.app
 
 import android.graphics.Bitmap
 import android.graphics.Color

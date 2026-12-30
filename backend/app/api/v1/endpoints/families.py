@@ -1,7 +1,9 @@
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.config import settings
+from app.core.rate_limiter import RateLimiter, resolve_client_ip
 from app.core.security import require_role
 from app.repositories.user_repository import UserRepository
 from app.schemas.family import FamilyCreate
@@ -144,8 +146,27 @@ class InviteCodeClaimRequest(BaseModel):
     display_name: str = Field(default="Dad", max_length=80)
 
 
+_invite_rate_limiter = RateLimiter()
+
+
 @router.post("/invitations/claim")
-async def claim_family_invitation(request: InviteCodeClaimRequest):
+async def claim_family_invitation(
+    request: InviteCodeClaimRequest,
+    http_request: Request,
+):
+    client_ip = resolve_client_ip(http_request)
+    _invite_rate_limiter.enforce(
+        bucket="invite_claim_ip",
+        subject=client_ip,
+        max_requests=settings.INVITE_CLAIM_RATE_LIMIT_MAX_REQUESTS,
+        window_seconds=settings.INVITE_CLAIM_RATE_LIMIT_WINDOW_SECONDS,
+    )
+    _invite_rate_limiter.enforce(
+        bucket="invite_claim_email",
+        subject=request.email,
+        max_requests=settings.INVITE_CLAIM_RATE_LIMIT_MAX_REQUESTS,
+        window_seconds=settings.INVITE_CLAIM_RATE_LIMIT_WINDOW_SECONDS,
+    )
     return FamilyService.claim_invitation_with_code(
         email=request.email,
         invite_code=request.invite_code,
